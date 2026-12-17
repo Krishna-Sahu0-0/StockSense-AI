@@ -1,5 +1,7 @@
 'use server';
 
+import { safeError } from '@/lib/safe-error';
+
 import {connectToDatabase} from "@/database/mongoose";
 
 export const getAllUsersForNewsEmail = async () => {
@@ -18,8 +20,8 @@ export const getAllUsersForNewsEmail = async () => {
             email: user.email,
             name: user.name
         }))
-    } catch (e) {
-        console.error('Error fetching users for news email:', e)
+    } catch {
+        safeError('user.listRecipients', 'REQUEST_FAILED');
         return []
     }
 }

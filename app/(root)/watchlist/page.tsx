@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 
-import { auth } from "@/lib/better-auth/auth";
+import { getSession } from "@/lib/better-auth/auth";
 import { getWatchlistByEmail } from "@/lib/actions/watchlist.actions";
 import { getNews } from "@/lib/actions/finnhub.actions";
 
@@ -9,7 +9,7 @@ import WatchlistTable from "@/components/WatchlistTable";
 import WatchlistNews from "@/components/WatchlistNews";
 
 const WatchlistPage = async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getSession({ headers: await headers() });
   const email = session?.user?.email ?? "";
 
   const watchlist = await getWatchlistByEmail(email);

@@ -1,11 +1,12 @@
 'use server';
 
+import { safeError } from '@/lib/safe-error';
+
 import { getDateRange, validateArticle, formatArticle } from '@/lib/utils';
 import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
 import { cache } from 'react';
 
-const FINNHUB_BASE_URL = 'https://finnhub.io/api/v1';
-const NEXT_PUBLIC_FINNHUB_API_KEY = process.env.NEXT_PUBLIC_FINNHUB_API_KEY ?? '';
+import { fetchJSON } from '@/lib/finnhub';
 
 interface FinnhubStockProfile {
   name?: string;
@@ -13,25 +14,10 @@ interface FinnhubStockProfile {
   exchange?: string;
 }
 
-async function fetchJSON<T>(url: string, revalidateSeconds?: number): Promise<T> {
-  const options: RequestInit & { next?: { revalidate?: number } } = revalidateSeconds
-    ? { cache: 'force-cache', next: { revalidate: revalidateSeconds } }
-    : { cache: 'no-store' };
-
-  const res = await fetch(url, options);
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`Fetch failed ${res.status}: ${text}`);
-  }
-  return (await res.json()) as T;
-}
-
-export { fetchJSON };
-
 export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> {
   try {
     const range = getDateRange(5);
-    const token = process.env.FINNHUB_API_KEY ?? NEXT_PUBLIC_FINNHUB_API_KEY;
+    const token = process.env.FINNHUB_API_KEY;
     if (!token) {
       throw new Error('FINNHUB API key is not configured');
     }
@@ -48,11 +34,11 @@ export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> 
       await Promise.all(
         cleanSymbols.map(async (sym) => {
           try {
-            const url = `${FINNHUB_BASE_URL}/company-news?symbol=${encodeURIComponent(sym)}&from=${range.from}&to=${range.to}&token=${token}`;
+            const url = `/company-news?symbol=${encodeURIComponent(sym)}&from=${range.from}&to=${range.to}`;
             const articles = await fetchJSON<RawNewsArticle[]>(url, 300);
             perSymbolArticles[sym] = (articles || []).filter(validateArticle);
-          } catch (e) {
-            console.error('Error fetching company news for', sym, e);
+          } catch {
+            safeError('finnhub.companyNews', 'REQUEST_FAILED');
             perSymbolArticles[sym] = [];
           }
         })
@@ -82,7 +68,7 @@ export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> 
     }
 
     // General market news fallback or when no symbols provided
-    const generalUrl = `${FINNHUB_BASE_URL}/news?category=general&token=${token}`;
+    const generalUrl = `/news?category=general`;
     const general = await fetchJSON<RawNewsArticle[]>(generalUrl, 300);
 
     const seen = new Set<string>();
@@ -98,18 +84,17 @@ export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> 
 
     const formatted = unique.slice(0, maxArticles).map((a, idx) => formatArticle(a, false, undefined, idx));
     return formatted;
-  } catch (err) {
-    console.error('getNews error:', err);
-    throw new Error('Failed to fetch news');
+  } catch {
+    throw safeError('finnhub.news', 'REQUEST_FAILED');
   }
 }
 
 export const searchStocks = cache(async (query?: string): Promise<StockWithWatchlistStatus[]> => {
   try {
-    const token = process.env.FINNHUB_API_KEY ?? NEXT_PUBLIC_FINNHUB_API_KEY;
+    const token = process.env.FINNHUB_API_KEY;
     if (!token) {
       // If no token, log and return empty to avoid throwing per requirements
-      console.error('Error in stock search:', new Error('FINNHUB API key is not configured'));
+      safeError('finnhub.search', 'CONFIG_MISSING');
       return [];
     }
 
@@ -127,12 +112,12 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
       const profiles = await Promise.all(
         top.map(async (sym) => {
           try {
-            const url = `${FINNHUB_BASE_URL}/stock/profile2?symbol=${encodeURIComponent(sym)}&token=${token}`;
+            const url = `/stock/profile2?symbol=${encodeURIComponent(sym)}`;
             // Revalidate every hour
             const profile = await fetchJSON<FinnhubStockProfile>(url, 3600);
             return { sym, profile };
-          } catch (e) {
-            console.error('Error fetching profile2 for', sym, e);
+          } catch {
+            safeError('finnhub.profile', 'REQUEST_FAILED');
             return { sym, profile: null };
           }
         })
@@ -155,7 +140,7 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
         })
         .filter((x): x is SearchResultWithExchange => Boolean(x));
     } else {
-      const url = `${FINNHUB_BASE_URL}/search?q=${encodeURIComponent(trimmed)}&token=${token}`;
+      const url = `/search?q=${encodeURIComponent(trimmed)}`;
       const data = await fetchJSON<FinnhubSearchResponse>(url, 1800);
       results = Array.isArray(data?.result) ? data.result : [];
     }
@@ -180,8 +165,8 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
       .slice(0, 15);
 
     return mapped;
-  } catch (err) {
-    console.error('Error in stock search:', err);
+  } catch {
+    safeError('finnhub.search', 'REQUEST_FAILED');
     return [];
   }
 });

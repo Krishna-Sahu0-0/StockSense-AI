@@ -1,5 +1,7 @@
 'use server';
 
+import { safeError } from '@/lib/safe-error';
+
 import {auth} from "@/lib/better-auth/auth";
 import {inngest} from "@/lib/inngest/client";
 import {headers} from "next/headers";
@@ -15,29 +17,29 @@ export const signUpWithEmail = async ({ email, password, fullName, country, inve
             })
         }
 
-        return { success: true, data: response }
-    } catch (e) {
-        console.log('Sign up failed', e)
-        return { success: false, error: e instanceof Error ? e.message : 'Sign up failed' }
+        return { success: true }
+    } catch {
+        const failure = safeError('auth.signUp', 'REQUEST_FAILED');
+        return { success: false, error: failure.message }
     }
 }
 
 export const signInWithEmail = async ({ email, password }: SignInFormData) => {
     try {
-        const response = await auth.api.signInEmail({ body: { email, password } })
+        await auth.api.signInEmail({ body: { email, password } })
 
-        return { success: true, data: response }
-    } catch (e) {
-        console.log('Sign in failed', e)
-        return { success: false, error: e instanceof Error ? e.message : 'Sign in failed' }
+        return { success: true }
+    } catch {
+        const failure = safeError('auth.signIn', 'REQUEST_FAILED');
+        return { success: false, error: failure.message }
     }
 }
 
 export const signOut = async () => {
     try {
         await auth.api.signOut({ headers: await headers() });
-    } catch (e) {
-        console.log('Sign out failed', e)
-        return { success: false, error: 'Sign out failed' }
+    } catch {
+        const failure = safeError('auth.signOut', 'REQUEST_FAILED');
+        return { success: false, error: failure.message }
     }
 }

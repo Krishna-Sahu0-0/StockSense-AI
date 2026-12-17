@@ -1,3 +1,4 @@
+import { safeError } from '../lib/safe-error';
 import mongoose from 'mongoose';
 
 const MONGODB_URI = process.env.MONGODB_URI;
@@ -16,22 +17,17 @@ if(!cached) {
 }
 
 export const connectToDatabase = async () => {
-    if(!MONGODB_URI) throw new Error('MONGODB_URI must be set within .env');
-
     if(cached.conn) return cached.conn;
 
-    if(!cached.promise) {
-        cached.promise = mongoose.connect(MONGODB_URI, { bufferCommands: false });
-    }
+    if (!MONGODB_URI) throw safeError('database.connect', 'CONFIG_MISSING');
 
     try {
+        cached.promise ??= mongoose.connect(MONGODB_URI, { bufferCommands: false });
         cached.conn = await cached.promise;
-    } catch (err) {
+    } catch {
         cached.promise = null;
-        throw err;
+        throw safeError('database.connect', 'CONNECTION_FAILED');
     }
-
-    console.log(`Connected to database ${process.env.NODE_ENV} - ${MONGODB_URI}`);
 
     return cached.conn;
 }

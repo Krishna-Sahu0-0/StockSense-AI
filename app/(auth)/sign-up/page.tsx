@@ -41,10 +41,9 @@ const SignUp = () => {
                     description: result?.error || 'Failed to create an account.'
                 });
             }
-        } catch (e) {
-            console.error(e);
+        } catch {
             toast.error('Sign up failed', {
-                description: e instanceof Error ? e.message : 'Failed to create an account.'
+                description: 'Failed to create an account.'
             })
         }
     }

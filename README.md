@@ -107,32 +107,17 @@ npm install
 
 **Set Up Environment Variables**
 
-Create a new file named `.env` in the root of your project and add the following content:
+Developers own their ignored local `.env` file. Copy [.env.example](.env.example) and use separate development credentials. Next.js also loads `.env.local`. The standalone database check reads `.env` or the process environment and connects to that database. Run `node scripts/test-redaction.mjs` for an offline check with fake providers.
 
-```env
-NODE_ENV='development'
-NEXT_PUBLIC_BASE_URL=http://localhost:3000
+The deployment owner manages server variables in the host's secret settings. Use the deployed origin for BETTER_AUTH_URL and independent secrets for each environment. The database owner supplies MONGODB_URI. The integration owners supply Finnhub, Gemini, mail and Inngest credentials. Keep FINNHUB_API_KEY server-side. Remove legacy public key variables and keep secrets out of client configuration, build output and logs.
 
-# FINNHUB
-NEXT_PUBLIC_NEXT_PUBLIC_FINNHUB_API_KEY=
-FINNHUB_BASE_URL=https://finnhub.io/api/v1
+**External rotation checklist for owners**
 
-# MONGODB
-MONGODB_URI=
-
-# BETTER AUTH
-BETTER_AUTH_SECRET=
-BETTER_AUTH_URL=http://localhost:3000
-
-# GEMINI
-GEMINI_API_KEY=
-
-#NODEMAILER
-NODEMAILER_EMAIL=
-NODEMAILER_PASSWORD=
-```
-
-Replace the placeholder values with your real credentials. You can get these by signing up at: [**MongoDB**](https://www.mongodb.com/products/platform/atlas-database), [**Gemini**](https://aistudio.google.com/prompts/new_chat?utm_source=chatgpt.com), [**Inngest**](https://jsm.dev/stocks-inggest), [**Finnhub**](https://finnhub.io).
+- [ ] Restrict access to historical logs and artifacts. Review access, retention and copies. Get the logging fix live before supplying replacements.
+- [ ] Inventory all consumers of the shared Atlas account with the E-Procurement owner. Create separate least-privilege database users scoped to each application's database.
+- [ ] Update each application's secret store separately. Verify both applications with their owners before revoking the shared credential. Confirm the old login fails.
+- [ ] Rotate the exposed Finnhub key, update the server secret, rebuild to remove old public values, retire cached bundles and verify the old key is revoked.
+- [ ] Review other exposed secrets with their owners, rotate affected credentials and record completion without recording values.
 
 **Running the Project**
 
