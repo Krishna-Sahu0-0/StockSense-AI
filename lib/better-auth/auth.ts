@@ -1,10 +1,12 @@
+import "server-only";
+import { headers } from "next/headers";
 import { safeError } from '@/lib/safe-error';
 import { betterAuth } from "better-auth";
 import { mongodbAdapter} from "better-auth/adapters/mongodb";
 import { connectToDatabase} from "@/database/mongoose";
 import { nextCookies} from "better-auth/next-js";
 
-let authInstance: Awaited<ReturnType<typeof createAuth>> | null = null;
+let authPromise: ReturnType<typeof createAuth> | undefined;
 
 async function createAuth() {
     const mongoose = await connectToDatabase();
@@ -12,7 +14,7 @@ async function createAuth() {
 
     if(!db) throw new Error('MongoDB connection not found');
 
-    return betterAuth({
+    const auth = betterAuth({
         logger: {
             log(level) {
                 if (level === 'error') safeError('auth.provider', 'PROVIDER_FAILED');
@@ -31,22 +33,24 @@ async function createAuth() {
         },
         plugins: [nextCookies()],
     });
+    await auth.$context;
+    return auth;
 }
 
-export const getAuth = async () => {
-    try {
-        authInstance ??= await createAuth();
-        return authInstance;
-    } catch {
+export function getAuth() {
+    authPromise ??= createAuth().catch(() => {
+        authPromise = undefined;
         throw safeError('auth.initialize', 'INITIALIZATION_FAILED');
-    }
+    });
+    return authPromise;
 }
 
-export const auth = await getAuth();
-
-export async function getSession(options: { headers: Headers }) {
+export async function getSession() {
+    // Let Next.js defer rendering to request time before opening a database connection.
+    const requestHeaders = await headers();
+    const auth = await getAuth();
     try {
-        return await auth.api.getSession(options);
+        return await auth.api.getSession({ headers: requestHeaders });
     } catch {
         throw safeError('auth.session', 'SESSION_FAILED');
     }

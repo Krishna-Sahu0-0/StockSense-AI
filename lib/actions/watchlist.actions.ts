@@ -2,8 +2,7 @@
 
 import { safeError } from '@/lib/safe-error';
 
-import { headers } from 'next/headers';
-import { auth } from '@/lib/better-auth/auth';
+import { getSession } from '@/lib/better-auth/auth';
 import { connectToDatabase } from '@/database/mongoose';
 import { Watchlist } from '@/database/models/watchlist.model';
 import { fetchJSON } from '@/lib/finnhub';
@@ -177,7 +176,7 @@ export async function isSymbolInWatchlist(email: string, symbol: string): Promis
 
 export async function toggleWatchlist(symbol: string, company: string): Promise<{ added: boolean }> {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
+    const session = await getSession();
     const email = session?.user?.email;
 
     if (!email) {

@@ -14,7 +14,7 @@ if (!process.argv.includes('--fixture')) {
     });
     assert.equal(child.status, 0, child.stderr?.replace(/SENTINEL\w*/g, '[redacted]'));
     assert.doesNotMatch(child.stdout + child.stderr, /SENTINEL/);
-    console.log('Offline redaction checks passed');
+    console.log('Offline auth and redaction checks passed');
     process.exit(0);
 }
 
@@ -48,7 +48,8 @@ const fixture = {
 async function load(file) {
     const source = readFileSync(file, 'utf8');
     const { outputText } = ts.transpileModule(source, {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+        fileName: file.endsWith(".tsx") ? file : "fixture.ts",
+        compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
     });
     const exports = {};
     await runInNewContext(outputText, { ...fixture, exports }, { filename: file });
@@ -79,8 +80,50 @@ for (const success of [true, false]) {
     }
 }
 
-const api = { getSession: fail };
-modules['@/lib/better-auth/auth'] = { auth: { api } };
+// Exercise the real connection cache and auth getter with one transient outage.
+let connections = 0;
+let initializations = 0;
+fixture.global = {};
+modules.mongoose = {
+    async connect() {
+        if (++connections === 1) return fail();
+        return { connection: { db: {} } };
+    },
+};
+modules['@/database/mongoose'] = await load('database/mongoose.ts');
+const api = { getSession: async () => null };
+const cookies = {};
+modules['better-auth/next-js'] = { nextCookies: () => cookies };
+modules['better-auth/adapters/mongodb'] = { mongodbAdapter: db => db };
+modules['better-auth'] = {
+    betterAuth({ plugins }) {
+        initializations++;
+        assert.equal(plugins[0], cookies);
+        return { api, $context: Promise.resolve({}) };
+    },
+};
+const { getAuth } = modules['@/lib/better-auth/auth'] = await load('lib/better-auth/auth.ts');
+assert.equal(connections, 0);
+const concurrent = () => Array.from({ length: 12 }, () => getAuth());
+const first = concurrent();
+assert.ok(first.every(promise => promise === first[0]));
+await expectSafeFailure(first[0]);
+assert.equal(connections, 1);
+assert.equal(initializations, 0);
+const recovered = await Promise.all(concurrent());
+assert.ok(recovered.every(instance => instance === recovered[0]));
+assert.equal(await getAuth(), recovered[0]);
+assert.equal(initializations, 1);
+assert.equal(connections, 2);
+
+modules['@/components/Header'] = {};
+modules['react/jsx-runtime'] = {};
+modules['next/navigation'] = { redirect(path) { throw new Error('redirect ' + path); } };
+const layout = await load('app/(root)/layout.tsx');
+await assert.rejects(layout.default({ children: null }), /^Error: redirect \/sign-in$/);
+assert.equal(connections, 2);
+api.getSession = fail;
+
 modules['@/lib/inngest/client'] = { inngest: { send: async () => {}, createFunction: (_, __, fn) => fn } };
 const auth = await load('lib/actions/auth.actions.ts');
 for (const success of [true, false]) {

@@ -9,7 +9,6 @@ import {
   COMPANY_FINANCIALS_WIDGET_CONFIG,
 } from "@/lib/constants";
 import { getSession } from "@/lib/better-auth/auth";
-import { headers } from "next/headers";
 import { getWatchlistSymbolsByEmail } from "@/lib/actions/watchlist.actions";
 
 export default async function StockDetails({ params }: StockDetailsPageProps) {
@@ -17,7 +16,7 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
   const upperSymbol = symbol.toUpperCase();
   const scriptUrl = `https://s3.tradingview.com/external-embedding/embed-widget-`;
 
-  const session = await getSession({ headers: await headers() });
+  const session = await getSession();
   const email = session?.user?.email ?? "";
   const userSymbols = email ? await getWatchlistSymbolsByEmail(email) : [];
   const isInWatchlist = userSymbols.includes(upperSymbol);
