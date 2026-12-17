@@ -87,14 +87,13 @@ Follow these steps to set up the project locally on your machine.
 Make sure you have the following installed on your machine:
 
 - [Git](https://git-scm.com/)
-- [Node.js](https://nodejs.org/en)
-- [npm](https://www.npmjs.com/) (Node Package Manager)
+- [Node.js](https://nodejs.org/en) 24.24.0 LTS with npm 11.21.3
 
 **Cloning the Repository**
 
 ```bash
-git clone https://github.com/yashdeore69/stocks-app.git
-cd stocks-app
+git clone https://github.com/Krishna-Sahu0-0/StockSense-AI.git
+cd StockSense-AI
 ```
 
 **Installation**
@@ -102,8 +101,17 @@ cd stocks-app
 Install the project dependencies using npm:
 
 ```bash
-npm install
+npm ci --include=dev
 ```
+
+Use the same toolchain locally and on Render. The root `.node-version` pins Node. Check for a higher-priority `NODE_VERSION` setting on existing services before deployment. The build needs dev dependencies for Tailwind 4 and PostCSS. Run `npm run build` after installation.
+
+**Dependency review, 17 December 2026**
+
+- Next and eslint-config-next share 15.5.31. React and React DOM share 19.1.10. Plan a Next upgrade before [15.x maintenance ends on January 31, 2027](https://nextjs.org/support-policy). Review ESLint 9 support during that migration.
+- [Mongoose 9](https://mongoosejs.com/docs/migrating_to_9.html) and Better Auth now share MongoDB driver 7.9.1. The watchlist reads the model registry from the default Mongoose export for Node ESM compatibility. Check server compatibility with [driver 7](https://www.mongodb.com/docs/drivers/node/current/reference/upgrade/) before rollout. Better Auth may create indexes on first initialization. Have the database owner check for conflicting indexes or duplicate values and confirm index permissions before rollout. Nodemailer 10 retains the Gmail transport and sendMail calls used here.
+- The Next override replaces its older PostCSS pin. The gcp-metadata override moves gaxios to 7.1.4 to drop the affected rimraf/glob chain. Revisit both when upstream pins change.
+- Full npm audit dropped from 24 findings to two high findings for Inngest and its nested Zod 3.25.76, both from [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Oversized constrained collections can exhaust memory. The SDK uses the v3 API for concurrency configuration. Keep that configuration application-controlled and bound incoming payload sizes. Recheck when Inngest ships a patched dependency. The suggested downgrade to 0.3.0 would break the current SDK API.
 
 **Set Up Environment Variables**
 
