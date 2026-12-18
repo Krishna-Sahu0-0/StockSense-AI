@@ -1,10 +1,21 @@
 import { safeError } from '@/lib/safe-error';
 import {inngest} from "@/lib/inngest/client";
 import {NEWS_SUMMARY_EMAIL_PROMPT, PERSONALIZED_WELCOME_EMAIL_PROMPT} from "@/lib/inngest/prompts";
-import {sendNewsSummaryEmail, sendWelcomeEmail} from "@/lib/nodemailer";
+import type { GetStepTools } from 'inngest';
+import { deliverMail, type MailResult } from '@/lib/nodemailer';
+import { renderNews, renderWelcome, type Mail } from '@/lib/nodemailer/render';
 import { getAllUsersForNewsEmail, getRecipientSymbols } from "@/lib/inngest/recipients";
 import { getNews } from "@/lib/news";
 import { getFormattedTodayDate } from "@/lib/utils";
+
+// Inngest persists each sanitized attempt. Never replay an ambiguous outcome automatically.
+async function submit(step: GetStepTools<typeof inngest>, id: string, mail: Mail, key: string) {
+    const send = () => deliverMail(mail, key);
+    const first = await step.run(id, send);
+    if (first.status !== 'retryable') return first;
+    await step.sleep(id + '-backoff', '1m');
+    return step.run(id + '-retry', send);
+}
 
 export const sendSignUpEmail = inngest.createFunction(
     { id: 'sign-up-email' },
@@ -34,23 +45,13 @@ export const sendSignUpEmail = inngest.createFunction(
             throw safeError('inngest.welcomeIntro', 'GENERATION_FAILED');
         })
 
-        await step.run('send-welcome-email', async () => {
-            const part = response.candidates?.[0]?.content?.parts?.[0];
-            const introText = (part && 'text' in part ? part.text : null) ||'Thanks for joining Arth. You now have the tools to track markets and make smarter moves.'
-
-            const { data: { email, name } } = event;
-
-            try {
-                await sendWelcomeEmail({ email, name, intro: introText });
-            } catch {
-                throw safeError('inngest.welcome', 'SEND_FAILED');
-            }
-        })
-
-        return {
-            success: true,
-            message: 'Welcome email sent successfully'
-        }
+        const part = response.candidates?.[0]?.content?.parts?.[0];
+        const intro = (part && 'text' in part ? part.text : null) ||
+            'Thanks for joining Arth. You now have the tools to track markets and make smarter moves.';
+        const { email, name, userId } = event.data;
+        const mail = renderWelcome({ email, name, intro });
+        // Legacy events may predate the canonical user ID.
+        return submit(step, 'send-welcome-email', mail, 'welcome/' + (userId || email?.trim().toLowerCase()));
     }
 )
 
@@ -92,7 +93,7 @@ export const sendDailyNewsSummary = inngest.createFunction(
 
         if (!results.length) return { success: false, message: 'No recent news available' };
 
-        // Step #3: (placeholder) Summarize news via AI
+        // Summarize news via AI
         const userNewsSummaries: { user: User; newsContent: string | null }[] = [];
 
         for (const [index, { user, articles }] of results.entries()) {
@@ -119,38 +120,20 @@ export const sendDailyNewsSummary = inngest.createFunction(
                 }
             }
 
-        // Step #4: (placeholder) Send the emails
-        const emailResult = await step.run('send-news-emails', async () => {
-            const results = await Promise.all(
-                userNewsSummaries.map(async ({ user, newsContent }) => {
-                    if (!newsContent) return false;
-
-                    try {
-                        await sendNewsSummaryEmail({
-                            email: user.email,
-                            date: getFormattedTodayDate(),
-                            newsContent
-                        });
-
-                        return true;
-                    } catch {
-                        safeError('inngest.send', 'REQUEST_FAILED');
-
-                        return false;
-                    }
-                })
-            );
-
-            return {
-                emailsSent: results.filter(Boolean).length,
-                emailsFailed: results.filter(result => !result).length
-            };
-        });
-
-        return {
-            success: true,
-            message: 'Daily news summary emails sent successfully',
-            ...emailResult
+        // Freeze the UTC edition across retries, including replays after midnight.
+        const date = await step.run('news-date', getFormattedTodayDate);
+        const counts: Record<MailResult['status'] | 'skipped', number> = {
+            accepted: 0, captured: 0, retryable: 0, permanent: 0, unknown: 0, skipped: 0,
         };
+        for (const [index, { user, newsContent }] of userNewsSummaries.entries()) {
+            if (!newsContent) {
+                counts.skipped++;
+                continue;
+            }
+            const mail = renderNews({ email: user.email, date, newsContent });
+            const receipt = await submit(step, 'send-news-' + index, mail, 'daily/' + date + '/' + user.id);
+            counts[receipt.status]++;
+        }
+        return counts;
     }
 )

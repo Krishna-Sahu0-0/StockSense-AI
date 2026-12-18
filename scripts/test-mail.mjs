@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+
+export async function testMail({ load, modules, fixture, outputs, address }) {
+    modules['node:crypto'].createHash = createHash;
+    modules['@/lib/nodemailer/templates'] = await load('lib/nodemailer/templates.ts');
+    const render = modules['@/lib/nodemailer/render'] = await load('lib/nodemailer/render.ts');
+    const message = render.renderWelcome({ email: address, name: '<Alex>', intro: '<p>$&</p>' });
+    assert.ok(message.html.includes('&lt;Alex&gt;') && message.html.includes('<p>$&</p>'));
+
+    const env = { NODE_ENV: 'production', RESEND_API_KEY: 'SENTINEL_KEY' };
+    const original = { fetch: fixture.fetch, process: fixture.process, AbortSignal: fixture.AbortSignal };
+    fixture.process = { env };
+    let smtp = 0;
+    modules.nodemailer = { createTransport() {
+        smtp++;
+        return { sendMail: async () => ({ accepted: [address], messageId: 'SENTINEL_SMTP' }) };
+    } };
+    const accepted = new Map();
+    const id = '12345678-1234-1234-1234-123456789abc';
+    const calls = [];
+    let mode = 200;
+    let abort;
+    fixture.AbortSignal = { timeout(ms) {
+        assert.equal(ms, 10000);
+        const controller = new AbortController();
+        abort = () => controller.abort();
+        return controller.signal;
+    } };
+    fixture.fetch = async (url, options) => {
+        const key = options.headers['Idempotency-Key'];
+        calls.push({ url, key, options });
+        if (mode === 'lost' || mode === 200) {
+            if (!accepted.has(key)) accepted.set(key, id);
+            if (mode === 'lost') {
+                abort();
+                throw new Error('SENTINEL_TIMEOUT');
+            }
+            return { status: 200, ok: true, json: async () => ({ id: accepted.get(key), extra: address }) };
+        }
+        if (mode === 'invalid') return { status: 200, ok: true, json: async () => ({ id: address }) };
+        return { status: mode, ok: false, json: async () => ({ message: 'SENTINEL_BODY' }) };
+    };
+    const transport = modules['@/lib/nodemailer'] = await load('lib/nodemailer/index.ts');
+    Object.assign(fixture, original);
+    const send = async (key = 'welcome/SENTINEL_USER') => {
+        const receipt = await transport.deliverMail(message, key);
+        outputs.push(receipt);
+        return receipt;
+    };
+    const missing = await send();
+    assert.equal(missing.status, 'permanent');
+    assert.match(missing.action, /MAIL_FROM.*verified/);
+    env.MAIL_FROM = 'sender@example.invalid';
+    env.MAIL_TRANSPORT = 'gmail';
+    assert.equal((await send()).code, 'INVALID_TRANSPORT');
+    env.NODE_ENV = 'test';
+    assert.equal((await send()).status, 'captured');
+    env.MAIL_TRANSPORT = 'resend';
+    assert.equal((await send()).status, 'captured');
+    assert.equal(transport.capturedMail().length, 1);
+    assert.equal(transport.capturedMail()[0].html, message.html);
+    assert.equal(calls.length + smtp, 0);
+
+    env.NODE_ENV = 'production';
+    mode = 'lost';
+    const timeout = await send();
+    assert.equal(timeout.status, 'unknown');
+    assert.equal(timeout.code, 'TIMEOUT');
+    assert.equal(calls.length, 1);
+    assert.equal(accepted.size, 1);
+    mode = 200;
+    const receipt = await send();
+    assert.equal(receipt.status, 'accepted');
+    assert.equal(receipt.acceptanceId, id);
+    assert.equal(receipt.confirmation, 'pending');
+    assert.deepEqual(await send(), receipt);
+    assert.equal(accepted.size, 1);
+    assert.equal(calls.length, 3);
+    for (const { url, key, options } of calls) {
+        assert.equal(url, 'https://api.resend.com/emails');
+        assert.equal(options.method, 'POST');
+        assert.equal(options.redirect, 'error');
+        assert.equal(options.headers.Authorization, 'Bearer SENTINEL_KEY');
+        assert.equal(options.body, calls[0].options.body);
+        assert.match(key, /^[a-f0-9]{64}$/);
+        assert.equal(key, calls[0].key);
+    }
+    for (const [status, expected] of [[403, 'permanent'], [409, 'permanent'], [429, 'retryable'],
+        [503, 'retryable'], [504, 'unknown'], ['invalid', 'unknown']]) {
+        mode = status;
+        assert.equal((await send('other')).status, expected);
+        assert.notEqual(calls.at(-1).key, calls[0].key);
+    }
+    assert.equal(smtp, 0);
+    Object.assign(env, { NODE_ENV: 'development', MAIL_TRANSPORT: 'gmail',
+        NODEMAILER_EMAIL: address, NODEMAILER_PASSWORD: 'SENTINEL_PASS' });
+    assert.equal((await send()).confirmation, 'pending');
+    assert.equal(smtp, 1);
+}

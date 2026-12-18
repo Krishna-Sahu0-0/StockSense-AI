@@ -1,3 +1,4 @@
+import { testMail } from './test-mail.mjs';
 import { testMarket } from './test-market.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,12 +11,12 @@ import ts from 'typescript';
 
 if (!process.argv.includes('--fixture')) {
     const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--fixture'], {
-        env: { FINNHUB_API_KEY: 'SENTINEL_KEY', MONGODB_URI: 'mongodb://SENTINEL_HOST/test' },
+        env: { NODE_ENV: 'test', FINNHUB_API_KEY: 'SENTINEL_KEY', MONGODB_URI: 'mongodb://SENTINEL_HOST/test' },
         encoding: 'utf8',
     });
     assert.equal(child.status, 0, child.stderr?.replace(/SENTINEL\w*/g, '[redacted]'));
     assert.doesNotMatch(child.stdout + child.stderr, /SENTINEL/);
-    console.log('Offline search, watchlist, market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
+    console.log('Offline mail, search, watchlist, market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
     process.exit(0);
 }
 
@@ -296,7 +297,7 @@ const [recipient] = dailyRecipients;
 assert.deepEqual(Object.keys(recipient).sort(), ['email', 'id', 'name']);
 assert.equal(recipient.id, 'B');
 assert.deepEqual(await recipients.getRecipientSymbols(recipient.id), ['ABC', 'XYZ']);
-modules['@/lib/nodemailer'] = { sendWelcomeEmail: fail, sendNewsSummaryEmail: fail };
+await testMail({ load, modules, fixture, outputs, address });
 modules['@/lib/inngest/prompts'] = { PERSONALIZED_WELCOME_EMAIL_PROMPT: '', NEWS_SUMMARY_EMAIL_PROMPT: '' };
 modules['@/lib/news'] = { getNews: async () => ({ articles: [{ headline: 'Fixture' }] }) };
 const jobs = await load('lib/inngest/functions.ts');
@@ -304,9 +305,25 @@ const step = {
     run: (id, fn) => { steps.push(id); return fn(); },
     ai: { models: { gemini: () => ({}) }, infer: async id => { steps.push(id); return {}; } },
 };
-const event = { data: { email: address } };
-await expectSafeFailure(jobs.sendSignUpEmail({ event, step }));
-outputs.push(await jobs.sendDailyNewsSummary({ step }));
+const event = { data: { email: address, name: 'Fixture', userId: 'A' } };
+const attempts = [];
+const mail = modules['@/lib/nodemailer'];
+mail.deliverMail = async (_, key) => {
+    attempts.push(key);
+    return { status: 'unknown', code: 'TIMEOUT', provider: 'resend' };
+};
+assert.equal((await jobs.sendSignUpEmail({ event, step })).status, 'unknown');
+assert.equal((await jobs.sendDailyNewsSummary({ step })).unknown, 1);
+assert.equal(attempts.length, 2);
+assert.notEqual(attempts[0], attempts[1]);
+step.sleep = async id => steps.push(id);
+mail.deliverMail = async (_, key) => {
+    attempts.push(key);
+    return { status: 'retryable', code: 'RATE_LIMITED', provider: 'resend' };
+};
+assert.equal((await jobs.sendDailyNewsSummary({ step })).retryable, 1);
+assert.equal(attempts.length, 4);
+assert.equal(attempts[2], attempts[3]);
 step.ai.infer = fail;
 await expectSafeFailure(jobs.sendSignUpEmail({ event, step }));
 outputs.push(await jobs.sendDailyNewsSummary({ step }));

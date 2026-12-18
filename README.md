@@ -119,6 +119,36 @@ Developers own their ignored local `.env` file. Copy [.env.example](.env.example
 
 The deployment owner manages server variables in the host's secret settings. Use the deployed origin for BETTER_AUTH_URL and independent secrets for each environment. The database owner supplies MONGODB_URI. The integration owners supply Finnhub, Gemini, mail and Inngest credentials. Keep FINNHUB_API_KEY server-side. Remove legacy public key variables and keep secrets out of client configuration, build output and logs.
 
+### Mail delivery
+
+[Render Free blocks common SMTP ports](https://render.com/docs/free). Production uses
+[Resend over HTTPS](https://resend.com/docs/api-reference/emails/send-email).
+The deployment owner must [verify the sending domain](https://resend.com/docs/dashboard/domains/introduction)
+and provision a sending-only key scoped to that domain. Set these server variables before enabling jobs.
+
+- Set `MAIL_TRANSPORT=resend` and `RESEND_API_KEY` in the server secret store.
+- Set `MAIL_FROM` to one bare address on the verified domain. Resend enforces domain ownership.
+  A missing sender returns `INVALID_SENDER` before any request.
+- Leave Gmail credentials unset in production. For intentional local Gmail sends only,
+  run in development with `MAIL_TRANSPORT=gmail`, `NODEMAILER_EMAIL` and a Gmail app password
+  in `NODEMAILER_PASSWORD`. SMTP has no provider deduplication guarantee.
+
+Local development defaults to `capture`. Tests and CI force capture even with live transport settings.
+The in-memory capture holds up to 100 previews per process and disappears on restart.
+Run `npm test` for offline fixtures including a mocked lost acknowledgement.
+
+Inspect the Inngest delivery step for each attempt. A Resend acceptance ID means confirmation
+is pending. Gmail records a hash of the SMTP Message-ID for correlation. Neither confirms
+inbox placement. No delivery webhook is configured. Daily results count each outcome separately.
+A retryable failure gets one further attempt after one minute. Permanent errors require correction.
+Timeouts and lost receipts are unknown outcomes. Check provider history before any manual replay.
+No transport fallback occurs.
+
+[Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys) last 24 hours.
+Welcome keys identify the account and daily keys identify the account and UTC edition.
+Replay only identical payloads within that window. A changed payload can conflict and a late
+replay can duplicate a message.
+
 **External rotation checklist for owners**
 
 - [ ] Restrict access to historical logs and artifacts. Review access, retention and copies. Get the logging fix live before supplying replacements.
