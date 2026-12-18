@@ -8,18 +8,17 @@ import {
   COMPANY_PROFILE_WIDGET_CONFIG,
   COMPANY_FINANCIALS_WIDGET_CONFIG,
 } from "@/lib/constants";
-import { getSession } from "@/lib/better-auth/auth";
-import { getWatchlistSymbolsByEmail } from "@/lib/actions/watchlist.actions";
+import { isSymbolInWatchlist } from "@/lib/watchlist";
+import { validSymbol } from "@/lib/access";
+import { notFound } from "next/navigation";
 
 export default async function StockDetails({ params }: StockDetailsPageProps) {
   const { symbol } = await params;
+  if (!validSymbol(symbol)) notFound();
   const upperSymbol = symbol.toUpperCase();
   const scriptUrl = `https://s3.tradingview.com/external-embedding/embed-widget-`;
 
-  const session = await getSession();
-  const email = session?.user?.email ?? "";
-  const userSymbols = email ? await getWatchlistSymbolsByEmail(email) : [];
-  const isInWatchlist = userSymbols.includes(upperSymbol);
+  const isInWatchlist = await isSymbolInWatchlist(upperSymbol);
 
   return (
     <div className="flex min-h-screen p-4 md:p-6 lg:p-8">

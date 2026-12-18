@@ -138,7 +138,6 @@ declare global {
     };
 
     type StockWithData = {
-        userId: string;
         symbol: string;
         company: string;
         addedAt: Date;

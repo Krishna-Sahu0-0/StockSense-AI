@@ -14,7 +14,7 @@ if (!process.argv.includes('--fixture')) {
     });
     assert.equal(child.status, 0, child.stderr?.replace(/SENTINEL\w*/g, '[redacted]'));
     assert.doesNotMatch(child.stdout + child.stderr, /SENTINEL/);
-    console.log('Offline auth and redaction checks passed');
+    console.log('Offline ownership, session, rate limit and redaction checks passed');
     process.exit(0);
 }
 
@@ -121,18 +121,25 @@ modules['next/navigation'] = { redirect(path) { throw new Error('redirect ' + pa
 const layout = await load('app/(root)/layout.tsx');
 await assert.rejects(layout.default({ children: null }), /^Error: redirect \/sign-in$/);
 assert.equal(connections, 2);
-api.getSession = fail;
+modules['@/lib/access'] = await load('lib/access.ts');
+modules['@/lib/constants'] = await load('lib/constants.ts');
+const credentials = {
+    email: address, password: 'SENTINEL_PASSWORD', fullName: 'Test User', country: 'US',
+    investmentGoals: 'Growth', riskTolerance: 'Medium', preferredIndustry: 'Technology',
+};
 
 modules['@/lib/inngest/client'] = { inngest: { send: async () => {}, createFunction: (_, __, fn) => fn } };
 const auth = await load('lib/actions/auth.actions.ts');
 for (const success of [true, false]) {
     api.signInEmail = api.signUpEmail = api.signOut = success ? async () => ({ token: 'SENTINEL_SESSION' }) : fail;
     for (const action of [auth.signInWithEmail, auth.signUpWithEmail]) {
-        const result = await action({ email: address, password: 'SENTINEL_PASSWORD' });
+        const result = await action(credentials);
         assert.equal(result.success, success);
         outputs.push(result);
     }
-    outputs.push(await auth.signOut());
+    const logout = await auth.signOut();
+    assert.equal(logout.success, success);
+    outputs.push(logout);
 }
 
 let providerOK = true;
@@ -143,26 +150,68 @@ fixture.fetch = async (url, options) => {
     }) };
 };
 modules['@/lib/finnhub'] = await load('lib/finnhub.ts');
-const market = modules['@/lib/actions/finnhub.actions'] = await load('lib/actions/finnhub.actions.ts');
-modules['@/database/mongoose'] = { connectToDatabase: async () => ({
-    connection: { db: { collection: () => ({ findOne: async () => ({ id: '1' }) }) } },
-}) };
+const market = await load('lib/actions/finnhub.actions.ts');
+const news = modules['@/lib/news'] = await load('lib/news.ts');
+const rows = [{ symbol: 'ABC', userId: 'A', company: 'Alpha' }, { symbol: 'ABC', userId: 'B', company: 'Beta' }];
+let queries = 0;
+const match = ({ userId, symbol }) => {
+    queries++;
+    return rows.filter(row => row.userId === userId && (!symbol || row.symbol === symbol));
+};
 modules['@/database/models/watchlist.model'] = { Watchlist: {
-    find: () => ({ lean: async () => [{ symbol: 'ABC', userId: '1' }] }),
+    find: filter => ({ lean: async () => match(filter) }),
+    exists: async filter => match(filter).length > 0,
+    findOne: async filter => match(filter)[0],
+    deleteMany: async filter => { for (const row of match(filter)) rows.splice(rows.indexOf(row), 1); },
+    create: async row => rows.push(row),
 } };
-const watch = modules['@/lib/actions/watchlist.actions'] = await load('lib/actions/watchlist.actions.ts');
+const watch = await load('lib/actions/watchlist.actions.ts');
+const reads = await load('lib/watchlist.ts');
+assert.deepEqual(Object.keys(market), ['searchStocks']);
+assert.deepEqual(Object.keys(watch), ['toggleWatchlist']);
+assert.deepEqual(Object.keys(auth).sort(), ['signInWithEmail', 'signOut', 'signUpWithEmail']);
+const sessionFor = (id, ttl = 60000) => ({
+    user: { id }, session: { userId: id, expiresAt: new Date(Date.now() + ttl), token: 'SENTINEL_TOKEN' },
+});
+for (const session of [null, sessionFor('A', -1000), { ...sessionFor('A'), user: { id: 'B' } }]) {
+    api.getSession = async () => session;
+    await assert.rejects(reads.getWatchlist(), /redirect \/sign-in/);
+    await assert.rejects(reads.isSymbolInWatchlist('ABC'), /redirect \/sign-in/);
+    await assert.rejects(watch.toggleWatchlist('ABC', 'Alpha'), /redirect \/sign-in/);
+    await assert.rejects(market.searchStocks('ABC'), /redirect \/sign-in/);
+}
+assert.equal(queries, 0);
+api.getSession = async () => sessionFor('A');
+for (const input of ['https://example.invalid/', '//example.invalid', { $ne: null }, 'x'.repeat(100)]) {
+    await expectSafeFailure(market.searchStocks(input));
+    await expectSafeFailure(watch.toggleWatchlist(input, 'Alpha'));
+}
+assert.equal(requests.length, 0);
+assert.equal(queries, 0);
+assert.equal((await auth.signUpWithEmail({ ...credentials, email: 'https://example.invalid' })).success, false);
 for (providerOK of [true, false]) {
     const stocks = await market.searchStocks('ABC');
-    const list = await watch.getWatchlistByEmail(address);
+    const list = await reads.getWatchlist('B');
+    assert.equal(list.length, 1);
+    assert.equal(list[0].company, 'Alpha');
     outputs.push(stocks, list);
     assert.equal(stocks.length, providerOK ? 1 : 0);
     assert.equal(list[0].currentPrice, providerOK ? 42 : undefined);
 }
+assert.equal((await watch.toggleWatchlist('abc', 'Alpha', 'B')).added, false);
+assert.equal(await reads.isSymbolInWatchlist('ABC'), false);
+api.getSession = async () => sessionFor('B');
+assert.equal(await reads.isSymbolInWatchlist('ABC'), true);
+assert.equal((await reads.getWatchlist('A'))[0].company, 'Beta');
+assert.equal((await watch.toggleWatchlist('XYZ', 'Extra', 'A')).added, true);
+assert.equal(rows.at(-1).userId, 'B');
+api.getSession = fail;
 await expectSafeFailure(watch.toggleWatchlist('ABC', 'ABC'));
-await expectSafeFailure(market.getNews());
+api.getSession = async () => sessionFor('A');
+await expectSafeFailure(news.getNews());
 fixture.fetch = fail;
 modules['@/lib/finnhub'].fetchJSON = (await load('lib/finnhub.ts')).fetchJSON;
-await expectSafeFailure(market.getNews(['ABC']));
+await expectSafeFailure(news.getNews(['ABC']));
 assert.ok(requests.length >= 7 && requests.every(([url, valid]) => valid && !url.includes('token=')));
 const config = (await load('next.config.ts')).default;
 assert.equal(config.env, undefined);
@@ -172,7 +221,18 @@ const count = requests.length;
 assert.equal((await market.searchStocks('ABC')).length, 0);
 assert.equal(requests.length, count);
 
-modules['@/lib/actions/user.actions'] = { getAllUsersForNewsEmail: async () => [{ email: address }] };
+// Background jobs have a private, projected reader independent of interactive cookies.
+api.getSession = fail;
+modules['@/database/mongoose'] = { connectToDatabase: async () => ({
+    connection: { db: { collection: () => ({ find: () => ({ toArray: async () => [
+        { _id: 'B', name: 'Beta', email: address, token: 'SENTINEL_PRIVATE' },
+    ] }) }) } },
+}) };
+const recipients = modules['@/lib/inngest/recipients'] = await load('lib/inngest/recipients.ts');
+const [recipient] = await recipients.getAllUsersForNewsEmail();
+assert.deepEqual(Object.keys(recipient).sort(), ['email', 'id', 'name']);
+assert.equal(recipient.id, 'B');
+assert.deepEqual(await recipients.getRecipientSymbols(recipient.id), ['ABC', 'XYZ']);
 modules['@/lib/nodemailer'] = { sendWelcomeEmail: fail, sendNewsSummaryEmail: fail };
 modules['@/lib/inngest/prompts'] = { PERSONALIZED_WELCOME_EMAIL_PROMPT: '', NEWS_SUMMARY_EMAIL_PROMPT: '' };
 const jobs = await load('lib/inngest/functions.ts');
@@ -186,6 +246,47 @@ outputs.push(await jobs.sendDailyNewsSummary({ step }));
 step.ai.infer = fail;
 await expectSafeFailure(jobs.sendSignUpEmail({ event, step }));
 outputs.push(await jobs.sendDailyNewsSummary({ step }));
+
+// Exercise a real Better Auth cookie lifecycle with an isolated, in-memory database.
+const { betterAuth } = await import('better-auth');
+const { memoryAdapter } = await import('better-auth/adapters/memory');
+const local = betterAuth({
+    database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+    baseURL: 'http://localhost:3000',
+    secret: randomUUID() + randomUUID(),
+    emailAndPassword: { enabled: true },
+    telemetry: { enabled: false },
+    logger: { disabled: true },
+});
+const body = { email: 'owner@example.invalid', password: randomUUID() };
+await local.api.signUpEmail({ body: { ...body, name: 'Owner' } });
+let cookie;
+api.signInEmail = async ({ body }) => {
+    const response = await local.api.signInEmail({ body, asResponse: true });
+    cookie = response.headers.get('set-cookie').split(';')[0];
+    return response.json();
+};
+const login = await auth.signInWithEmail(body);
+assert.equal(login.success, true);
+assert.deepEqual(Object.keys(login), ['success']);
+const headers = new Headers({ cookie });
+modules['next/headers'].headers = async () => headers;
+api.getSession = local.api.getSession;
+api.signOut = local.api.signOut;
+const { getSession } = modules['@/lib/better-auth/auth'];
+const refreshed = await getSession();
+assert.equal(refreshed.user.email, body.email);
+assert.equal('session' in refreshed, false);
+assert.equal((await getSession()).user.id, refreshed.user.id);
+assert.equal((await auth.signOut()).success, true);
+assert.equal(await getSession(), null);
+await assert.rejects(reads.getWatchlist(), /redirect \/sign-in/);
+
+api.getSession = async () => sessionFor('rate-test');
+for (let i = 0; i < 30; i++) await watch.toggleWatchlist('TEST', 'Test');
+await assert.rejects(watch.toggleWatchlist('TEST', 'Test'), { code: 'RATE_LIMITED' });
+api.getSession = async () => sessionFor('B');
+assert.equal((await watch.toggleWatchlist('XYZ', 'Extra')).added, false);
 
 for (const [entry] of logs) {
     if (typeof entry === 'string' && entry.startsWith('OK:')) continue;

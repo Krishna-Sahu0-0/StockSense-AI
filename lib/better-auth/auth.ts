@@ -50,7 +50,12 @@ export async function getSession() {
     const requestHeaders = await headers();
     const auth = await getAuth();
     try {
-        return await auth.api.getSession({ headers: requestHeaders });
+        const result = await auth.api.getSession({ headers: requestHeaders });
+        if (!result || !result.user.id || result.session.userId !== result.user.id ||
+            !(result.session.expiresAt.getTime() > Date.now())) return null;
+
+        const { id, name, email } = result.user;
+        return { user: { id, name, email } };
     } catch {
         throw safeError('auth.session', 'SESSION_FAILED');
     }

@@ -13,14 +13,16 @@ import {useRouter} from "next/navigation";
 import {Button} from "@/components/ui/button";
 import {LogOut} from "lucide-react";
 import NavItems from "@/components/NavItems";
+import { toast } from "sonner";
 import {signOut} from "@/lib/actions/auth.actions";
 
 const UserDropdown = ({ user, initialStocks }: {user: User, initialStocks: StockWithWatchlistStatus[]}) => {
     const router = useRouter();
 
     const handleSignOut = async () => {
-        await signOut();
-        router.push("/sign-in");
+        const result = await signOut();
+        if (result.success) router.push("/sign-in");
+        else toast.error('Sign out failed');
     }
 
     return (
