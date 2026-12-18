@@ -1,5 +1,6 @@
 'use client';
 
+import NotificationFields from '@/components/forms/NotificationFields';
 import {useForm} from "react-hook-form";
 import {Button} from "@/components/ui/button";
 import InputField from "@/components/forms/InputField";
@@ -26,10 +27,13 @@ const SignUp = () => {
             country: 'US',
             investmentGoals: 'Growth',
             riskTolerance: 'Medium',
-            preferredIndustry: 'Technology'
+            preferredIndustry: 'Technology',
+            dailyNews: false,
+            earnings: false,
+            alerts: false,
         },
         mode: 'onBlur'
-    }, );
+    });
 
     const onSubmit = async (data: SignUpFormData) => {
         try {
@@ -118,6 +122,8 @@ const SignUp = () => {
                     error={errors.preferredIndustry}
                     required
                 />
+
+                <NotificationFields register={register} />
 
                 <Button type="submit" disabled={isSubmitting} className="blue-btn w-full mt-5">
                     {isSubmitting ? 'Creating Account' : 'Start Your Investing Journey'}

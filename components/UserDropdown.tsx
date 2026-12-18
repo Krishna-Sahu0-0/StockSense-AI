@@ -11,7 +11,8 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {useRouter} from "next/navigation";
 import {Button} from "@/components/ui/button";
-import {LogOut} from "lucide-react";
+import Link from "next/link";
+import {Bell, LogOut} from "lucide-react";
 import NavItems from "@/components/NavItems";
 import { toast } from "sonner";
 import {signOut} from "@/lib/actions/auth.actions";
@@ -60,6 +61,11 @@ const UserDropdown = ({ user, initialStocks }: {user: User, initialStocks: Stock
                     </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="bg-gray-600"/>
+                <DropdownMenuItem asChild>
+                    <Link href="/notifications" className="flex items-center gap-2">
+                        <Bell className="size-4" /> Notification preferences
+                    </Link>
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleSignOut} className="text-gray-100 text-md font-medium focus:bg-transparent focus:text-blue-500 transition-colors cursor-pointer">
                     <LogOut className="h-4 w-4 mr-2 hidden sm:block" />
                     Logout

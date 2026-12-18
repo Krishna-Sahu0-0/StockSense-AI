@@ -14,7 +14,7 @@ if (!process.argv.includes('--fixture')) {
     });
     assert.equal(child.status, 0, child.stderr?.replace(/SENTINEL\w*/g, '[redacted]'));
     assert.doesNotMatch(child.stdout + child.stderr, /SENTINEL/);
-    console.log('Offline ownership, session, rate limit and redaction checks passed');
+    console.log('Offline account, welcome queue, ownership, session, rate limit and redaction checks passed');
     process.exit(0);
 }
 
@@ -86,16 +86,22 @@ fixture.global = {};
 modules.mongoose = {
     async connect() {
         if (++connections === 1) return fail();
-        return { connection: { db: {} } };
+        return { connection: { db: {}, getClient: () => ({}) } };
     },
 };
 modules['@/database/mongoose'] = await load('database/mongoose.ts');
 const api = { getSession: async () => null };
 const cookies = {};
 modules['better-auth/next-js'] = { nextCookies: () => cookies };
-modules['better-auth/adapters/mongodb'] = { mongodbAdapter: db => db };
+modules['better-auth/adapters/mongodb'] = { mongodbAdapter(db, options) {
+    assert.ok(options.client);
+    assert.equal(options.transaction, true);
+    return db;
+} };
+let profileSchema;
 modules['better-auth'] = {
-    betterAuth({ plugins }) {
+    betterAuth({ plugins, user }) {
+        profileSchema = user;
         initializations++;
         assert.equal(plugins[0], cookies);
         return { api, $context: Promise.resolve({}) };
@@ -131,7 +137,7 @@ const credentials = {
 modules['@/lib/inngest/client'] = { inngest: { send: async () => {}, createFunction: (_, __, fn) => fn } };
 const auth = await load('lib/actions/auth.actions.ts');
 for (const success of [true, false]) {
-    api.signInEmail = api.signUpEmail = api.signOut = success ? async () => ({ token: 'SENTINEL_SESSION' }) : fail;
+    api.signInEmail = api.signUpEmail = api.signOut = success ? async () => ({ token: 'SENTINEL_SESSION', user: { id: 'A' } }) : fail;
     for (const action of [auth.signInWithEmail, auth.signUpWithEmail]) {
         const result = await action(credentials);
         assert.equal(result.success, success);
@@ -169,12 +175,13 @@ const watch = await load('lib/actions/watchlist.actions.ts');
 const reads = await load('lib/watchlist.ts');
 assert.deepEqual(Object.keys(market), ['searchStocks']);
 assert.deepEqual(Object.keys(watch), ['toggleWatchlist']);
-assert.deepEqual(Object.keys(auth).sort(), ['signInWithEmail', 'signOut', 'signUpWithEmail']);
+assert.deepEqual(Object.keys(auth).sort(), ['signInWithEmail', 'signOut', 'signUpWithEmail', 'updateNotifications']);
 const sessionFor = (id, ttl = 60000) => ({
     user: { id }, session: { userId: id, expiresAt: new Date(Date.now() + ttl), token: 'SENTINEL_TOKEN' },
 });
 for (const session of [null, sessionFor('A', -1000), { ...sessionFor('A'), user: { id: 'B' } }]) {
     api.getSession = async () => session;
+    assert.equal((await auth.updateNotifications({ dailyNews: true, earnings: true, alerts: true })).success, false);
     await assert.rejects(reads.getWatchlist(), /redirect \/sign-in/);
     await assert.rejects(reads.isSymbolInWatchlist('ABC'), /redirect \/sign-in/);
     await assert.rejects(watch.toggleWatchlist('ABC', 'Alpha'), /redirect \/sign-in/);
@@ -224,12 +231,15 @@ assert.equal(requests.length, count);
 // Background jobs have a private, projected reader independent of interactive cookies.
 api.getSession = fail;
 modules['@/database/mongoose'] = { connectToDatabase: async () => ({
-    connection: { db: { collection: () => ({ find: () => ({ toArray: async () => [
-        { _id: 'B', name: 'Beta', email: address, token: 'SENTINEL_PRIVATE' },
-    ] }) }) } },
+    connection: { db: { collection: () => ({ find: filter => ({ toArray: async () => [
+        { _id: 'B', name: 'Beta', email: address, token: 'SENTINEL_PRIVATE', dailyNews: true },
+        { _id: 'legacy', email: address, name: 'Legacy' },
+    ].filter(user => user.dailyNews === filter.dailyNews) }) }) } },
 }) };
 const recipients = modules['@/lib/inngest/recipients'] = await load('lib/inngest/recipients.ts');
-const [recipient] = await recipients.getAllUsersForNewsEmail();
+const dailyRecipients = await recipients.getAllUsersForNewsEmail();
+assert.equal(dailyRecipients.length, 1);
+const [recipient] = dailyRecipients;
 assert.deepEqual(Object.keys(recipient).sort(), ['email', 'id', 'name']);
 assert.equal(recipient.id, 'B');
 assert.deepEqual(await recipients.getRecipientSymbols(recipient.id), ['ABC', 'XYZ']);
@@ -250,8 +260,10 @@ outputs.push(await jobs.sendDailyNewsSummary({ step }));
 // Exercise a real Better Auth cookie lifecycle with an isolated, in-memory database.
 const { betterAuth } = await import('better-auth');
 const { memoryAdapter } = await import('better-auth/adapters/memory');
+const store = { user: [], session: [], account: [], verification: [] };
 const local = betterAuth({
-    database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+    user: profileSchema,
+    database: memoryAdapter(store),
     baseURL: 'http://localhost:3000',
     secret: randomUUID() + randomUUID(),
     emailAndPassword: { enabled: true },
@@ -259,7 +271,63 @@ const local = betterAuth({
     logger: { disabled: true },
 });
 const body = { email: 'owner@example.invalid', password: randomUUID() };
-await local.api.signUpEmail({ body: { ...body, name: 'Owner' } });
+const sender = modules['@/lib/inngest/client'].inngest;
+sender.send = fail;
+api.signUpEmail = local.api.signUpEmail;
+const signup = { ...credentials, ...body, dailyNews: true, earnings: false, alerts: true };
+assert.equal((await auth.signUpWithEmail(signup)).success, true);
+const owner = store.user[0];
+assert.equal(owner.welcomeState, 'pending');
+for (const field of ['country', 'investmentGoals', 'riskTolerance', 'preferredIndustry', 'dailyNews', 'earnings', 'alerts']) {
+    assert.equal(owner[field], signup[field]);
+}
+assert.equal((await auth.signUpWithEmail({ ...signup, country: 'IN', alerts: false })).success, false);
+assert.equal(store.user.length, 1);
+assert.equal(store.user[0].country, 'US');
+assert.equal(store.user[0].alerts, true);
+api.signUpEmail = async () => ({ token: null, user: { id: owner.id } });
+assert.equal((await auth.signUpWithEmail(signup)).success, false);
+
+// Simulate a queue outage, a worker crash after acceptance, then competing retries.
+const record = { ...owner, _id: owner.id };
+let lostAck = true;
+const users = {
+    async findOneAndUpdate(filter, update) {
+        if (record.welcomeState !== filter.welcomeState ||
+            record.welcomeLease > filter.$or[1].welcomeLease.$lte) return null;
+        Object.assign(record, update.$set);
+        return record;
+    },
+    async updateOne(filter, update) {
+        assert.equal(filter._id, owner.id);
+        assert.equal(filter.welcomeLease, record.welcomeLease);
+        if (lostAck) { lostAck = false; return fail(); }
+        Object.assign(record, update.$set);
+        return { matchedCount: 1 };
+    },
+};
+modules['@/database/mongoose'] = { connectToDatabase: async () => ({
+    connection: { db: { collection: () => users } },
+}) };
+const { reconcileWelcomes } = await load('lib/inngest/welcome.ts');
+await expectSafeFailure(reconcileWelcomes());
+assert.equal(record.welcomeState, 'pending');
+assert.equal((await reconcileWelcomes()).queued, 0);
+const accepted = new Set();
+sender.send = async event => {
+    assert.equal(event.name, 'app/user.created');
+    assert.equal(event.data.userId, owner.id);
+    assert.equal(event.data.email, body.email);
+    accepted.add(event.id);
+};
+record.welcomeLease = new Date(0);
+await expectSafeFailure(reconcileWelcomes());
+record.welcomeLease = new Date(0);
+const retries = await Promise.all([reconcileWelcomes(), reconcileWelcomes()]);
+assert.equal(retries.reduce((sum, r) => sum + r.queued, 0), 1);
+assert.equal(record.welcomeState, 'queued');
+assert.deepEqual([...accepted], ['welcome-' + owner.id]);
+assert.equal((await reconcileWelcomes()).queued, 0);
 let cookie;
 api.signInEmail = async ({ body }) => {
     const response = await local.api.signInEmail({ body, asResponse: true });
@@ -276,11 +344,28 @@ api.signOut = local.api.signOut;
 const { getSession } = modules['@/lib/better-auth/auth'];
 const refreshed = await getSession();
 assert.equal(refreshed.user.email, body.email);
+assert.equal(refreshed.user.id, owner.id);
+assert.equal(refreshed.notifications.dailyNews, true);
+api.updateUser = local.api.updateUser;
+const updated = { dailyNews: false, earnings: true, alerts: false };
+assert.equal((await auth.updateNotifications({ ...updated, dailyNews: 'false' })).success, false);
+assert.equal((await auth.updateNotifications({ ...updated, id: 'B', country: 'IN' })).success, true);
+assert.deepEqual({ ...(await getSession()).notifications }, updated);
+assert.equal(store.user[0].country, 'US');
+assert.equal(store.user[0].id, owner.id);
+assert.equal(store.user[0].welcomeState, 'pending');
 assert.equal('session' in refreshed, false);
 assert.equal((await getSession()).user.id, refreshed.user.id);
 assert.equal((await auth.signOut()).success, true);
 assert.equal(await getSession(), null);
 await assert.rejects(reads.getWatchlist(), /redirect \/sign-in/);
+
+assert.equal((await auth.signInWithEmail(body)).success, true);
+modules['next/headers'].headers = async () => new Headers({ cookie });
+assert.deepEqual({ ...(await getSession()).notifications }, updated);
+assert.equal((await auth.signOut()).success, true);
+api.getSession = async () => sessionFor('legacy');
+assert.deepEqual({ ...(await getSession()).notifications }, { dailyNews: false, earnings: false, alerts: false });
 
 api.getSession = async () => sessionFor('rate-test');
 for (let i = 0; i < 30; i++) await watch.toggleWatchlist('TEST', 'Test');

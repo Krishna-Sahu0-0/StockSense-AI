@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/better-auth/auth';
 import { safeError } from '@/lib/safe-error';
 
-const limits = { login: 10, register: 5, logout: 30, search: 60, read: 60, toggle: 30 };
+const limits = { login: 10, register: 5, logout: 30, preferences: 15, search: 60, read: 60, toggle: 30 };
 type Operation = keyof typeof limits;
 
 // Per-process fixed window. The aggregate ceiling also bounds key cardinality.

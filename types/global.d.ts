@@ -6,7 +6,13 @@ declare global {
         password: string;
     };
 
-    type SignUpFormData = {
+    type NotificationChoices = {
+        dailyNews: boolean;
+        earnings: boolean;
+        alerts: boolean;
+    };
+
+    type SignUpFormData = NotificationChoices & {
         fullName: string;
         email: string;
         password: string;

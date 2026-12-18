@@ -127,6 +127,14 @@ The deployment owner manages server variables in the host's secret settings. Use
 - [ ] Rotate the exposed Finnhub key, update the server secret, rebuild to remove old public values, retire cached bundles and verify the old key is revoked.
 - [ ] Review other exposed secrets with their owners, rotate affected credentials and record completion without recording values.
 
+**Profiles and email preferences**
+
+Signup stores country, investment goals, risk tolerance and industry on the Better Auth user document. Daily news, earnings reminders and alerts are separate opt-ins. Missing choices are off. Existing accounts retain their data and receive no retroactive welcome. Use the account menu to edit notification preferences. Only the daily digest currently sends these optional emails. Earnings and alert settings are saved for future delivery.
+
+Use a transaction-capable MongoDB deployment (Atlas or a local replica set). Better Auth uses the existing client to commit the user, profile, pending welcome and credential together. If signup is interrupted after commit, sign in with the same credentials. Repeating signup cannot replace an existing profile.
+
+The registered Inngest reconciliation function checks pending users every ten minutes in batches of up to 20. A five-minute lease permits retries after failures. Each account has one welcome state and a stable event ID derived from its MongoDB user ID. Queued means Inngest accepted the legacy `app/user.created` event. It does not confirm mailbox delivery. An ambiguous failure after acceptance may replay the same ID, so delivery depends on provider deduplication. Keep the signed Inngest endpoint synced when rolling out. No manual backfill is needed.
+
 **Running the Project**
 
 ```bash

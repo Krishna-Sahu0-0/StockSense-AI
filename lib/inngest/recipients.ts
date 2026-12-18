@@ -9,7 +9,7 @@ export async function getAllUsersForNewsEmail(): Promise<User[]> {
         const { connection } = await connectToDatabase();
         if (!connection.db) throw new Error('Database unavailable');
         const users = await connection.db.collection('user').find(
-            { email: { $type: 'string' }, name: { $type: 'string' } },
+            { dailyNews: true, email: { $type: 'string' }, name: { $type: 'string' } },
             { projection: { _id: 1, id: 1, email: 1, name: 1 } }
         ).toArray();
 
