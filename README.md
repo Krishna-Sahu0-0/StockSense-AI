@@ -149,6 +149,26 @@ Welcome keys identify the account and daily keys identify the account and UTC ed
 Replay only identical payloads within that window. A changed payload can conflict and a late
 replay can duplicate a message.
 
+### Notification content and opt-out links
+
+Set `MAIL_APP_URL` to the application's public HTTPS origin, without a path, credentials,
+query or fragment. Set `MAIL_UNSUBSCRIBE_SECRET` to a dedicated high-entropy secret
+generated from at least 32 random bytes. Keep it server-side and stable across instances.
+Changing the origin or secret invalidates existing links. Keep the public
+`/unsubscribe` route accessible without signing in and redact query strings in access logs.
+
+Digest links authorize disabling one optional category for 30 days. Opening the link
+only displays a confirmation page. A same-origin form POST applies the change.
+Repeated confirmations leave that category off. Anyone with a forwarded link can
+disable that category until expiry. Sign in at `/notifications` to opt back in or
+manage other choices. Account and security mail remains separate.
+
+The model receives bounded source text and opaque references. The application
+checks the JSON against the supplied articles and renders both formats from the
+same content. Invalid summaries fall back to source text. An empty set of valid
+articles produces no digest. Consent and the recipient address are checked again
+immediately before each attempt. Mail already submitted cannot be recalled.
+
 **External rotation checklist for owners**
 
 - [ ] Restrict access to historical logs and artifacts. Review access, retention and copies. Get the logging fix live before supplying replacements.

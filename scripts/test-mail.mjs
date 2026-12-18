@@ -3,10 +3,16 @@ import { createHash } from 'node:crypto';
 
 export async function testMail({ load, modules, fixture, outputs, address }) {
     modules['node:crypto'].createHash = createHash;
+    modules['@/lib/nodemailer/content'] = await load('lib/nodemailer/content.ts');
     modules['@/lib/nodemailer/templates'] = await load('lib/nodemailer/templates.ts');
     const render = modules['@/lib/nodemailer/render'] = await load('lib/nodemailer/render.ts');
     const message = render.renderWelcome({ email: address, name: '<Alex>', intro: '<p>$&</p>' });
-    assert.ok(message.html.includes('&lt;Alex&gt;') && message.html.includes('<p>$&</p>'));
+    assert.ok(message.html.includes('&lt;Alex&gt;') && !message.html.includes('<p>$&</p>'));
+    assert.ok(message.text.includes('<Alex>') && !message.text.includes('<p>$&</p>'));
+    for (const format of [message.html, message.text]) {
+        assert.ok(format.includes('https://app.example.invalid/watchlist'));
+        assert.doesNotMatch(format, /unsubscribe/);
+    }
 
     const env = { NODE_ENV: 'production', RESEND_API_KEY: 'SENTINEL_KEY' };
     const original = { fetch: fixture.fetch, process: fixture.process, AbortSignal: fixture.AbortSignal };

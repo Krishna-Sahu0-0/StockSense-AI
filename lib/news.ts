@@ -21,19 +21,25 @@ function article(raw: unknown, symbol?: string): MarketNewsArticle | undefined {
       typeof raw.summary !== 'string' || !raw.summary.trim() ||
       typeof raw.datetime !== 'number' || !Number.isSafeInteger(raw.datetime) ||
       raw.datetime <= 0 || raw.datetime > Date.now() / 1000 + 60) return;
-  const link = sourceUrl(raw.url);
+  const source = articleSource(raw.url);
+  if (!source) return;
+  return {
+    id: source.id, url: source.url, headline: raw.headline.trim(), datetime: raw.datetime,
+    summary: raw.summary.trim().slice(0, 200),
+    source: typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : source.hostname,
+    category: symbol ? 'company' : 'general', related: symbol ?? '',
+  };
+}
+
+export function articleSource(value: unknown) {
+  const link = sourceUrl(value);
   if (!link) return;
   const url = link.href;
   for (const key of [...link.searchParams.keys()]) {
     if (/^(utm_|fbclid$|gclid$)/i.test(key)) link.searchParams.delete(key);
   }
   link.searchParams.sort();
-  return {
-    id: link.href, url, headline: raw.headline.trim(), datetime: raw.datetime,
-    summary: raw.summary.trim().slice(0, 200),
-    source: typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : link.hostname,
-    category: symbol ? 'company' : 'general', related: symbol ?? '',
-  };
+  return { id: link.href, url, hostname: link.hostname };
 }
 
 async function feed(symbol?: string) {

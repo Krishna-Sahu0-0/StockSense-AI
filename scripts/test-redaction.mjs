@@ -1,8 +1,10 @@
+import { article, testNotifications } from './test-notifications.mjs';
+import { ObjectId } from 'mongodb';
 import { testMail } from './test-mail.mjs';
 import { testMarket } from './test-market.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
@@ -16,7 +18,7 @@ if (!process.argv.includes('--fixture')) {
     });
     assert.equal(child.status, 0, child.stderr?.replace(/SENTINEL\w*/g, '[redacted]'));
     assert.doesNotMatch(child.stdout + child.stderr, /SENTINEL/);
-    console.log('Offline mail, search, watchlist, market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
+    console.log('Offline notification content, unsubscribe, mail, search, watchlist, market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
     process.exit(0);
 }
 
@@ -28,7 +30,8 @@ const requests = [];
 const steps = [];
 const capture = (...args) => logs.push(args);
 const modules = {
-    'node:crypto': { randomUUID },
+    'node:crypto': { randomUUID, createHmac, timingSafeEqual },
+    mongodb: { ObjectId },
     'dotenv/config': {},
     'server-only': {},
     'next/headers': { headers: async () => ({}) },
@@ -37,7 +40,7 @@ const modules = {
     clsx: {}, 'tailwind-merge': {},
 };
 const fixture = {
-    URL, URLSearchParams, AbortSignal, setTimeout,
+    Buffer, Response, URL, URLSearchParams, AbortSignal, setTimeout,
     process: { env: process.env, exit: code => { fixture.exitCode = code; } },
     console: { log: capture, error: capture, warn: capture, info: capture, debug: capture },
     global: {},
@@ -284,26 +287,52 @@ assert.equal(requests.length, count);
 
 // Background jobs have a private, projected reader independent of interactive cookies.
 api.getSession = fail;
+process.env.MAIL_APP_URL = 'https://app.example.invalid';
+process.env.MAIL_UNSUBSCRIBE_SECRET = randomUUID();
+const writes = [];
+const user = { _id: 'B', name: 'Beta', email: address, token: 'SENTINEL_PRIVATE', dailyNews: true, alerts: true, earnings: true };
+const collection = {
+    find: filter => ({ toArray: async () => [
+        user, { _id: 'legacy', email: address, name: 'Legacy' },
+    ].filter(row => row.dailyNews === filter.dailyNews) }),
+    findOne: async filter => Object.entries(filter).every(([key, value]) => user[key] === value) ? user : null,
+    updateOne: async (filter, update) => {
+        assert.equal(filter._id, user._id);
+        writes.push(update);
+        Object.assign(user, update.$set);
+        return { matchedCount: 1 };
+    },
+};
 modules['@/database/mongoose'] = { connectToDatabase: async () => ({
-    connection: { db: { collection: () => ({ find: filter => ({ toArray: async () => [
-        { _id: 'B', name: 'Beta', email: address, token: 'SENTINEL_PRIVATE', dailyNews: true },
-        { _id: 'legacy', email: address, name: 'Legacy' },
-    ].filter(user => user.dailyNews === filter.dailyNews) }) }) } },
+    connection: { db: { collection: () => collection } },
 }) };
+modules['@/lib/notification-preferences'] = await load('lib/notification-preferences.ts');
 const recipients = modules['@/lib/inngest/recipients'] = await load('lib/inngest/recipients.ts');
 const dailyRecipients = await recipients.getAllUsersForNewsEmail();
 assert.equal(dailyRecipients.length, 1);
 const [recipient] = dailyRecipients;
-assert.deepEqual(Object.keys(recipient).sort(), ['email', 'id', 'name']);
+assert.deepEqual(Object.keys(recipient).sort(), ['email', 'id', 'name', 'preferenceId']);
 assert.equal(recipient.id, 'B');
 assert.deepEqual(await recipients.getRecipientSymbols(recipient.id), ['ABC', 'XYZ']);
 await testMail({ load, modules, fixture, outputs, address });
-modules['@/lib/inngest/prompts'] = { PERSONALIZED_WELCOME_EMAIL_PROMPT: '', NEWS_SUMMARY_EMAIL_PROMPT: '' };
-modules['@/lib/news'] = { getNews: async () => ({ articles: [{ headline: 'Fixture' }] }) };
+modules['@/lib/inngest/prompts'] = await load('lib/inngest/prompts.ts');
+modules['@/lib/news'] = { getNews: async () => ({ articles: [article] }) };
 const jobs = await load('lib/inngest/functions.ts');
 const step = {
     run: (id, fn) => { steps.push(id); return fn(); },
-    ai: { models: { gemini: () => ({}) }, infer: async id => { steps.push(id); return {}; } },
+    ai: { models: { gemini: () => ({}) }, infer: (id, { body }) => {
+        steps.push(id);
+        assert.equal(body.generationConfig.responseMimeType, 'application/json');
+        assert.ok(body.generationConfig.maxOutputTokens <= 1536);
+        const prompt = body.contents[0].parts[0].text;
+        assert.doesNotMatch(prompt, /SENTINEL/);
+        if (id.startsWith('summarize-news')) {
+            const [input] = JSON.parse(prompt.split('\n').at(-1));
+            assert.match(input.id, /^[a-f0-9]{64}$/);
+            assert.equal(input.url, undefined);
+        }
+        return Promise.resolve({});
+    } },
 };
 const event = { data: { email: address, name: 'Fixture', userId: 'A' } };
 const attempts = [];
@@ -325,8 +354,18 @@ assert.equal((await jobs.sendDailyNewsSummary({ step })).retryable, 1);
 assert.equal(attempts.length, 4);
 assert.equal(attempts[2], attempts[3]);
 step.ai.infer = fail;
-await expectSafeFailure(jobs.sendSignUpEmail({ event, step }));
-outputs.push(await jobs.sendDailyNewsSummary({ step }));
+assert.equal((await jobs.sendSignUpEmail({ event, step })).status, 'retryable');
+step.sleep = async () => { user.dailyNews = false; };
+const beforeRetry = attempts.length;
+assert.equal((await jobs.sendDailyNewsSummary({ step })).skipped, 1);
+assert.equal(attempts.length, beforeRetry + 1);
+user.dailyNews = true;
+await testNotifications({ load, modules, address, user, writes });
+assert.equal((await recipients.getAllUsersForNewsEmail()).length, 0);
+// Simulate Inngest replaying an already memoized recipient list after confirmation.
+step.run = (id, fn) => id === 'get-all-users' ? dailyRecipients : fn();
+assert.equal((await jobs.sendDailyNewsSummary({ step })).skipped, 1);
+assert.equal(attempts.length, beforeRetry + 1);
 
 // Exercise a real Better Auth cookie lifecycle with an isolated, in-memory database.
 const { betterAuth } = await import('better-auth');

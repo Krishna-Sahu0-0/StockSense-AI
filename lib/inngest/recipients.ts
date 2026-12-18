@@ -1,10 +1,13 @@
 import 'server-only';
+import { preferenceId } from '@/lib/notification-preferences';
 
 import { connectToDatabase } from '@/database/mongoose';
 import { Watchlist } from '@/database/models/watchlist.model';
 import { safeError } from '@/lib/safe-error';
 
-export async function getAllUsersForNewsEmail(): Promise<User[]> {
+export type DigestRecipient = User & { preferenceId: string };
+
+export async function getAllUsersForNewsEmail(): Promise<DigestRecipient[]> {
     try {
         const { connection } = await connectToDatabase();
         if (!connection.db) throw new Error('Database unavailable');
@@ -15,6 +18,7 @@ export async function getAllUsersForNewsEmail(): Promise<User[]> {
 
         return users.filter(user => user.email && user.name).map(user => ({
             id: String(user.id || user._id),
+            preferenceId: preferenceId(user._id),
             email: user.email,
             name: user.name,
         }));
