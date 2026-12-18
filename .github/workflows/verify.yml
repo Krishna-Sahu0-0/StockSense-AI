@@ -1,0 +1,35 @@
+name: Verify
+
+on:
+  push:
+    branches: [feature/stocksense-completion]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci --include=dev
+      - run: npm run verify
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          MONGODB_URI: mongodb://database.invalid/stocksense_ci
+          BETTER_AUTH_URL: http://localhost:3000
+          BETTER_AUTH_SECRET: dummy-ci-only-not-a-real-auth-secret
+          FINNHUB_API_KEY: dummy
+          GEMINI_API_KEY: dummy
+          NODEMAILER_EMAIL: ci@example.invalid
+          NODEMAILER_PASSWORD: dummy
+          INNGEST_EVENT_KEY: dummy
+          INNGEST_SIGNING_KEY: dummy

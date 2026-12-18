@@ -68,7 +68,7 @@ const SignUp = () => {
                     placeholder="contact@jsmastery.com"
                     register={register}
                     error={errors.email}
-                    validation={{ required: 'Email name is required', pattern: /^\w+@\w+\.\w+$/, message: 'Email address is required' }}
+                    validation={{ required: 'Email address is required', pattern: { value: /^\w+@\w+\.\w+$/, message: 'Enter a valid email address' } }}
                 />
 
                 <InputField

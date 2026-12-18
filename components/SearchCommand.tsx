@@ -6,15 +6,15 @@ import {Button} from "@/components/ui/button";
 import {Loader2,  TrendingUp} from "lucide-react";
 import Link from "next/link";
 import {searchStocks} from "@/lib/actions/finnhub.actions";
-import {useDebounce} from "@/hooks/useDebounce";
 
 export default function SearchCommand({ renderAs = 'button', label = 'Add stock', initialStocks }: SearchCommandProps) {
   const [open, setOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState("")
-  const [loading, setLoading] = useState(false)
-  const [stocks, setStocks] = useState<StockWithWatchlistStatus[]>(initialStocks);
-
-  const isSearchMode = !!searchTerm.trim();
+  const [result, setResult] = useState<{ query: string; stocks: StockWithWatchlistStatus[] }>()
+  const query = searchTerm.trim()
+  const isSearchMode = query.length > 0
+  const loading = isSearchMode && result?.query !== query
+  const stocks = isSearchMode ? result?.stocks ?? [] : initialStocks
 
   const uniqueStocks = Array.from(
     new Map(
@@ -40,62 +40,29 @@ export default function SearchCommand({ renderAs = 'button', label = 'Add stock'
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
-  const handleSearch = async () => {
-    if (!isSearchMode) {
-      const uniqueInitialStocks = Array.from(
-        new Map(
-          initialStocks.map((stock) => [
-            stock.symbol.toUpperCase(),
-            stock,
-          ])
-        ).values()
-      );
-
-      return setStocks(uniqueInitialStocks);
-    }
-
-    setLoading(true)
-    try {
-        const results = await searchStocks(searchTerm.trim());
-
-        const uniqueResults = Array.from(
-          new Map(
-            results.map((stock) => [
-              stock.symbol.toUpperCase(),
-              stock,
-            ])
-          ).values()
-        );
-
-        setStocks(uniqueResults);
-    } catch {
-      setStocks([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const debouncedSearch = useDebounce(handleSearch, 300);
-
   useEffect(() => {
-    debouncedSearch();
-  }, [searchTerm]);
+    if (!query) return
+
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const stocks = await searchStocks(query)
+        if (!cancelled) setResult({ query, stocks })
+      } catch {
+        if (!cancelled) setResult({ query, stocks: [] })
+      }
+    }, 300)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [query])
 
   const handleSelectStock = () => {
-      setOpen(false);
-      setSearchTerm("");
-
-      const uniqueInitialStocks = Array.from(
-        new Map(
-          initialStocks.map((stock) => [
-            stock.symbol.toUpperCase(),
-            stock,
-          ])
-        ).values()
-      );
-
-      setStocks(uniqueInitialStocks);
-    }
+    setOpen(false)
+    setSearchTerm("")
+  }
 
   return (
     <>
@@ -126,7 +93,7 @@ export default function SearchCommand({ renderAs = 'button', label = 'Add stock'
                 {isSearchMode ? 'Search results' : 'Popular stocks'}
                 {` `}({displayStocks?.length || 0})
               </div>
-              {displayStocks?.map((stock, i) => (
+              {displayStocks?.map((stock) => (
                   <li key={stock.symbol} className="search-item">
                     <Link
                         href={`/stocks/${stock.symbol}`}

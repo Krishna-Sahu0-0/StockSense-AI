@@ -1,3 +1,5 @@
+import type { Control, FieldError, FieldPath, FieldValues, RegisterOptions, UseFormRegister } from 'react-hook-form';
+
 declare global {
     type SignInFormData = {
         email: string;
@@ -15,21 +17,21 @@ declare global {
     };
 
     type CountrySelectProps = {
-        name: string;
+        name: 'country';
         label: string;
-        control: Control;
+        control: Control<SignUpFormData>;
         error?: FieldError;
         required?: boolean;
     };
 
-    type FormInputProps = {
-        name: string;
+    type FormInputProps<T extends FieldValues> = {
+        name: FieldPath<T>;
         label: string;
         placeholder: string;
         type?: string;
-        register: UseFormRegister;
+        register: UseFormRegister<T>;
         error?: FieldError;
-        validation?: RegisterOptions;
+        validation?: RegisterOptions<T, FieldPath<T>>;
         disabled?: boolean;
         value?: string;
     };
@@ -40,11 +42,11 @@ declare global {
     };
 
     type SelectFieldProps = {
-        name: string;
+        name: 'investmentGoals' | 'riskTolerance' | 'preferredIndustry';
         label: string;
         placeholder: string;
         options: readonly Option[];
-        control: Control;
+        control: Control<SignUpFormData>;
         error?: FieldError;
         required?: boolean;
     };
@@ -168,15 +170,6 @@ declare global {
         news?: MarketNewsArticle[];
     };
 
-    type SearchCommandProps = {
-        open?: boolean;
-        setOpen?: (open: boolean) => void;
-        renderAs?: 'button' | 'text';
-        buttonLabel?: string;
-        buttonVariant?: 'primary' | 'secondary';
-        className?: string;
-    };
-
     type AlertData = {
         symbol: string;
         company: string;
@@ -216,5 +209,3 @@ declare global {
         changePercent?: number;
     };
 }
-
-export {};

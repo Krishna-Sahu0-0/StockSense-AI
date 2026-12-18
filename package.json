@@ -6,7 +6,10 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "test": "node scripts/test-redaction.mjs",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run build",
     "test:db": "node scripts/test-db.mjs"
   },
   "dependencies": {

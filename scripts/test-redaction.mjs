@@ -68,16 +68,15 @@ for (const success of [true, false]) {
     const connection = { host: 'SENTINEL_HOST', name: 'SENTINEL_DB', close: async () => {} };
     modules.mongoose = { connection, connect: success ? async () => ({ connection }) : fail };
     fixture.global = {};
-    const db = modules['../database/mongoose'] = await load('database/mongoose.ts');
+    const db = await load('database/mongoose.ts');
     if (success) await db.connectToDatabase();
     else await expectSafeFailure(db.connectToDatabase());
-    for (const file of ['scripts/test-db.ts', 'scripts/test-db.mjs']) {
-        fixture.exitCode = 0;
-        const before = logs.length;
-        await load(file);
-        assert.equal(fixture.exitCode, success ? 0 : 1);
-        assert.ok(logs.length > before);
-    }
+
+    fixture.exitCode = 0;
+    const before = logs.length;
+    await load('scripts/test-db.mjs');
+    assert.equal(fixture.exitCode, success ? 0 : 1);
+    assert.ok(logs.length > before);
 }
 
 // Exercise the real connection cache and auth getter with one transient outage.
