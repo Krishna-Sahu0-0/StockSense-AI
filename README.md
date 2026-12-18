@@ -87,14 +87,13 @@ Follow these steps to set up the project locally on your machine.
 Make sure you have the following installed on your machine:
 
 - [Git](https://git-scm.com/)
-- [Node.js](https://nodejs.org/en)
-- [npm](https://www.npmjs.com/) (Node Package Manager)
+- [Node.js](https://nodejs.org/en) 24.24.0 LTS with npm 11.21.3
 
 **Cloning the Repository**
 
 ```bash
-git clone https://github.com/yashdeore69/stocks-app.git
-cd stocks-app
+git clone https://github.com/Krishna-Sahu0-0/StockSense-AI.git
+cd StockSense-AI
 ```
 
 **Installation**
@@ -102,37 +101,31 @@ cd stocks-app
 Install the project dependencies using npm:
 
 ```bash
-npm install
+npm ci --include=dev
 ```
+
+Use the same toolchain locally and on Render. The root `.node-version` pins Node. Check for a higher-priority `NODE_VERSION` setting on existing services before deployment. The build needs dev dependencies for Tailwind 4 and PostCSS. Run `npm run build` after installation.
+
+**Dependency review, 17 December 2026**
+
+- Next and eslint-config-next share 15.5.31. React and React DOM share 19.1.10. Plan a Next upgrade before [15.x maintenance ends on January 31, 2027](https://nextjs.org/support-policy). Review ESLint 9 support during that migration.
+- [Mongoose 9](https://mongoosejs.com/docs/migrating_to_9.html) and Better Auth now share MongoDB driver 7.9.1. The watchlist reads the model registry from the default Mongoose export for Node ESM compatibility. Check server compatibility with [driver 7](https://www.mongodb.com/docs/drivers/node/current/reference/upgrade/) before rollout. Better Auth may create indexes on first initialization. Have the database owner check for conflicting indexes or duplicate values and confirm index permissions before rollout. Nodemailer 10 retains the Gmail transport and sendMail calls used here.
+- The Next override replaces its older PostCSS pin. The gcp-metadata override moves gaxios to 7.1.4 to drop the affected rimraf/glob chain. Revisit both when upstream pins change.
+- Full npm audit dropped from 24 findings to two high findings for Inngest and its nested Zod 3.25.76, both from [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Oversized constrained collections can exhaust memory. The SDK uses the v3 API for concurrency configuration. Keep that configuration application-controlled and bound incoming payload sizes. Recheck when Inngest ships a patched dependency. The suggested downgrade to 0.3.0 would break the current SDK API.
 
 **Set Up Environment Variables**
 
-Create a new file named `.env` in the root of your project and add the following content:
+Developers own their ignored local `.env` file. Copy [.env.example](.env.example) and use separate development credentials. Next.js also loads `.env.local`. The standalone database check reads `.env` or the process environment and connects to that database. Run `node scripts/test-redaction.mjs` for an offline check with fake providers.
 
-```env
-NODE_ENV='development'
-NEXT_PUBLIC_BASE_URL=http://localhost:3000
+The deployment owner manages server variables in the host's secret settings. Use the deployed origin for BETTER_AUTH_URL and independent secrets for each environment. The database owner supplies MONGODB_URI. The integration owners supply Finnhub, Gemini, mail and Inngest credentials. Keep FINNHUB_API_KEY server-side. Remove legacy public key variables and keep secrets out of client configuration, build output and logs.
 
-# FINNHUB
-NEXT_PUBLIC_NEXT_PUBLIC_FINNHUB_API_KEY=
-FINNHUB_BASE_URL=https://finnhub.io/api/v1
+**External rotation checklist for owners**
 
-# MONGODB
-MONGODB_URI=
-
-# BETTER AUTH
-BETTER_AUTH_SECRET=
-BETTER_AUTH_URL=http://localhost:3000
-
-# GEMINI
-GEMINI_API_KEY=
-
-#NODEMAILER
-NODEMAILER_EMAIL=
-NODEMAILER_PASSWORD=
-```
-
-Replace the placeholder values with your real credentials. You can get these by signing up at: [**MongoDB**](https://www.mongodb.com/products/platform/atlas-database), [**Gemini**](https://aistudio.google.com/prompts/new_chat?utm_source=chatgpt.com), [**Inngest**](https://jsm.dev/stocks-inggest), [**Finnhub**](https://finnhub.io).
+- [ ] Restrict access to historical logs and artifacts. Review access, retention and copies. Get the logging fix live before supplying replacements.
+- [ ] Inventory all consumers of the shared Atlas account with the E-Procurement owner. Create separate least-privilege database users scoped to each application's database.
+- [ ] Update each application's secret store separately. Verify both applications with their owners before revoking the shared credential. Confirm the old login fails.
+- [ ] Rotate the exposed Finnhub key, update the server secret, rebuild to remove old public values, retire cached bundles and verify the old key is revoked.
+- [ ] Review other exposed secrets with their owners, rotate affected credentials and record completion without recording values.
 
 **Running the Project**
 

@@ -1,27 +1,20 @@
+import { randomUUID } from 'node:crypto';
 import 'dotenv/config';
 import mongoose from 'mongoose';
 
 async function main() {
   const uri = process.env.MONGODB_URI;
   if (!uri) {
-    console.error('ERROR: MONGODB_URI must be set in .env');
+    console.error({ operation: 'database.test', code: 'CONFIG_MISSING', correlationId: randomUUID() });
     process.exit(1);
   }
 
   try {
-    const startedAt = Date.now();
     await mongoose.connect(uri, { bufferCommands: false });
-    const elapsed = Date.now() - startedAt;
-
-    const dbName = mongoose.connection?.name || '(unknown)';
-    const host = mongoose.connection?.host || '(unknown)';
-
-    console.log(`OK: Connected to MongoDB [db="${dbName}", host="${host}", time=${elapsed}ms]`);
     await mongoose.connection.close();
-    process.exit(0);
-  } catch (err) {
-    console.error('ERROR: Database connection failed');
-    console.error(err);
+    console.log('OK: Database connection succeeded');
+  } catch {
+    console.error({ operation: 'database.test', code: 'CONNECTION_FAILED', correlationId: randomUUID() });
     try { await mongoose.connection.close(); } catch {}
     process.exit(1);
   }

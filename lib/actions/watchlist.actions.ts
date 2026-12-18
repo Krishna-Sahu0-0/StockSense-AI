@@ -1,10 +1,11 @@
 'use server';
 
-import { headers } from 'next/headers';
-import { auth } from '@/lib/better-auth/auth';
+import { safeError } from '@/lib/safe-error';
+
+import { getSession } from '@/lib/better-auth/auth';
 import { connectToDatabase } from '@/database/mongoose';
 import { Watchlist } from '@/database/models/watchlist.model';
-import { fetchJSON } from '@/lib/actions/finnhub.actions';
+import { fetchJSON } from '@/lib/finnhub';
 
 async function getUserIdByEmail(email: string): Promise<string | null> {
   if (!email) return null;
@@ -32,8 +33,8 @@ export async function getWatchlistSymbolsByEmail(email: string): Promise<string[
 
     const items = await Watchlist.find({ userId }, { symbol: 1 }).lean();
     return items.map((i) => String(i.symbol));
-  } catch (err) {
-    console.error('getWatchlistSymbolsByEmail error:', err);
+  } catch {
+    safeError('watchlist.symbols', 'REQUEST_FAILED');
     return [];
   }
 }
@@ -68,21 +69,19 @@ export async function getWatchlistByEmail(email: string): Promise<StockWithData[
     let financialsBySymbol: Record<string, FinancialsData> = {};
 
     try {
-      const FINNHUB_BASE_URL = 'https://finnhub.io/api/v1';
-      const token =
-        process.env.FINNHUB_API_KEY ?? process.env.NEXT_PUBLIC_FINNHUB_API_KEY ?? '';
+      const token = process.env.FINNHUB_API_KEY;
 
       if (token && symbols.length > 0) {
         const quoteResults = await Promise.all(
           symbols.map(async (sym) => {
             try {
-              const url = `${FINNHUB_BASE_URL}/quote?symbol=${encodeURIComponent(
+              const url = `/quote?symbol=${encodeURIComponent(
                 sym,
-              )}&token=${token}`;
+              )}`;
               const data = await fetchJSON<QuoteData>(url, 60);
               return { sym, data };
-            } catch (e) {
-              console.error('Error fetching quote for', sym, e);
+            } catch {
+              safeError('watchlist.quote', 'REQUEST_FAILED');
               return { sym, data: {} as QuoteData };
             }
           }),
@@ -96,13 +95,13 @@ export async function getWatchlistByEmail(email: string): Promise<StockWithData[
         const financialResults = await Promise.all(
           symbols.map(async (sym) => {
             try {
-              const url = `${FINNHUB_BASE_URL}/stock/metric?symbol=${encodeURIComponent(
+              const url = `/stock/metric?symbol=${encodeURIComponent(
                 sym,
-              )}&metric=valuation&token=${token}`;
+              )}&metric=valuation`;
               const data = await fetchJSON<FinancialsData>(url, 3600);
               return { sym, data };
-            } catch (e) {
-              console.error('Error fetching financials for', sym, e);
+            } catch {
+              safeError('watchlist.metrics', 'REQUEST_FAILED');
               return { sym, data: {} as FinancialsData };
             }
           }),
@@ -116,8 +115,8 @@ export async function getWatchlistByEmail(email: string): Promise<StockWithData[
           {},
         );
       }
-    } catch (e) {
-      console.error('getWatchlistByEmail: failed to fetch quotes/financials', e);
+    } catch {
+      safeError('watchlist.enrich', 'REQUEST_FAILED');
       quotesBySymbol = {};
       financialsBySymbol = {};
     }
@@ -157,8 +156,8 @@ export async function getWatchlistByEmail(email: string): Promise<StockWithData[
     });
 
     return watchlist;
-  } catch (err) {
-    console.error('getWatchlistByEmail error:', err);
+  } catch {
+    safeError('watchlist.list', 'REQUEST_FAILED');
     return [];
   }
 }
@@ -169,15 +168,15 @@ export async function isSymbolInWatchlist(email: string, symbol: string): Promis
   try {
     const symbols = await getWatchlistSymbolsByEmail(email);
     return symbols.includes(symbol.toUpperCase());
-  } catch (err) {
-    console.error('isSymbolInWatchlist error:', err);
+  } catch {
+    safeError('watchlist.contains', 'REQUEST_FAILED');
     return false;
   }
 }
 
 export async function toggleWatchlist(symbol: string, company: string): Promise<{ added: boolean }> {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
+    const session = await getSession();
     const email = session?.user?.email;
 
     if (!email) {
@@ -205,8 +204,7 @@ export async function toggleWatchlist(symbol: string, company: string): Promise<
     });
 
     return { added: true };
-  } catch (err) {
-    console.error('toggleWatchlist error:', err);
-    throw err;
+  } catch {
+    throw safeError('watchlist.toggle', 'REQUEST_FAILED');
   }
 }

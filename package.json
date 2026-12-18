@@ -17,20 +17,20 @@
     "@radix-ui/react-popover": "^1.1.15",
     "@radix-ui/react-select": "^2.2.6",
     "@radix-ui/react-slot": "^1.2.3",
-    "better-auth": "^1.3.7",
+    "better-auth": "1.7.30",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "dotenv": "^16.4.5",
-    "inngest": "^3.54.2",
+    "inngest": "3.54.2",
     "lucide-react": "^0.542.0",
-    "mongodb": "^6.18.0",
-    "mongoose": "^8.18.0",
-    "next": "15.5.2",
+    "mongodb": "7.9.1",
+    "mongoose": "9.13.6",
+    "next": "15.5.31",
     "next-themes": "^0.4.6",
-    "nodemailer": "^7.0.6",
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
+    "nodemailer": "10.6.7",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
     "react-hook-form": "^7.62.0",
     "react-select-country-list": "^2.2.3",
     "sonner": "^2.0.7",
@@ -39,16 +39,28 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4.3.3",
-    "@types/node": "^20",
-    "@types/nodemailer": "^7.0.1",
+    "@types/node": "^24",
+    "@types/nodemailer": "8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/react-select-country-list": "^2.2.3",
     "eslint": "^9",
-    "eslint-config-next": "15.5.2",
+    "eslint-config-next": "15.5.31",
     "tailwindcss": "^4",
     "ts-node": "^10.9.2",
     "tw-animate-css": "^1.3.7",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": "24.24.0",
+    "npm": "11.21.3"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.35"
+    },
+    "gcp-metadata@8.1.4": {
+      "gaxios": "7.1.4"
+    }
   }
 }

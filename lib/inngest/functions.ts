@@ -1,3 +1,4 @@
+import { safeError } from '@/lib/safe-error';
 import {inngest} from "@/lib/inngest/client";
 import {NEWS_SUMMARY_EMAIL_PROMPT, PERSONALIZED_WELCOME_EMAIL_PROMPT} from "@/lib/inngest/prompts";
 import {sendNewsSummaryEmail, sendWelcomeEmail} from "@/lib/nodemailer";
@@ -30,6 +31,8 @@ export const sendSignUpEmail = inngest.createFunction(
                         ]
                     }]
             }
+        }).catch(() => {
+            throw safeError('inngest.welcomeIntro', 'GENERATION_FAILED');
         })
 
         await step.run('send-welcome-email', async () => {
@@ -38,7 +41,11 @@ export const sendSignUpEmail = inngest.createFunction(
 
             const { data: { email, name } } = event;
 
-            return await sendWelcomeEmail({ email, name, intro: introText });
+            try {
+                await sendWelcomeEmail({ email, name, intro: introText });
+            } catch {
+                throw safeError('inngest.welcome', 'SEND_FAILED');
+            }
         })
 
         return {
@@ -84,8 +91,8 @@ export const sendDailyNewsSummary = inngest.createFunction(
                         articles = (articles || []).slice(0, 6);
                     }
                     perUser.push({ user, articles });
-                } catch (e) {
-                    console.error('daily-news: error preparing user news', user.email, e);
+                } catch {
+                    safeError('inngest.prepare', 'REQUEST_FAILED');
                     perUser.push({ user, articles: [] });
                 }
             }
@@ -95,11 +102,11 @@ export const sendDailyNewsSummary = inngest.createFunction(
         // Step #3: (placeholder) Summarize news via AI
         const userNewsSummaries: { user: User; newsContent: string | null }[] = [];
 
-        for (const { user, articles } of results) {
+        for (const [index, { user, articles }] of results.entries()) {
                 try {
                     const prompt = NEWS_SUMMARY_EMAIL_PROMPT.replace('{{newsData}}', JSON.stringify(articles, null, 2));
 
-                    const response = await step.ai.infer(`summarize-news-${user.email}`, {
+                    const response = await step.ai.infer(`summarize-news-${index}`, {
                         model: step.ai.models.gemini({ model: 'gemini-3.1-flash-lite' }),
                         body: {
                             contents: [{ role: 'user', parts: [{ text:prompt }]}]
@@ -114,7 +121,7 @@ export const sendDailyNewsSummary = inngest.createFunction(
                     const newsContent = cleanGeneratedHtml(rawNewsContent);
                     userNewsSummaries.push({ user, newsContent });
                 } catch {
-                    console.error('Failed to summarize news for : ', user.email);
+                    safeError('inngest.summarize', 'REQUEST_FAILED');
                     userNewsSummaries.push({ user, newsContent: null });
                 }
             }
@@ -133,12 +140,8 @@ export const sendDailyNewsSummary = inngest.createFunction(
                         });
 
                         return true;
-                    } catch (error) {
-                        console.error(
-                            'Failed to send news email to:',
-                            user.email,
-                            error
-                        );
+                    } catch {
+                        safeError('inngest.send', 'REQUEST_FAILED');
 
                         return false;
                     }
