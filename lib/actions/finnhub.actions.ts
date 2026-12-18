@@ -1,12 +1,13 @@
 'use server';
 
 import { safeError } from '@/lib/safe-error';
-import { requireOwner, validSymbol } from '@/lib/access';
+import { requireOwner, normalizeSymbol } from '@/lib/access';
 import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
 import { finnhub, isRecord } from '@/lib/finnhub';
+import { Watchlist } from '@/database/models/watchlist.model';
 
 export async function searchStocks(query = ''): Promise<StockWithWatchlistStatus[] | null> {
-  await requireOwner('search');
+  const userId = await requireOwner('search');
   if (typeof query !== 'string' || query.length > 64 || !/^[\p{L}\p{N} .&'-]*$/u.test(query)) {
     throw safeError('finnhub.search', 'INVALID_INPUT');
   }
@@ -18,23 +19,37 @@ export async function searchStocks(query = ''): Promise<StockWithWatchlistStatus
     if (!isRecord(data) || !Array.isArray(data.result)) return null;
     results = data.result;
   } else {
-    results = await Promise.all(POPULAR_STOCK_SYMBOLS.slice(0, 10).map(async symbol => {
+    results = await Promise.all(Array.from(new Set(POPULAR_STOCK_SYMBOLS)).slice(0, 10).map(async symbol => {
       const profile = await finnhub.profile(symbol);
-      if (!isRecord(profile) || !profile.name) return;
+      if (!isRecord(profile) || normalizeSymbol(profile.ticker) !== symbol || !profile.name) return;
       return { symbol, description: profile.name, exchange: profile.exchange, type: 'Common Stock' };
     }));
     if (results.every(row => !row)) return null;
   }
 
-  return results.flatMap(row => {
-    if (!isRecord(row) || !validSymbol(row.symbol)) return [];
-    const symbol = row.symbol.toUpperCase();
-    return [{
+  const unique = new Map<string, Stock>();
+  for (const row of results) {
+    if (!isRecord(row)) continue;
+    const symbol = normalizeSymbol(row.symbol);
+    if (!symbol || unique.has(symbol)) continue;
+    unique.set(symbol, {
       symbol,
-      name: typeof row.description === 'string' ? row.description : symbol,
-      exchange: typeof row.exchange === 'string' ? row.exchange : 'Unavailable',
-      type: typeof row.type === 'string' ? row.type : 'Stock',
-      isInWatchlist: false,
-    }];
-  }).slice(0, 15);
+      name: typeof row.description === 'string' && row.description.trim() || symbol,
+      exchange: typeof row.exchange === 'string' && row.exchange.trim() || 'Unavailable',
+      type: typeof row.type === 'string' && row.type.trim() || 'Stock',
+    });
+  }
+
+  // Keep an exact ticker selectable even when the provider ranks it below related listings.
+  const exact = unique.get(trimmed.toUpperCase());
+  if (exact) unique.delete(exact.symbol);
+  const stocks = (exact ? [exact, ...unique.values()] : Array.from(unique.values())).slice(0, 15);
+  if (!stocks.length) return [];
+  try {
+    const rows = await Watchlist.find({ userId, symbol: { $in: stocks.map(stock => stock.symbol) } }, { symbol: 1 }).lean();
+    const saved = new Set(rows.map(row => row.symbol));
+    return stocks.map(stock => ({ ...stock, isInWatchlist: saved.has(stock.symbol) }));
+  } catch {
+    throw safeError('watchlist.search', 'REQUEST_FAILED');
+  }
 }

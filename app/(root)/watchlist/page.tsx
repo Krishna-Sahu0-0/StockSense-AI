@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { SearchTrigger } from "@/components/SearchCommand";
 
 import { getWatchlist } from "@/lib/watchlist";
 import { getNews } from "@/lib/news";
@@ -12,8 +12,7 @@ const WatchlistPage = async () => {
   if (!watchlist) return <p>Your watchlist is temporarily unavailable. Please try again later.</p>;
   const symbols = watchlist.map((item) => item.symbol);
 
-  if (watchlist.length === 0) {
-    return (
+  const empty = (
       <div className="watchlist-empty-container">
         <div className="watchlist-empty">
           <svg
@@ -37,33 +36,17 @@ const WatchlistPage = async () => {
             them to follow price moves, news, and alerts in one place.
           </p>
 
-          <Link href="/" className="blue-btn px-6 flex items-center justify-center">
+          <SearchTrigger className="blue-btn px-6 flex items-center justify-center">
             Browse stocks
-          </Link>
+          </SearchTrigger>
         </div>
       </div>
-    );
-  }
+  );
+  if (!watchlist.length) return empty;
 
   const newsForWatchlist = await getNews(symbols);
   return (
-    <div className="watchlist-page">
-      <section className="watchlist-main">
-        <div className="watchlist-header">
-          <div>
-            <h1 className="watchlist-title">Your watchlist</h1>
-            <p className="watchlist-subtitle">
-              Track recent prices, valuation metrics, and related headlines for the companies you care about.
-            </p>
-          </div>
-          <Link href="/" className="search-btn">
-            Add stocks
-          </Link>
-        </div>
-
-        <WatchlistTable watchlist={watchlist} />
-      </section>
-
+    <WatchlistTable watchlist={watchlist} empty={empty}>
       <aside className="watchlist-sidebar">
         <div className="watchlist-card">
           <div className="space-y-1">
@@ -86,7 +69,7 @@ const WatchlistPage = async () => {
           <WatchlistNews news={newsForWatchlist} />
         </div>
       </aside>
-    </div>
+    </WatchlistTable>
   );
 };
 

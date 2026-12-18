@@ -1,6 +1,6 @@
 import 'server-only';
 import { safeError } from '@/lib/safe-error';
-import { requireOwner, validSymbol } from '@/lib/access';
+import { requireOwner, normalizeSymbol, validSymbol } from '@/lib/access';
 import { Watchlist } from '@/database/models/watchlist.model';
 import { finnhub, isRecord } from '@/lib/finnhub';
 import { formatMarketCapValue } from '@/lib/utils';
@@ -21,11 +21,30 @@ export function parseQuote(value: unknown): Pick<StockWithData, 'quoteStatus' | 
   };
 }
 
+function companyName(value: unknown) {
+  if (typeof value !== 'string' || value.length > 120 || /[<>\r\n]/.test(value)) return;
+  return value.trim() || undefined;
+}
+
+function profileName(profile: unknown, symbol: string) {
+  if (isRecord(profile) && normalizeSymbol(profile.ticker) === symbol) return companyName(profile.name);
+}
+
+export async function resolveCompany(symbol: string) {
+  const name = profileName(await finnhub.profile(symbol), symbol);
+  if (name) return name;
+  const data = await finnhub.search(symbol);
+  if (isRecord(data) && Array.isArray(data.result)) {
+    const row = data.result.find(item => isRecord(item) && normalizeSymbol(item.symbol) === symbol);
+    if (isRecord(row)) return companyName(row.description);
+  }
+}
+
 export async function isSymbolInWatchlist(symbol: string) {
   const userId = await requireOwner('read');
   if (!validSymbol(symbol)) throw safeError('watchlist.contains', 'INVALID_INPUT');
   try {
-    return Boolean(await Watchlist.exists({ userId, symbol: symbol.toUpperCase() }));
+    return Boolean(await Watchlist.exists({ userId, symbol }));
   } catch {
     throw safeError('watchlist.contains', 'REQUEST_FAILED');
   }
@@ -36,7 +55,11 @@ export async function getWatchlist(): Promise<StockWithData[] | null> {
   try {
     const docs = await Watchlist.find({ userId }).lean();
 
-    const unique = new Map(docs.map(doc => [doc.symbol.trim().toUpperCase(), doc] as const));
+    const unique = new Map<string, typeof docs[number]>();
+    for (const doc of docs) {
+      const symbol = normalizeSymbol(doc.symbol);
+      if (symbol) unique.set(symbol, doc);
+    }
     const directory = unique.size ? await finnhub.symbols() : [];
     const currencies = new Map<string, string>();
     if (Array.isArray(directory)) {
@@ -62,7 +85,7 @@ export async function getWatchlist(): Promise<StockWithData[] | null> {
         (profile.marketCapCurrency === undefined || profile.marketCapCurrency === 'USD') &&
         currency === 'USD' ? profile.marketCapitalization : undefined;
       return {
-        symbol, company: doc.company, addedAt: doc.addedAt, currency,
+        symbol, company: profileName(profile, symbol) ?? doc.company, addedAt: doc.addedAt, currency,
         ...parseQuote(quote),
         marketCap: typeof cap === 'number' && cap > 0 && Number.isFinite(cap * 1e6)
           ? formatMarketCapValue(cap * 1e6) : undefined,

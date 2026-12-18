@@ -63,12 +63,6 @@ declare global {
         href: string;
     };
 
-    type SearchCommandProps = {
-        renderAs?: 'button' | 'text';
-        label?: string;
-        initialStocks: StockWithWatchlistStatus[];
-    };
-
     type WelcomeEmailData = {
         email: string;
         name: string;
@@ -112,11 +106,10 @@ declare global {
 
     type WatchlistButtonProps = {
         symbol: string;
-        company: string;
         isInWatchlist: boolean;
         showTrashIcon?: boolean;
         type?: 'button' | 'icon';
-        onWatchlistChange?: (symbol: string, isAdded: boolean) => void;
+        onRemove?: (symbol: string) => void;
     };
 
     type SelectedStock = {
@@ -127,6 +120,8 @@ declare global {
 
     type WatchlistTableProps = {
         watchlist: StockWithData[];
+        empty: React.ReactNode;
+        children: React.ReactNode;
     };
 
     type StockWithData = {

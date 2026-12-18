@@ -3,9 +3,9 @@
 import {NAV_ITEMS} from "@/lib/constants";
 import Link from "next/link";
 import {usePathname} from "next/navigation";
-import SearchCommand from "@/components/SearchCommand";
+import { SearchTrigger } from "@/components/SearchCommand";
 
-const NavItems = ({initialStocks}: { initialStocks: StockWithWatchlistStatus[]}) => {
+const NavItems = ({ hideSearch = false }) => {
     const pathname = usePathname()
 
     const isActive = (path: string) => {
@@ -17,13 +17,9 @@ const NavItems = ({initialStocks}: { initialStocks: StockWithWatchlistStatus[]})
     return (
         <ul className="flex flex-col sm:flex-row p-2 gap-3 sm:gap-10 font-medium">
             {NAV_ITEMS.map(({ href, label }) => {
-                if(href === '/search') return (
+                if(href === '/search') return hideSearch ? null : (
                     <li key="search-trigger">
-                        <SearchCommand
-                            renderAs="text"
-                            label="Search"
-                            initialStocks={initialStocks}
-                        />
+                        <SearchTrigger />
                     </li>
                 )
 

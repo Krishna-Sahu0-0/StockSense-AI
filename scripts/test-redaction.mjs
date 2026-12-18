@@ -15,7 +15,7 @@ if (!process.argv.includes('--fixture')) {
     });
     assert.equal(child.status, 0, child.stderr?.replace(/SENTINEL\w*/g, '[redacted]'));
     assert.doesNotMatch(child.stdout + child.stderr, /SENTINEL/);
-    console.log('Offline market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
+    console.log('Offline search, watchlist, market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
     process.exit(0);
 }
 
@@ -155,29 +155,37 @@ let providerOK = true;
 fixture.fetch = async (url, options) => {
     requests.push([url, options.headers['X-Finnhub-Token'] === 'SENTINEL_KEY']);
     return { ok: providerOK, text: async () => 'SENTINEL_BODY', json: async () => ({
+        ticker: new URL(url).searchParams.get('symbol') === 'XYZ' ? 'XYZ' : undefined, name: 'Extra',
         result: [{ symbol: 'ABC', extra: 'SENTINEL_EXTRA' }], c: 42, t: Math.floor(Date.now() / 1000),
     }) };
 };
 modules['@/lib/finnhub'] = await load('lib/finnhub.ts');
-const market = await load('lib/actions/finnhub.actions.ts');
 const news = modules['@/lib/news'] = await load('lib/news.ts');
 const rows = [{ symbol: 'ABC', userId: 'A', company: 'Alpha' }, { symbol: 'ABC', userId: 'B', company: 'Beta' }];
 let queries = 0;
 const match = ({ userId, symbol }) => {
     queries++;
-    return rows.filter(row => row.userId === userId && (!symbol || row.symbol === symbol));
+    return rows.filter(row => row.userId === userId && (!symbol || row.symbol === symbol || symbol.$in?.includes(row.symbol)));
 };
 modules['@/database/models/watchlist.model'] = { Watchlist: {
     find: filter => ({ lean: async () => match(filter) }),
     exists: async filter => match(filter).length > 0,
-    findOne: async filter => match(filter)[0],
-    deleteMany: async filter => { for (const row of match(filter)) rows.splice(rows.indexOf(row), 1); },
-    create: async row => rows.push(row),
+    deleteOne: async filter => {
+        const row = match(filter)[0];
+        if (row) rows.splice(rows.indexOf(row), 1);
+    },
+    updateOne: async (filter, update, options) => {
+        assert.ok(options.upsert);
+        if (!match(filter).length) rows.push({ ...filter, ...update.$set });
+    },
 } };
+const pathsRefreshed = [];
+modules['next/cache'] = { revalidatePath: path => pathsRefreshed.push(path) };
+const reads = modules['@/lib/watchlist'] = await load('lib/watchlist.ts');
+const market = await load('lib/actions/finnhub.actions.ts');
 const watch = await load('lib/actions/watchlist.actions.ts');
-const reads = await load('lib/watchlist.ts');
 assert.deepEqual(Object.keys(market), ['searchStocks']);
-assert.deepEqual(Object.keys(watch), ['toggleWatchlist']);
+assert.deepEqual(Object.keys(watch), ['setWatchlistMembership']);
 assert.deepEqual(Object.keys(auth).sort(), ['signInWithEmail', 'signOut', 'signUpWithEmail', 'updateNotifications']);
 const sessionFor = (id, ttl = 60000) => ({
     user: { id }, session: { userId: id, expiresAt: new Date(Date.now() + ttl), token: 'SENTINEL_TOKEN' },
@@ -187,14 +195,14 @@ for (const session of [null, sessionFor('A', -1000), { ...sessionFor('A'), user:
     assert.equal((await auth.updateNotifications({ dailyNews: true, earnings: true, alerts: true })).success, false);
     await assert.rejects(reads.getWatchlist(), /redirect \/sign-in/);
     await assert.rejects(reads.isSymbolInWatchlist('ABC'), /redirect \/sign-in/);
-    await assert.rejects(watch.toggleWatchlist('ABC', 'Alpha'), /redirect \/sign-in/);
+    await assert.rejects(watch.setWatchlistMembership('ABC', true), /redirect \/sign-in/);
     await assert.rejects(market.searchStocks('ABC'), /redirect \/sign-in/);
 }
 assert.equal(queries, 0);
 api.getSession = async () => sessionFor('A');
 for (const input of ['https://example.invalid/', '//example.invalid', { $ne: null }, 'x'.repeat(100)]) {
     await expectSafeFailure(market.searchStocks(input));
-    await expectSafeFailure(watch.toggleWatchlist(input, 'Alpha'));
+    await expectSafeFailure(watch.setWatchlistMembership(input, true));
 }
 assert.equal(requests.length, 0);
 assert.equal(queries, 0);
@@ -209,21 +217,61 @@ for (providerOK of [false, true]) {
     else assert.equal(stocks, null);
     assert.equal(list[0].currentPrice, providerOK ? 42 : undefined);
 }
-assert.equal((await watch.toggleWatchlist('abc', 'Alpha', 'B')).added, false);
+assert.equal((await watch.setWatchlistMembership('abc', false, 'B')).added, false);
 assert.equal(await reads.isSymbolInWatchlist('ABC'), false);
 api.getSession = async () => sessionFor('B');
 assert.equal(await reads.isSymbolInWatchlist('ABC'), true);
 assert.equal((await reads.getWatchlist('A'))[0].company, 'Beta');
-assert.equal((await watch.toggleWatchlist('XYZ', 'Extra', 'A')).added, true);
+assert.equal((await watch.setWatchlistMembership('XYZ', true, 'A')).added, true);
 assert.equal(rows.at(-1).userId, 'B');
 api.getSession = fail;
-await expectSafeFailure(watch.toggleWatchlist('ABC', 'ABC'));
+await expectSafeFailure(watch.setWatchlistMembership('ABC', true));
 api.getSession = async () => sessionFor('A');
 providerOK = false;
 assert.equal((await news.getNews()).status, 'unavailable');
 fixture.fetch = fail;
 assert.equal((await news.getNews(['ABC'])).status, 'unavailable');
 assert.ok(requests.length >= 7 && requests.every(([url, valid]) => valid && !url.includes('token=')));
+await expectSafeFailure(watch.setWatchlistMembership('ABC', 'false'));
+const originalClient = modules['@/lib/finnhub'];
+modules['@/lib/finnhub'] = { ...originalClient, finnhub: {
+    ...originalClient.finnhub,
+    profile: async ticker => ticker === 'NVDA' ? { ticker, name: 'NVIDIA Corporation' } : {},
+    search: async () => ({ result: [
+        ...Array(18).fill({ symbol: ' jpm ', displaySymbol: 'JPM', description: 'JPMorgan Chase' }),
+        { symbol: 'JPM.DE', displaySymbol: 'JPM', description: 'JPMorgan Chase', exchange: 'XETRA' },
+        { symbol: 'NVDA', description: 'NVIDIA Corporation' },
+    ] }),
+} };
+const reload = modules['@/lib/watchlist'] = await load('lib/watchlist.ts');
+const { searchStocks } = await load('lib/actions/finnhub.actions.ts');
+const { setWatchlistMembership: save } = await load('lib/actions/watchlist.actions.ts');
+const owners = ['first', 'second', 'first'];
+api.getSession = async () => sessionFor(owners.shift());
+await Promise.all([save(' jpm ', true), save('JPM', true), save('JPM', true)]);
+assert.equal(rows.filter(row => row.symbol === 'JPM').length, 2);
+api.getSession = async () => sessionFor('first');
+await save('nvda', true);
+assert.equal(rows.find(row => row.symbol === 'NVDA').company, 'NVIDIA Corporation');
+assert.equal(rows.find(row => row.symbol === 'JPM').company, 'JPMorgan Chase');
+const matches = await searchStocks('JPM');
+assert.deepEqual(Array.from(matches, stock => stock.symbol), ['JPM', 'JPM.DE', 'NVDA']);
+assert.equal(matches[0].exchange, 'Unavailable');
+assert.equal(matches[1].exchange, 'XETRA');
+assert.deepEqual(Array.from(matches, stock => stock.isInWatchlist), [true, false, true]);
+await Promise.all([save('JPM', false), save('JPM', false)]);
+await save('NVDA', false);
+assert.equal((await reload.getWatchlist()).length, 0);
+assert.ok(pathsRefreshed.includes('/watchlist') && pathsRefreshed.includes('/stocks/NVDA'));
+api.getSession = async () => sessionFor('second');
+assert.equal(await reload.isSymbolInWatchlist('JPM'), true);
+const nvda = (await searchStocks('NVDA'))[0];
+assert.equal(nvda.symbol, 'NVDA');
+assert.equal(nvda.isInWatchlist, false);
+await save('JPM', false);
+modules['@/lib/finnhub'] = originalClient;
+modules['@/lib/watchlist'] = reads;
+api.getSession = async () => sessionFor('A');
 await testMarket({ load, modules, fixture });
 const config = (await load('next.config.ts')).default;
 assert.equal(config.env, undefined);
@@ -374,10 +422,10 @@ api.getSession = async () => sessionFor('legacy');
 assert.deepEqual({ ...(await getSession()).notifications }, { dailyNews: false, earnings: false, alerts: false });
 
 api.getSession = async () => sessionFor('rate-test');
-for (let i = 0; i < 30; i++) await watch.toggleWatchlist('TEST', 'Test');
-await assert.rejects(watch.toggleWatchlist('TEST', 'Test'), { code: 'RATE_LIMITED' });
+for (let i = 0; i < 30; i++) await watch.setWatchlistMembership('TEST', false);
+await assert.rejects(watch.setWatchlistMembership('TEST', false), { code: 'RATE_LIMITED' });
 api.getSession = async () => sessionFor('B');
-assert.equal((await watch.toggleWatchlist('XYZ', 'Extra')).added, false);
+assert.equal((await watch.setWatchlistMembership('XYZ', false)).added, false);
 
 for (const [entry] of logs) {
     if (typeof entry === 'string' && entry.startsWith('OK:')) continue;

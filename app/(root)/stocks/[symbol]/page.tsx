@@ -8,17 +8,19 @@ import {
   COMPANY_PROFILE_WIDGET_CONFIG,
   COMPANY_FINANCIALS_WIDGET_CONFIG,
 } from "@/lib/constants";
-import { isSymbolInWatchlist } from "@/lib/watchlist";
-import { validSymbol } from "@/lib/access";
-import { notFound } from "next/navigation";
+import { isSymbolInWatchlist, resolveCompany } from "@/lib/watchlist";
+import { normalizeSymbol } from "@/lib/access";
+import { notFound, redirect } from "next/navigation";
 
 export default async function StockDetails({ params }: StockDetailsPageProps) {
-  const { symbol } = await params;
-  if (!validSymbol(symbol)) notFound();
-  const upperSymbol = symbol.toUpperCase();
+  const { symbol: input } = await params;
+  const symbol = normalizeSymbol(input);
+  if (!symbol) notFound();
+  if (input !== symbol) redirect("/stocks/" + symbol);
   const scriptUrl = `https://s3.tradingview.com/external-embedding/embed-widget-`;
 
-  const isInWatchlist = await isSymbolInWatchlist(upperSymbol);
+  const isInWatchlist = await isSymbolInWatchlist(symbol);
+  const company = await resolveCompany(symbol);
 
   return (
     <div className="flex min-h-screen p-4 md:p-6 lg:p-8">
@@ -49,9 +51,9 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
         {/* Right column */}
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between">
+            <h1>{company ?? symbol}</h1>
             <WatchlistButton
-              symbol={upperSymbol}
-              company={upperSymbol}
+              symbol={symbol}
               isInWatchlist={isInWatchlist}
             />
           </div>

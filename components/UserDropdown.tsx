@@ -13,11 +13,12 @@ import {useRouter} from "next/navigation";
 import {Button} from "@/components/ui/button";
 import Link from "next/link";
 import {Bell, LogOut} from "lucide-react";
+import { SearchTrigger } from "@/components/SearchCommand";
 import NavItems from "@/components/NavItems";
 import { toast } from "sonner";
 import {signOut} from "@/lib/actions/auth.actions";
 
-const UserDropdown = ({ user, initialStocks }: {user: User, initialStocks: StockWithWatchlistStatus[]}) => {
+const UserDropdown = ({ user }: {user: User}) => {
     const router = useRouter();
 
     const handleSignOut = async () => {
@@ -72,7 +73,10 @@ const UserDropdown = ({ user, initialStocks }: {user: User, initialStocks: Stock
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="hidden sm:block bg-gray-600"/>
                 <nav className="sm:hidden">
-                    <NavItems initialStocks={initialStocks} />
+                    <NavItems hideSearch />
+                    <DropdownMenuItem asChild>
+                        <SearchTrigger />
+                    </DropdownMenuItem>
                 </nav>
             </DropdownMenuContent>
         </DropdownMenu>

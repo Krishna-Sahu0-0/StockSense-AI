@@ -1,22 +1,21 @@
 import Link from "next/link";
 import NavItems from "@/components/NavItems";
 import UserDropdown from "@/components/UserDropdown";
-import {searchStocks} from "@/lib/actions/finnhub.actions";
+import SearchCommand from "@/components/SearchCommand";
 
-const Header = async ({ user }: { user: User }) => {
-    const initialStocks = await searchStocks() ?? [];
-
+const Header = ({ user }: { user: User }) => {
     return (
         <header className="sticky top-0 header">
             <div className="container header-wrapper">
                 <Link href="/" className="flex items-center gap-2">
                     <span className="text-2xl font-bold text-white tracking-wider">Arth</span>
                 </Link>
+                <SearchCommand />
                 <nav className="hidden sm:block">
-                    <NavItems initialStocks={initialStocks} />
+                    <NavItems />
                 </nav>
 
-                <UserDropdown user={user} initialStocks={initialStocks} />
+                <UserDropdown user={user} />
             </div>
         </header>
     )

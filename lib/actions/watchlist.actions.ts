@@ -1,34 +1,41 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { safeError } from '@/lib/safe-error';
-import { requireOwner, validSymbol } from '@/lib/access';
+import { requireOwner, normalizeSymbol } from '@/lib/access';
 import { Watchlist } from '@/database/models/watchlist.model';
+import { resolveCompany } from '@/lib/watchlist';
 
-export async function toggleWatchlist(symbol: string, company: string): Promise<{ added: boolean }> {
-  const userId = await requireOwner('toggle');
-  if (!validSymbol(symbol) || typeof company !== 'string' || !company.trim() ||
-      company.length > 120 || /[<>\r\n]/.test(company)) {
-    throw safeError('watchlist.toggle', 'INVALID_INPUT');
+export async function setWatchlistMembership(input: string, added: boolean) {
+  const userId = await requireOwner('membership');
+  const symbol = normalizeSymbol(input);
+  if (!symbol || typeof added !== 'boolean') {
+    throw safeError('watchlist.set', 'INVALID_INPUT');
   }
 
+  const key = { userId, symbol };
   try {
-    const normalizedSymbol = symbol.toUpperCase();
-
-    const existing = await Watchlist.findOne({ userId, symbol: normalizedSymbol });
-
-    if (existing) {
-      await Watchlist.deleteMany({ userId, symbol: normalizedSymbol });
-      return { added: false };
+    if (added) {
+      const company = await resolveCompany(symbol);
+      if (!company) {
+        // A retry of an existing save can succeed even during a provider outage.
+        if (!await Watchlist.exists(key)) throw new Error();
+      } else {
+        try {
+          await Watchlist.updateOne(key, { $set: { company } }, { upsert: true, runValidators: true });
+        } catch (error) {
+          // A concurrent upsert may already have inserted this exact user/symbol.
+          if ((error as { code?: number })?.code !== 11000 || !await Watchlist.exists(key)) throw error;
+        }
+      }
+    } else {
+      await Watchlist.deleteOne(key);
     }
-
-    await Watchlist.create({
-      userId,
-      symbol: normalizedSymbol,
-      company: company.trim(),
-    });
-
-    return { added: true };
   } catch {
-    throw safeError('watchlist.toggle', 'REQUEST_FAILED');
+    throw safeError('watchlist.set', 'REQUEST_FAILED');
   }
+
+  revalidatePath('/watchlist');
+  revalidatePath('/stocks/' + symbol);
+  return { added };
 }

@@ -152,3 +152,11 @@ npx inngest-cli@latest dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser to view the project.
 
+### Read-only watchlist check
+
+Supply `WATCHLIST_CHECK_URI` through the process environment with a database name
+and read-only access to an isolated MongoDB copy. Run `npm run check:watchlist`.
+It checks the unique compound index on `userId, symbol` and counts duplicate
+groups per owner after trimming and uppercasing symbols. A missing index,
+duplicates or a failed check produces a nonzero exit. It never changes records
+or indexes. Investigate any findings separately before relying on concurrent saves.

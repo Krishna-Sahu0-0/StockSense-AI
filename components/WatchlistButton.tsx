@@ -1,35 +1,35 @@
 "use client";
-import React, { useMemo, useState, useTransition } from "react";
-import { toggleWatchlist } from "@/lib/actions/watchlist.actions";
+import { useOptimistic, useRef, useTransition } from "react";
+import { toast } from "sonner";
+import { setWatchlistMembership } from "@/lib/actions/watchlist.actions";
 
 const WatchlistButton = ({
   symbol,
-  company,
   isInWatchlist,
   showTrashIcon = false,
   type = "button",
-  onWatchlistChange,
+  onRemove,
 }: WatchlistButtonProps) => {
-  const [added, setAdded] = useState<boolean>(!!isInWatchlist);
+  const [added, setAdded] = useOptimistic(isInWatchlist);
   const [isPending, startTransition] = useTransition();
-
-  const label = useMemo(() => {
-    if (type === "icon") return added ? "" : "";
-    return added ? "Remove from Watchlist" : "Add to Watchlist";
-  }, [added, type]);
+  const busy = useRef(false);
+  const label = added ? "Remove from Watchlist" : "Add to Watchlist";
 
   const handleClick = () => {
+    if (busy.current || isPending) return;
+    busy.current = true;
     const next = !added;
-    setAdded(next);
-
     startTransition(async () => {
+      setAdded(next);
+      if (!next) onRemove?.(symbol);
       try {
-        const result = await toggleWatchlist(symbol, company);
-        setAdded(result.added);
-        onWatchlistChange?.(symbol, result.added);
+        // The action revalidates both pages. Optimistic state expires with
+        // this transition, falling back to the last server props on failure.
+        await setWatchlistMembership(symbol, next);
       } catch {
-        // revert optimistic update on error
-        setAdded((prev) => !prev);
+        toast.error("Could not update your watchlist. Please try again.");
+      } finally {
+        busy.current = false;
       }
     });
   };

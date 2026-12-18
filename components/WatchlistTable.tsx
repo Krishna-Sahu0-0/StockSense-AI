@@ -1,10 +1,42 @@
+"use client";
+
+import { useOptimistic } from "react";
+import { SearchTrigger } from "@/components/SearchCommand";
 import Link from "next/link";
 import WatchlistButton from "@/components/WatchlistButton";
 import { WATCHLIST_TABLE_HEADER } from "@/lib/constants";
 import { formatChangePercent, formatPrice, getChangeColorClass } from "@/lib/utils";
 
-const WatchlistTable = ({ watchlist }: WatchlistTableProps) => {
-  if (!watchlist || watchlist.length === 0) return null;
+const WatchlistTable = ({ watchlist, empty, children }: WatchlistTableProps) => {
+  const [visible, remove] = useOptimistic(watchlist, (items, symbol: string) =>
+    items.filter(item => item.symbol !== symbol)
+  );
+  if (!visible.length) return empty;
+
+  return (
+    <div className="watchlist-page">
+      <section className="watchlist-main">
+        <div className="watchlist-header">
+          <div>
+            <h1 className="watchlist-title">Your watchlist</h1>
+            <p className="watchlist-subtitle">
+              Track recent prices, valuation metrics, and related headlines for the companies you care about.
+            </p>
+          </div>
+          <SearchTrigger className="search-btn">
+            Add stocks
+          </SearchTrigger>
+        </div>
+
+        <Rows watchlist={visible} onRemove={remove} />
+      </section>
+
+      {children}
+    </div>
+  );
+};
+
+function Rows({ watchlist, onRemove }: { watchlist: StockWithData[]; onRemove: (symbol: string) => void }) {
 
   const formatNumeric = (value?: string | number) => {
     if (value === undefined || value === null || value === "") return "—";
@@ -39,7 +71,7 @@ const WatchlistTable = ({ watchlist }: WatchlistTableProps) => {
                     {item.company}
                   </Link>
                   <span className="text-xs text-gray-500">
-                    Added {item.addedAt.toLocaleDateString()}
+                    Added {item.addedAt.toLocaleDateString("en-US", { timeZone: "UTC" })}
                   </span>
                 </div>
               </td>
@@ -72,7 +104,7 @@ const WatchlistTable = ({ watchlist }: WatchlistTableProps) => {
               <td className="table-cell px-4 py-3 text-right">
                 <WatchlistButton
                   symbol={item.symbol}
-                  company={item.company}
+                  onRemove={onRemove}
                   isInWatchlist
                   type="icon"
                 />
