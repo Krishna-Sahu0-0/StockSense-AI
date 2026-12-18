@@ -10,7 +10,7 @@ import {searchStocks} from "@/lib/actions/finnhub.actions";
 export default function SearchCommand({ renderAs = 'button', label = 'Add stock', initialStocks }: SearchCommandProps) {
   const [open, setOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState("")
-  const [result, setResult] = useState<{ query: string; stocks: StockWithWatchlistStatus[] }>()
+  const [result, setResult] = useState<{ query: string; stocks: StockWithWatchlistStatus[] | null }>()
   const query = searchTerm.trim()
   const isSearchMode = query.length > 0
   const loading = isSearchMode && result?.query !== query
@@ -49,7 +49,7 @@ export default function SearchCommand({ renderAs = 'button', label = 'Add stock'
         const stocks = await searchStocks(query)
         if (!cancelled) setResult({ query, stocks })
       } catch {
-        if (!cancelled) setResult({ query, stocks: [] })
+        if (!cancelled) setResult({ query, stocks: null })
       }
     }, 300)
 
@@ -85,7 +85,8 @@ export default function SearchCommand({ renderAs = 'button', label = 'Add stock'
               <CommandEmpty className="search-list-empty">Loading stocks...</CommandEmpty>
           ) : displayStocks?.length === 0 ? (
               <div className="search-list-indicator">
-                {isSearchMode ? 'No results found' : 'No stocks available'}
+                {isSearchMode && result?.stocks === null ? 'Search temporarily unavailable' :
+                  isSearchMode ? 'No results found' : 'No stocks available'}
               </div>
             ) : (
             <ul>

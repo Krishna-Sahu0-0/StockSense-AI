@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+
+export async function testMarket({ load, modules, fixture }) {
+    const utils = modules['@/lib/utils'];
+    const now = Math.floor(Date.now() / 1000);
+    const ok = body => ({ ok: true, json: async () => body });
+    const client = async fetch => {
+        fixture.fetch = fetch;
+        modules['@/lib/finnhub'] = await load('lib/finnhub.ts');
+        return modules['@/lib/finnhub'].finnhub;
+    };
+    const paths = [];
+    await client(async url => {
+        const { pathname, searchParams } = new URL(url);
+        paths.push(pathname);
+        const symbol = searchParams.get('symbol');
+        if (pathname.endsWith('/symbol')) return ok([{ symbol: 'AAPL', currency: 'USD' }]);
+        // Finnhub Company Profile 2 example, in millions. See README.
+        if (pathname.endsWith('/profile2')) return ok({ ticker: 'AAPL', currency: 'USD', marketCapitalization: 1415993 });
+        if (pathname.endsWith('/metric')) return ok({ symbol, metric: { peTTM: symbol === 'AAPL' ? null : 15.25 } });
+        return ok({ c: 42, dp: 0, t: now });
+    });
+    const model = modules['@/database/models/watchlist.model'];
+    modules['@/database/models/watchlist.model'] = { Watchlist: {
+        find: () => ({ lean: async () => [{ symbol: 'AAPL' }, { symbol: 'XYZ' }] }),
+    } };
+    const { parseQuote, getWatchlist } = await load('lib/watchlist.ts');
+    const [apple, unknown] = await getWatchlist();
+    assert.equal(apple.marketCap, '$1.42T');
+    assert.equal(apple.peRatio, undefined);
+    assert.equal(unknown.peRatio, '15.25');
+    assert.equal(unknown.currency, undefined);
+    assert.equal(unknown.marketCap, undefined);
+    assert.equal(utils.formatChangePercent(apple.changePercent), '0.00%');
+    assert.notEqual(utils.formatChangePercent(undefined), '0.00%');
+    assert.equal(utils.formatPrice(42, 'USD'), '$42.00');
+    assert.ok(!utils.formatPrice(42).includes('$'));
+    assert.equal(parseQuote({ c: 42, t: now - 3600 }).quoteStatus, 'stale');
+    for (const invalid of [null, {}, { c: 0, t: 0 }, { c: '42', t: now },
+        { c: Infinity, t: now }, { c: 42, t: now * 1000 }, { c: 42, t: now + 120 }]) {
+        assert.equal(parseQuote(invalid).quoteStatus, 'unavailable');
+    }
+    await getWatchlist();
+    assert.equal(paths.length, 7);
+    modules['@/database/models/watchlist.model'] = model;
+
+    const story = { headline: 'Fixture', summary: 'Summary', datetime: now, url: 'https://example.org/story' };
+    const feeds = { A: [story], B: [{ ...story, url: story.url + '?utm_source=feed#top' }] };
+    const news = async general => {
+        await client(async url => {
+            const symbol = new URL(url).searchParams.get('symbol');
+            if (symbol === 'FAIL') return { ok: false, status: 403 };
+            return ok(symbol ? feeds[symbol] ?? [] : general);
+        });
+        return (await load('lib/news.ts')).getNews;
+    };
+    const getNews = await news([]);
+    const partial = await getNews(['A', 'B', 'FAIL']);
+    assert.equal(partial.partial, true);
+    assert.equal(partial.articles.length, 1);
+    assert.equal(partial.articles[0].id, (await getNews(['B'])).articles[0].id);
+    assert.equal((await getNews(['EMPTY'])).status, 'empty');
+    assert.equal((await getNews(['FAIL'])).status, 'unavailable');
+    const fallback = await (await news([story]))(['EMPTY']);
+    assert.equal(fallback.source, 'fallback');
+    assert.equal(fallback.articles.length, 1);
+    const invalid = ['javascript:alert(1)', 'file:///test', 'https://user:pw@example.org', 'http://127.0.0.1'];
+    assert.equal((await (await news(invalid.map(url => ({ ...story, url }))))()).articles.length, 0);
+    assert.equal((await (await news([{ ...story, datetime: now - 604800 }]))()).status, 'stale');
+
+    let calls = 0;
+    const limited = await client(async () => {
+        calls++;
+        return { ok: false, status: 429, headers: new Headers({ 'retry-after': '60' }) };
+    });
+    assert.equal(await limited.quote('A'), undefined);
+    await limited.news();
+    assert.equal(calls, 1);
+
+    calls = 0;
+    const retry = await client(async () => ++calls === 1 ? { ok: false, status: 503 } : ok({ c: 42 }));
+    await Promise.all([retry.quote('A'), retry.quote('A')]);
+    assert.equal(calls, 2);
+    calls = 0;
+    const timeouts = [];
+    fixture.AbortSignal = { timeout(ms) { timeouts.push(ms); return AbortSignal.timeout(5); } };
+    const slow = await client((url, { signal }) => new Promise((resolve, reject) => {
+        calls++;
+        const timer = setTimeout(() => resolve(ok({})), 1000);
+        signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); });
+    }));
+    assert.equal(await slow.quote('A'), undefined);
+    assert.deepEqual(timeouts, [3500, 3500]);
+    assert.equal(calls, 2);
+    fixture.AbortSignal = AbortSignal;
+
+    let clock = now * 1000;
+    fixture.Date = class extends Date { static now() { return clock; } };
+    let active = 0;
+    let peak = 0;
+    calls = 0;
+    const bounded = await client(async () => {
+        calls++;
+        peak = Math.max(peak, ++active);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        active--;
+        return ok({});
+    });
+    await Promise.all(Array.from({ length: 40 }, (_, i) => bounded.quote('TEST' + i)));
+    assert.equal(peak, 4);
+    assert.equal(calls, 25);
+    for (const offset of [40, 80]) {
+        clock += 1100;
+        await Promise.all(Array.from({ length: 40 }, (_, i) => bounded.quote('TEST' + (offset + i))));
+    }
+    assert.equal(calls, 55);
+    clock += 61000;
+    await bounded.quote('TEST0');
+    assert.equal(calls, 56);
+    delete fixture.Date;
+}

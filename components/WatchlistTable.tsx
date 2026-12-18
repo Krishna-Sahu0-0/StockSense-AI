@@ -52,7 +52,10 @@ const WatchlistTable = ({ watchlist }: WatchlistTableProps) => {
                 </Link>
               </td>
               <td className="table-cell px-4 py-3">
-                {item.currentPrice !== undefined ? formatPrice(item.currentPrice) : "—"}
+                {item.currentPrice !== undefined ? formatPrice(item.currentPrice, item.currency) : "Unavailable"}
+                {item.quoteStatus === 'stale' && item.quotedAt && (
+                  <div className="text-xs text-amber-400">Stale as of {new Date(item.quotedAt * 1000).toUTCString()}</div>
+                )}
               </td>
               <td className="table-cell px-4 py-3">
                 <span className={getChangeColorClass(item.changePercent)}>

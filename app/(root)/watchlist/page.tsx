@@ -9,10 +9,10 @@ import WatchlistNews from "@/components/WatchlistNews";
 const WatchlistPage = async () => {
   const watchlist = await getWatchlist();
 
+  if (!watchlist) return <p>Your watchlist is temporarily unavailable. Please try again later.</p>;
   const symbols = watchlist.map((item) => item.symbol);
-  const newsForWatchlist = symbols.length > 0 ? await getNews(symbols) : [];
 
-  if (!watchlist || watchlist.length === 0) {
+  if (watchlist.length === 0) {
     return (
       <div className="watchlist-empty-container">
         <div className="watchlist-empty">
@@ -45,6 +45,7 @@ const WatchlistPage = async () => {
     );
   }
 
+  const newsForWatchlist = await getNews(symbols);
   return (
     <div className="watchlist-page">
       <section className="watchlist-main">
@@ -52,7 +53,7 @@ const WatchlistPage = async () => {
           <div>
             <h1 className="watchlist-title">Your watchlist</h1>
             <p className="watchlist-subtitle">
-              Track live prices, valuation metrics, and related headlines for the companies you care about.
+              Track recent prices, valuation metrics, and related headlines for the companies you care about.
             </p>
           </div>
           <Link href="/" className="search-btn">

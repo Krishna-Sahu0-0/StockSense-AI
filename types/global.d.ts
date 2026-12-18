@@ -119,20 +119,6 @@ declare global {
         onWatchlistChange?: (symbol: string, isAdded: boolean) => void;
     };
 
-    type QuoteData = {
-        c?: number;
-        dp?: number;
-    };
-
-    type ProfileData = {
-        name?: string;
-        marketCapitalization?: number;
-    };
-
-    type FinancialsData = {
-        metric?: { [key: string]: number };
-    };
-
     type SelectedStock = {
         symbol: string;
         company: string;
@@ -149,8 +135,9 @@ declare global {
         addedAt: Date;
         currentPrice?: number;
         changePercent?: number;
-        priceFormatted?: string;
-        changeFormatted?: string;
+        quoteStatus: 'available' | 'unavailable' | 'stale';
+        quotedAt?: number;
+        currency?: string;
         marketCap?: string;
         peRatio?: string;
     };
@@ -160,7 +147,7 @@ declare global {
     };
 
     type MarketNewsArticle = {
-        id: number;
+        id: string;
         headline: string;
         summary: string;
         source: string;
@@ -171,8 +158,15 @@ declare global {
         image?: string;
     };
 
+    type NewsResult = {
+        status: 'available' | 'empty' | 'unavailable' | 'stale';
+        source: 'company' | 'general' | 'fallback';
+        partial: boolean;
+        articles: MarketNewsArticle[];
+    };
+
     type WatchlistNewsProps = {
-        news?: MarketNewsArticle[];
+        news: NewsResult;
     };
 
     type AlertData = {
@@ -189,18 +183,6 @@ declare global {
         action?: string;
         open: boolean;
         setOpen: (open: boolean) => void;
-    };
-
-    type RawNewsArticle = {
-        id: number;
-        headline?: string;
-        summary?: string;
-        source?: string;
-        url?: string;
-        datetime?: number;
-        image?: string;
-        category?: string;
-        related?: string;
     };
 
     type Alert = {

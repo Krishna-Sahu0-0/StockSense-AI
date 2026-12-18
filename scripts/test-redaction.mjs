@@ -1,3 +1,4 @@
+import { testMarket } from './test-market.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +15,7 @@ if (!process.argv.includes('--fixture')) {
     });
     assert.equal(child.status, 0, child.stderr?.replace(/SENTINEL\w*/g, '[redacted]'));
     assert.doesNotMatch(child.stdout + child.stderr, /SENTINEL/);
-    console.log('Offline account, welcome queue, ownership, session, rate limit and redaction checks passed');
+    console.log('Offline market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
     process.exit(0);
 }
 
@@ -32,9 +33,10 @@ const modules = {
     'next/headers': { headers: async () => ({}) },
     react: { cache: fn => fn },
     '@/lib/constants': { POPULAR_STOCK_SYMBOLS: ['ABC'] },
-    '@/lib/utils': { getDateRange: () => ({}), getFormattedTodayDate: () => 'today' },
+    clsx: {}, 'tailwind-merge': {},
 };
 const fixture = {
+    URL, URLSearchParams, AbortSignal, setTimeout,
     process: { env: process.env, exit: code => { fixture.exitCode = code; } },
     console: { log: capture, error: capture, warn: capture, info: capture, debug: capture },
     global: {},
@@ -148,11 +150,12 @@ for (const success of [true, false]) {
     outputs.push(logout);
 }
 
+modules['@/lib/utils'] = await load('lib/utils.ts');
 let providerOK = true;
 fixture.fetch = async (url, options) => {
     requests.push([url, options.headers['X-Finnhub-Token'] === 'SENTINEL_KEY']);
     return { ok: providerOK, text: async () => 'SENTINEL_BODY', json: async () => ({
-        result: [{ symbol: 'ABC', extra: 'SENTINEL_EXTRA' }], c: 42,
+        result: [{ symbol: 'ABC', extra: 'SENTINEL_EXTRA' }], c: 42, t: Math.floor(Date.now() / 1000),
     }) };
 };
 modules['@/lib/finnhub'] = await load('lib/finnhub.ts');
@@ -196,13 +199,14 @@ for (const input of ['https://example.invalid/', '//example.invalid', { $ne: nul
 assert.equal(requests.length, 0);
 assert.equal(queries, 0);
 assert.equal((await auth.signUpWithEmail({ ...credentials, email: 'https://example.invalid' })).success, false);
-for (providerOK of [true, false]) {
+for (providerOK of [false, true]) {
     const stocks = await market.searchStocks('ABC');
     const list = await reads.getWatchlist('B');
     assert.equal(list.length, 1);
     assert.equal(list[0].company, 'Alpha');
     outputs.push(stocks, list);
-    assert.equal(stocks.length, providerOK ? 1 : 0);
+    if (providerOK) assert.equal(stocks.length, 1);
+    else assert.equal(stocks, null);
     assert.equal(list[0].currentPrice, providerOK ? 42 : undefined);
 }
 assert.equal((await watch.toggleWatchlist('abc', 'Alpha', 'B')).added, false);
@@ -215,17 +219,18 @@ assert.equal(rows.at(-1).userId, 'B');
 api.getSession = fail;
 await expectSafeFailure(watch.toggleWatchlist('ABC', 'ABC'));
 api.getSession = async () => sessionFor('A');
-await expectSafeFailure(news.getNews());
+providerOK = false;
+assert.equal((await news.getNews()).status, 'unavailable');
 fixture.fetch = fail;
-modules['@/lib/finnhub'].fetchJSON = (await load('lib/finnhub.ts')).fetchJSON;
-await expectSafeFailure(news.getNews(['ABC']));
+assert.equal((await news.getNews(['ABC'])).status, 'unavailable');
 assert.ok(requests.length >= 7 && requests.every(([url, valid]) => valid && !url.includes('token=')));
+await testMarket({ load, modules, fixture });
 const config = (await load('next.config.ts')).default;
 assert.equal(config.env, undefined);
 assert.equal(config.publicRuntimeConfig, undefined);
 delete process.env.FINNHUB_API_KEY;
 const count = requests.length;
-assert.equal((await market.searchStocks('ABC')).length, 0);
+assert.equal(await market.searchStocks('ABC'), null);
 assert.equal(requests.length, count);
 
 // Background jobs have a private, projected reader independent of interactive cookies.
@@ -245,6 +250,7 @@ assert.equal(recipient.id, 'B');
 assert.deepEqual(await recipients.getRecipientSymbols(recipient.id), ['ABC', 'XYZ']);
 modules['@/lib/nodemailer'] = { sendWelcomeEmail: fail, sendNewsSummaryEmail: fail };
 modules['@/lib/inngest/prompts'] = { PERSONALIZED_WELCOME_EMAIL_PROMPT: '', NEWS_SUMMARY_EMAIL_PROMPT: '' };
+modules['@/lib/news'] = { getNews: async () => ({ articles: [{ headline: 'Fixture' }] }) };
 const jobs = await load('lib/inngest/functions.ts');
 const step = {
     run: (id, fn) => { steps.push(id); return fn(); },

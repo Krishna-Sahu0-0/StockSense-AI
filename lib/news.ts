@@ -1,79 +1,76 @@
 import 'server-only';
-import { safeError } from '@/lib/safe-error';
-import { getDateRange, validateArticle, formatArticle } from '@/lib/utils';
-import { fetchJSON } from '@/lib/finnhub';
+import { validSymbol } from '@/lib/access';
+import { finnhub, isRecord } from '@/lib/finnhub';
 
-export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> {
+function sourceUrl(raw: unknown) {
+  if (typeof raw !== 'string' || raw.length > 2048 || !/^https?:\/\//i.test(raw) ||
+      /[\s<>"\\]/.test(raw)) return;
   try {
-    const range = getDateRange(5);
-    const token = process.env.FINNHUB_API_KEY;
-    if (!token) {
-      throw new Error('FINNHUB API key is not configured');
-    }
-    const cleanSymbols = (symbols || [])
-      .map((s) => s?.trim().toUpperCase())
-      .filter((s): s is string => Boolean(s));
-
-    const maxArticles = 6;
-
-    // If we have symbols, try to fetch company news per symbol and round-robin select
-    if (cleanSymbols.length > 0) {
-      const perSymbolArticles: Record<string, RawNewsArticle[]> = {};
-
-      await Promise.all(
-        cleanSymbols.map(async (sym) => {
-          try {
-            const url = `/company-news?symbol=${encodeURIComponent(sym)}&from=${range.from}&to=${range.to}`;
-            const articles = await fetchJSON<RawNewsArticle[]>(url, 300);
-            perSymbolArticles[sym] = (articles || []).filter(validateArticle);
-          } catch {
-            safeError('finnhub.companyNews', 'REQUEST_FAILED');
-            perSymbolArticles[sym] = [];
-          }
-        })
-      );
-
-      const collected: MarketNewsArticle[] = [];
-      // Round-robin up to 6 picks
-      for (let round = 0; round < maxArticles; round++) {
-        for (let i = 0; i < cleanSymbols.length; i++) {
-          const sym = cleanSymbols[i];
-          const list = perSymbolArticles[sym] || [];
-          if (list.length === 0) continue;
-          const article = list.shift();
-          if (!article || !validateArticle(article)) continue;
-          collected.push(formatArticle(article, true, sym, round));
-          if (collected.length >= maxArticles) break;
-        }
-        if (collected.length >= maxArticles) break;
-      }
-
-      if (collected.length > 0) {
-        // Sort by datetime desc
-        collected.sort((a, b) => (b.datetime || 0) - (a.datetime || 0));
-        return collected.slice(0, maxArticles);
-      }
-      // If none collected, fall through to general news
-    }
-
-    // General market news fallback or when no symbols provided
-    const generalUrl = `/news?category=general`;
-    const general = await fetchJSON<RawNewsArticle[]>(generalUrl, 300);
-
-    const seen = new Set<string>();
-    const unique: RawNewsArticle[] = [];
-    for (const art of general || []) {
-      if (!validateArticle(art)) continue;
-      const key = `${art.id}-${art.url}-${art.headline}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(art);
-      if (unique.length >= 20) break; // cap early before final slicing
-    }
-
-    const formatted = unique.slice(0, maxArticles).map((a, idx) => formatArticle(a, false, undefined, idx));
-    return formatted;
+    const url = new URL(raw);
+    if (url.username || url.password || !url.hostname.includes('.') ||
+        /(?:\.local|\.localhost|\.internal|\.\d+)\.?$/i.test(url.hostname)) return;
+    url.hash = '';
+    return url;
   } catch {
-    throw safeError('finnhub.news', 'REQUEST_FAILED');
+    return;
   }
+}
+
+function article(raw: unknown, symbol?: string): MarketNewsArticle | undefined {
+  if (!isRecord(raw) || typeof raw.headline !== 'string' || !raw.headline.trim() ||
+      typeof raw.summary !== 'string' || !raw.summary.trim() ||
+      typeof raw.datetime !== 'number' || !Number.isSafeInteger(raw.datetime) ||
+      raw.datetime <= 0 || raw.datetime > Date.now() / 1000 + 60) return;
+  const link = sourceUrl(raw.url);
+  if (!link) return;
+  const url = link.href;
+  for (const key of [...link.searchParams.keys()]) {
+    if (/^(utm_|fbclid$|gclid$)/i.test(key)) link.searchParams.delete(key);
+  }
+  link.searchParams.sort();
+  return {
+    id: link.href, url, headline: raw.headline.trim(), datetime: raw.datetime,
+    summary: raw.summary.trim().slice(0, 200),
+    source: typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : link.hostname,
+    category: symbol ? 'company' : 'general', related: symbol ?? '',
+  };
+}
+
+async function feed(symbol?: string) {
+  const data = await finnhub.news(symbol);
+  const articles: MarketNewsArticle[] = [];
+  let stale = false;
+  let failed = !Array.isArray(data);
+  if (Array.isArray(data)) {
+    for (const raw of data) {
+      const item = article(raw, symbol);
+      if (!item) failed = true;
+      else if (item.datetime < Date.now() / 1000 - 5 * 86400) stale = true;
+      else articles.push(item);
+    }
+  }
+  return { articles, stale, failed };
+}
+
+export async function getNews(symbols: string[] = []): Promise<NewsResult> {
+  const unique = new Set(symbols.filter(validSymbol).map(s => s.toUpperCase()));
+  const companies = await Promise.all([...unique].map(feed));
+  const fallback = !companies.some(group => group.articles.length);
+  const groups = fallback ? [...companies, await feed()] : companies;
+  const seen = new Set<string>();
+  const articles = groups.flatMap(group => group.articles)
+    .sort((a, b) => b.datetime - a.datetime)
+    .filter(item => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    }).slice(0, 6);
+  const failed = groups.some(group => group.failed);
+  const stale = groups.some(group => group.stale);
+  return {
+    articles,
+    status: articles.length ? 'available' : failed ? 'unavailable' : stale ? 'stale' : 'empty',
+    source: !unique.size ? 'general' : fallback ? 'fallback' : 'company',
+    partial: articles.length > 0 && failed,
+  };
 }

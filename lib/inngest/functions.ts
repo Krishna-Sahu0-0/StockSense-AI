@@ -81,22 +81,16 @@ export const sendDailyNewsSummary = inngest.createFunction(
             for (const user of users) {
                 try {
                     const symbols = await getRecipientSymbols(user.id);
-                    let articles = await getNews(symbols);
-                    // Enforce max 6 articles per user
-                    articles = (articles || []).slice(0, 6);
-                    // If still empty, fallback to general
-                    if (!articles || articles.length === 0) {
-                        articles = await getNews();
-                        articles = (articles || []).slice(0, 6);
-                    }
-                    perUser.push({ user, articles });
+                    const { articles } = await getNews(symbols);
+                    if (articles.length) perUser.push({ user, articles });
                 } catch {
                     safeError('inngest.prepare', 'REQUEST_FAILED');
-                    perUser.push({ user, articles: [] });
                 }
             }
             return perUser;
         });
+
+        if (!results.length) return { success: false, message: 'No recent news available' };
 
         // Step #3: (placeholder) Summarize news via AI
         const userNewsSummaries: { user: User; newsContent: string | null }[] = [];

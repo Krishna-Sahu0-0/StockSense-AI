@@ -135,6 +135,14 @@ Use a transaction-capable MongoDB deployment (Atlas or a local replica set). Bet
 
 The registered Inngest reconciliation function checks pending users every ten minutes in batches of up to 20. A five-minute lease permits retries after failures. Each account has one welcome state and a stable event ID derived from its MongoDB user ID. Queued means Inngest accepted the legacy `app/user.created` event. It does not confirm mailbox delivery. An ambiguous failure after acceptance may replay the same ID, so delivery depends on provider deduplication. Keep the signed Inngest endpoint synced when rolling out. No manual backfill is needed.
 
+**Finnhub data conventions**
+
+- The [Finnhub API](https://finnhub.io/docs/api) quote example uses Unix seconds. StockSense marks quotes older than 15 minutes stale, including outside market hours. It rejects nonpositive prices and timestamps more than one minute ahead. Missing change is distinct from 0.00%.
+- The [provider schema](https://finnhub.io/static/swagger.json) distinguishes stock symbol price currency from Profile 2 filing currency. The US symbol directory supplies price currency. Missing currency stays unknown. Only positive trailing P/E from an available peTTM field is displayed. Basic Financials uses metric=all.
+- The [Profile 2 example](https://finnhub.io/docs/api/company-profile2) for AAPL gives marketCapitalization 1415993 and shareOutstanding about 4375.48. [Apple's quarterly filing](https://www.sec.gov/Archives/edgar/data/320193/000032019320000010/a10-qq1202012282019.htm) reports 4,375,480,000 shares. The schema omits the cap multiplier, so the fixture uses the sample's implied millions scale. 1415993 million USD becomes $1.42T. Caps are shown only with matching USD price and filing currencies.
+- Per process, up to four requests run concurrently with 25 attempts per second and 55 per minute. A transient failure gets one retry within an eight-second budget. HTTP 429 pauses requests using Retry-After or one minute. Successful responses are cached for one minute for quotes, five for news, 30 for searches, one hour for profiles and metrics, and one day for the symbol directory.
+- News uses a five-day window. A canonical HTTP(S) URL without fragments or common campaign tags identifies each story across tickers. General market news is labeled when company stories are missing. Run npm test for the offline fixtures.
+
 **Running the Project**
 
 ```bash
