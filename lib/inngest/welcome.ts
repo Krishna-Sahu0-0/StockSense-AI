@@ -1,4 +1,5 @@
 import 'server-only';
+import { processWelcome, recoverWelcomes } from '@/lib/inngest/welcome-delivery';
 import { connectToDatabase } from '@/database/mongoose';
 import { inngest } from '@/lib/inngest/client';
 import { safeError } from '@/lib/safe-error';
@@ -17,24 +18,22 @@ export async function reconcileWelcomes() {
             const user = await users.findOneAndUpdate({
                 welcomeState: 'pending',
                 $or: [{ welcomeLease: { $exists: false } }, { welcomeLease: { $lte: now } }],
-            }, { $set: { welcomeLease } }, {
+            }, { $set: { welcomeLease, welcomeDue: welcomeLease } }, {
                 sort: { _id: 1 },
-                projection: { email: 1, name: 1, country: 1, investmentGoals: 1, riskTolerance: 1, preferredIndustry: 1 },
+                projection: { _id: 1 },
             });
             if (!user) break;
 
             const userId = user._id.toString();
-            const { email, name, country, investmentGoals, riskTolerance, preferredIndustry } = user;
             await inngest.send({
                 id: 'welcome-' + userId,
                 name: 'app/user.created',
-                data: { userId, email, name, country, investmentGoals, riskTolerance, preferredIndustry },
+                data: { userId },
             });
-            const result = await users.updateOne(
+            await users.updateOne(
                 { _id: user._id, welcomeState: 'pending', welcomeLease },
                 { $set: { welcomeState: 'queued' }, $unset: { welcomeLease: '' } },
             );
-            if (!result.matchedCount) throw new Error('Lease expired');
             queued++;
         }
         return { queued };
@@ -44,7 +43,13 @@ export async function reconcileWelcomes() {
 }
 
 export const reconcilePendingWelcomes = inngest.createFunction(
-    { id: 'reconcile-pending-welcomes', concurrency: 1 },
+    { id: 'reconcile-pending-welcomes', concurrency: 1, retries: 2 },
     { cron: '*/10 * * * *' },
-    async ({ step }) => step.run('queue-pending', reconcileWelcomes),
+    async ({ step }) => {
+        const due = await step.run('find-due-welcomes', recoverWelcomes);
+        for (const [index, userId] of due.entries()) {
+            await step.run('recover-welcome-' + index, () => processWelcome(userId));
+        }
+        return step.run('queue-pending', reconcileWelcomes);
+    },
 );

@@ -88,12 +88,17 @@ async function gmail(mail: Mail): Promise<MailResult> {
     }
 }
 
-export async function deliverMail(mail: Mail, logicalId: string): Promise<MailResult> {
+export function mailTransport() {
     const env = process.env;
     const testing = env.NODE_ENV === 'test' || env.CI || env.NODE_TEST_CONTEXT ||
         env.npm_lifecycle_event === 'test' || env.VITEST || env.JEST_WORKER_ID;
     const production = env.NODE_ENV === 'production' || env.RENDER === 'true';
     const mode = testing ? 'capture' : env.MAIL_TRANSPORT || (production ? 'resend' : 'capture');
+    return { production, testing, mode };
+}
+
+export async function deliverMail(mail: Mail, logicalId: string): Promise<MailResult> {
+    const { production, testing, mode } = mailTransport();
     const provider = mode === 'gmail' || mode === 'capture' ? mode : 'resend';
     if (!logicalId || typeof mail.to !== 'string' || !mailbox.test(mail.to) || /[\r\n]/.test(mail.subject)) {
         return { provider, status: 'permanent', code: 'INVALID_MESSAGE' };
@@ -106,7 +111,7 @@ export async function deliverMail(mail: Mail, logicalId: string): Promise<MailRe
         }
         return { provider: 'capture', status: 'captured' };
     }
-    if (mode === 'gmail' && !production && env.NODE_ENV === 'development') return gmail(mail);
+    if (mode === 'gmail' && !production && process.env.NODE_ENV === 'development') return gmail(mail);
     if (mode === 'resend') return resend(mail, key);
     return { provider, status: 'permanent', code: 'INVALID_TRANSPORT',
         action: 'Use MAIL_TRANSPORT=resend in production. Gmail is local development only.' };

@@ -1,3 +1,4 @@
+import { testWelcome } from './test-welcome.mjs';
 import { article, testNotifications } from './test-notifications.mjs';
 import { ObjectId } from 'mongodb';
 import { testMail } from './test-mail.mjs';
@@ -317,6 +318,7 @@ assert.deepEqual(await recipients.getRecipientSymbols(recipient.id), ['ABC', 'XY
 await testMail({ load, modules, fixture, outputs, address });
 modules['@/lib/inngest/prompts'] = await load('lib/inngest/prompts.ts');
 modules['@/lib/news'] = { getNews: async () => ({ articles: [article] }) };
+await testWelcome({ load, modules, fixture, address, expectSafeFailure });
 const jobs = await load('lib/inngest/functions.ts');
 const step = {
     run: (id, fn) => { steps.push(id); return fn(); },
@@ -334,27 +336,25 @@ const step = {
         return Promise.resolve({});
     } },
 };
-const event = { data: { email: address, name: 'Fixture', userId: 'A' } };
+const event = { data: { email: address, name: 'Fixture' } };
 const attempts = [];
 const mail = modules['@/lib/nodemailer'];
 mail.deliverMail = async (_, key) => {
     attempts.push(key);
     return { status: 'unknown', code: 'TIMEOUT', provider: 'resend' };
 };
-assert.equal((await jobs.sendSignUpEmail({ event, step })).status, 'unknown');
+assert.equal((await jobs.sendSignUpEmail({ event, step })).status, 'skipped');
 assert.equal((await jobs.sendDailyNewsSummary({ step })).unknown, 1);
-assert.equal(attempts.length, 2);
-assert.notEqual(attempts[0], attempts[1]);
+assert.equal(attempts.length, 1);
 step.sleep = async id => steps.push(id);
 mail.deliverMail = async (_, key) => {
     attempts.push(key);
     return { status: 'retryable', code: 'RATE_LIMITED', provider: 'resend' };
 };
 assert.equal((await jobs.sendDailyNewsSummary({ step })).retryable, 1);
-assert.equal(attempts.length, 4);
-assert.equal(attempts[2], attempts[3]);
+assert.equal(attempts.length, 3);
+assert.equal(attempts[1], attempts[2]);
 step.ai.infer = fail;
-assert.equal((await jobs.sendSignUpEmail({ event, step })).status, 'retryable');
 step.sleep = async () => { user.dailyNews = false; };
 const beforeRetry = attempts.length;
 assert.equal((await jobs.sendDailyNewsSummary({ step })).skipped, 1);
@@ -427,7 +427,7 @@ const accepted = new Set();
 sender.send = async event => {
     assert.equal(event.name, 'app/user.created');
     assert.equal(event.data.userId, owner.id);
-    assert.equal(event.data.email, body.email);
+    assert.deepEqual(Object.keys(event.data), ['userId']);
     accepted.add(event.id);
 };
 record.welcomeLease = new Date(0);

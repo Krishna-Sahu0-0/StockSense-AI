@@ -1,14 +1,15 @@
 import type { GetStepTools } from 'inngest';
 import { safeError } from '@/lib/safe-error';
 import { inngest } from '@/lib/inngest/client';
-import { NEWS_SUMMARY_EMAIL_PROMPT, PERSONALIZED_WELCOME_EMAIL_PROMPT } from '@/lib/inngest/prompts';
+import { NEWS_SUMMARY_EMAIL_PROMPT } from '@/lib/inngest/prompts';
 import { deliverMail, type MailResult } from '@/lib/nodemailer';
 import { digestArticles } from '@/lib/nodemailer/content';
-import { renderNews, renderWelcome, type Mail } from '@/lib/nodemailer/render';
+import { renderNews, type Mail } from '@/lib/nodemailer/render';
 import { getAllUsersForNewsEmail, getRecipientSymbols, type DigestRecipient } from '@/lib/inngest/recipients';
 import { stillSubscribed } from '@/lib/notification-preferences';
 import { getNews } from '@/lib/news';
 import { getFormattedTodayDate } from '@/lib/utils';
+import { processWelcome } from '@/lib/inngest/welcome-delivery';
 
 type Step = GetStepTools<typeof inngest>;
 
@@ -43,17 +44,9 @@ async function submit(step: Step, id: string, mail: Mail, key: string, digest?: 
 }
 
 export const sendSignUpEmail = inngest.createFunction(
-    { id: 'sign-up-email' },
+    { id: 'sign-up-email', retries: 2 },
     { event: 'app/user.created' },
-    async ({ event, step }) => {
-        const { email, name, userId, country, investmentGoals, riskTolerance, preferredIndustry } = event.data;
-        const profile = [country, investmentGoals, riskTolerance, preferredIndustry]
-            .map(value => typeof value === 'string' ? value.slice(0, 100) : '');
-        const intro = await generate(step, 'generate-welcome-intro',
-            PERSONALIZED_WELCOME_EMAIL_PROMPT + '\n' + JSON.stringify(profile), 256);
-        const mail = renderWelcome({ email, name, intro });
-        return submit(step, 'send-welcome-email', mail, 'welcome/' + (userId || email?.trim().toLowerCase()));
-    },
+    async ({ event, step }) => step.run('send-welcome-email', () => processWelcome(event.data?.userId)),
 );
 
 export const sendDailyNewsSummary = inngest.createFunction(

@@ -140,7 +140,7 @@ Run `npm test` for offline fixtures including a mocked lost acknowledgement.
 Inspect the Inngest delivery step for each attempt. A Resend acceptance ID means confirmation
 is pending. Gmail records a hash of the SMTP Message-ID for correlation. Neither confirms
 inbox placement. No delivery webhook is configured. Daily results count each outcome separately.
-A retryable failure gets one further attempt after one minute. Permanent errors require correction.
+A retryable daily digest gets one further attempt after one minute. Permanent errors require correction.
 Timeouts and lost receipts are unknown outcomes. Check provider history before any manual replay.
 No transport fallback occurs.
 
@@ -183,7 +183,24 @@ Signup stores country, investment goals, risk tolerance and industry on the Bett
 
 Use a transaction-capable MongoDB deployment (Atlas or a local replica set). Better Auth uses the existing client to commit the user, profile, pending welcome and credential together. If signup is interrupted after commit, sign in with the same credentials. Repeating signup cannot replace an existing profile.
 
-The registered Inngest reconciliation function checks pending users every ten minutes in batches of up to 20. A five-minute lease permits retries after failures. Each account has one welcome state and a stable event ID derived from its MongoDB user ID. Queued means Inngest accepted the legacy `app/user.created` event. It does not confirm mailbox delivery. An ambiguous failure after acceptance may replay the same ID, so delivery depends on provider deduplication. Keep the signed Inngest endpoint synced when rolling out. No manual backfill is needed.
+The existing Inngest app publishes only the account ID in each app/user.created event.
+Every ten minutes reconciliation recovers up to 20 overdue jobs and queues up to 20 pending
+accounts. It preserves the original event ID. Keep the signed route synced. Email-only
+events are skipped because the original account cannot be identified. Historical queued
+rows without a retry deadline are excluded from bulk recovery.
+
+Welcome personalization makes one optional Gemini request with a default 1500 ms deadline.
+Set WELCOME_AI_TIMEOUT_MS between 100 and 5000 to override it. Missing credentials,
+invalid content and provider failures use the built-in introduction. Daily summaries
+keep their existing AI workflow.
+
+The user record holds a welcome key, five-minute worker lease, generation and delivery
+durations in milliseconds, and a sanitized receipt. Queued records await processing.
+Accepted means provider acceptance with inbox confirmation pending. Retryable outcomes
+get at most three delivery attempts including the first. Expired leases reuse the saved
+introduction and provider key only for unchanged requests within 23 hours.
+Review unknown, permanent or exhausted outcomes against provider history before taking
+action. SMTP crash recovery stops for manual review. Do not reset jobs blindly.
 
 **Finnhub data conventions**
 
