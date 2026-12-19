@@ -5,6 +5,7 @@ export interface WatchlistItem extends Document {
   symbol: string;
   company: string;
   addedAt: Date;
+  alertRevision?: number;
 }
 
 const WatchlistSchema = new Schema<WatchlistItem>(
@@ -12,6 +13,7 @@ const WatchlistSchema = new Schema<WatchlistItem>(
     userId: { type: String, required: true, index: true },
     symbol: { type: String, required: true, uppercase: true, trim: true },
     company: { type: String, required: true, trim: true },
+    alertRevision: { type: Number, select: false },
     addedAt: { type: Date, default: Date.now },
   },
   { timestamps: false }

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { safeError } from '@/lib/safe-error';
 import { requireOwner, normalizeSymbol } from '@/lib/access';
 import { Watchlist } from '@/database/models/watchlist.model';
+import { removeAndPauseAlerts } from '@/lib/alert-store';
 import { resolveCompany } from '@/lib/watchlist';
 
 export async function setWatchlistMembership(input: string, added: boolean) {
@@ -29,7 +30,7 @@ export async function setWatchlistMembership(input: string, added: boolean) {
         }
       }
     } else {
-      await Watchlist.deleteOne(key);
+      await removeAndPauseAlerts(key);
     }
   } catch {
     throw safeError('watchlist.set', 'REQUEST_FAILED');

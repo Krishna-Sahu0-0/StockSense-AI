@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/better-auth/auth';
 import { safeError } from '@/lib/safe-error';
 
-const limits = { login: 10, register: 5, logout: 30, preferences: 15, search: 60, read: 60, membership: 30 };
+const limits = { login: 10, register: 5, logout: 30, preferences: 15, search: 60, read: 60, membership: 30, alerts: 30 };
 type Operation = keyof typeof limits;
 
 // Per-process fixed window. The aggregate ceiling also bounds key cardinality.
@@ -27,7 +27,7 @@ export function limitRequests(operation: Operation, key: string) {
     total++;
 }
 
-export async function requireOwner(operation: 'search' | 'read' | 'membership') {
+export async function requireOwner(operation: 'search' | 'read' | 'membership' | 'alerts') {
     const session = await getSession();
     if (!session) redirect('/sign-in');
     const id = session.user.id;

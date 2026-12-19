@@ -241,3 +241,48 @@ It checks the unique compound index on `userId, symbol` and counts duplicate
 groups per owner after trimming and uppercasing symbols. A missing index,
 duplicates or a failed check produces a nonzero exit. It never changes records
 or indexes. Investigate any findings separately before relying on concurrent saves.
+
+### Alert rules and permissions
+
+The server derives the owner from Better Auth. Use `listAlerts(symbol?)` for the owner's
+active and paused rules. Create with a watchlisted symbol and a complete rule.
+Update replaces the rule settings on the same instrument. Update, pause, resume and
+delete require the current ID and version. Reload after a stale or missing result.
+State changes and edits advance the version. Client-supplied owners are rejected.
+
+- Price rules use the instrument's quoted currency. Above and below specify upper
+  and lower targets. Thresholds must be finite, positive and at most 1,000,000,000.
+- Percent rules compare the current price with the previous close using
+  `100 * (price / previousClose - 1)`. Require a valid positive previous close.
+  Use a positive magnitude, up to 100 for drops and 10,000 for gains.
+  The **±3% preset** in `lib/alert-rules.ts` is two independent rules, above 3
+  for +3% and below 3 for -3%. No rules are created automatically.
+- Volume is unsupported until a verified source and measurement interval are available.
+- Cooldown is an integer from 1 to 10,080 minutes, default 60. Each owner may keep
+  10 rules per instrument including paused rules. The per-process write limit is
+  30 requests per minute per owner. Cooldown does not distinguish equivalent active rules.
+
+Create, edit and resume write a watchlist revision inside a transaction so concurrent
+removal cannot leave an active rule behind. Removal atomically pauses active rules
+for that owner and symbol. Re-adding preserves paused rules. Resume is explicit and
+can conflict with a newly created equivalent rule. Owners can still read and delete
+paused rules after removal. Storage does not enable notification preferences or send mail.
+
+### Read-only alert migration rehearsal
+
+1. Use an isolated snapshot and a read-only account. Supply the database name in
+   `ALERT_CHECK_URI` and run `npm run check:alerts`. Also run the watchlist check above.
+   The diagnostic bypasses Mongoose and reports index readiness and duplicate active
+   groups after symbol normalization. A missing collection is expected before first use.
+2. Review any existing alert documents for incompatible fields, unnormalized symbols,
+   orphaned memberships and conflicting rules. Stop on conflicts. Do not drop indexes,
+   merge records, delete documents or automatically reactivate rules.
+3. On a separate disposable replica set, run `npm run test:alerts` with Node 24 and
+   `mongod` on PATH. The script starts its own temporary loopback server and ignores
+   database URLs. It tests Mongoose initialization and the read-only diagnostic.
+4. For a future rollout, require transaction support and permission to create the
+   collection and indexes. Mongoose initialization adds `unique_active_rule` on
+   userId, symbol, kind, direction and threshold for active rows only, plus
+   `owner_symbol_state` on userId, symbol and state. Verify the indexes before use.
+   The optional watchlist revision starts on first alert mutation. No backfill is
+   required. Rollback can disable the actions while preserving all records and indexes.
