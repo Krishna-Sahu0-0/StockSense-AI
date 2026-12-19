@@ -21,6 +21,9 @@ function article(raw: unknown, symbol?: string): MarketNewsArticle | undefined {
       typeof raw.summary !== 'string' || !raw.summary.trim() ||
       typeof raw.datetime !== 'number' || !Number.isSafeInteger(raw.datetime) ||
       raw.datetime <= 0 || raw.datetime > Date.now() / 1000 + 60) return;
+  // Some company feeds also include articles explicitly tagged for other tickers.
+  if (symbol && typeof raw.related === 'string' && raw.related.trim() &&
+      !raw.related.split(',').some(ticker => ticker.trim().toUpperCase() === symbol)) return;
   const source = articleSource(raw.url);
   if (!source) return;
   return {

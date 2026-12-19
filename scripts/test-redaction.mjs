@@ -1,3 +1,4 @@
+import { testDigest } from './test-digest.mjs';
 import { testWelcome } from './test-welcome.mjs';
 import { article, testNotifications } from './test-notifications.mjs';
 import { ObjectId } from 'mongodb';
@@ -19,7 +20,7 @@ if (!process.argv.includes('--fixture')) {
     });
     assert.equal(child.status, 0, child.stderr?.replace(/SENTINEL\w*/g, '[redacted]'));
     assert.doesNotMatch(child.stdout + child.stderr, /SENTINEL/);
-    console.log('Offline notification content, unsubscribe, mail, search, watchlist, market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
+    console.log('Offline digest, notification content, unsubscribe, mail, search, watchlist, market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
     process.exit(0);
 }
 
@@ -317,55 +318,15 @@ assert.equal(recipient.id, 'B');
 assert.deepEqual(await recipients.getRecipientSymbols(recipient.id), ['ABC', 'XYZ']);
 await testMail({ load, modules, fixture, outputs, address });
 modules['@/lib/inngest/prompts'] = await load('lib/inngest/prompts.ts');
-modules['@/lib/news'] = { getNews: async () => ({ articles: [article] }) };
+modules['@/lib/inngest/digest'] = await load('lib/inngest/digest.ts');
 await testWelcome({ load, modules, fixture, address, expectSafeFailure });
 const jobs = await load('lib/inngest/functions.ts');
-const step = {
-    run: (id, fn) => { steps.push(id); return fn(); },
-    ai: { models: { gemini: () => ({}) }, infer: (id, { body }) => {
-        steps.push(id);
-        assert.equal(body.generationConfig.responseMimeType, 'application/json');
-        assert.ok(body.generationConfig.maxOutputTokens <= 1536);
-        const prompt = body.contents[0].parts[0].text;
-        assert.doesNotMatch(prompt, /SENTINEL/);
-        if (id.startsWith('summarize-news')) {
-            const [input] = JSON.parse(prompt.split('\n').at(-1));
-            assert.match(input.id, /^[a-f0-9]{64}$/);
-            assert.equal(input.url, undefined);
-        }
-        return Promise.resolve({});
-    } },
-};
+const step = { run: (id, fn) => { steps.push(id); return fn(); } };
 const event = { data: { email: address, name: 'Fixture' } };
-const attempts = [];
-const mail = modules['@/lib/nodemailer'];
-mail.deliverMail = async (_, key) => {
-    attempts.push(key);
-    return { status: 'unknown', code: 'TIMEOUT', provider: 'resend' };
-};
 assert.equal((await jobs.sendSignUpEmail({ event, step })).status, 'skipped');
-assert.equal((await jobs.sendDailyNewsSummary({ step })).unknown, 1);
-assert.equal(attempts.length, 1);
-step.sleep = async id => steps.push(id);
-mail.deliverMail = async (_, key) => {
-    attempts.push(key);
-    return { status: 'retryable', code: 'RATE_LIMITED', provider: 'resend' };
-};
-assert.equal((await jobs.sendDailyNewsSummary({ step })).retryable, 1);
-assert.equal(attempts.length, 3);
-assert.equal(attempts[1], attempts[2]);
-step.ai.infer = fail;
-step.sleep = async () => { user.dailyNews = false; };
-const beforeRetry = attempts.length;
-assert.equal((await jobs.sendDailyNewsSummary({ step })).skipped, 1);
-assert.equal(attempts.length, beforeRetry + 1);
-user.dailyNews = true;
 await testNotifications({ load, modules, address, user, writes });
 assert.equal((await recipients.getAllUsersForNewsEmail()).length, 0);
-// Simulate Inngest replaying an already memoized recipient list after confirmation.
-step.run = (id, fn) => id === 'get-all-users' ? dailyRecipients : fn();
-assert.equal((await jobs.sendDailyNewsSummary({ step })).skipped, 1);
-assert.equal(attempts.length, beforeRetry + 1);
+await testDigest({ load, modules, fixture, article, steps });
 
 // Exercise a real Better Auth cookie lifecycle with an isolated, in-memory database.
 const { betterAuth } = await import('better-auth');

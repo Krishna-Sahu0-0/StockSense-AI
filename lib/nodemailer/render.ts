@@ -15,14 +15,20 @@ export function renderWelcome({ email, name, intro }: WelcomeEmailData): Mail {
     ]) };
 }
 
-export function renderNews({ email, preferenceId, issuedAt, articles, response }: {
+export function digestDate(issuedAt: number) {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(issuedAt);
+}
+
+export function renderNews({ email, preferenceId, issuedAt, articles, response, general }: {
+    general?: boolean;
     email: string; preferenceId: string; issuedAt: number; articles: MarketNewsArticle[]; response: unknown;
 }): Mail | null {
     const sources = digestArticles(articles);
     if (!sources.length) return null;
     const generated = summaries(response, sources);
-    const subject = 'Market news summary - ' + new Date(issuedAt).toISOString().slice(0, 10);
+    const subject = 'Market news summary - ' + digestDate(issuedAt);
     return { to: email, subject, ...template(subject, [
+        { text: general ? 'General market news (watchlist fallback)' : 'News for your watchlist' },
         ...sources.flatMap((article, index) => [
             { text: article.headline, href: article.url },
             { text: generated?.[index] ?? article.summary },

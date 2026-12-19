@@ -45,7 +45,7 @@ export async function testMarket({ load, modules, fixture }) {
     modules['@/database/models/watchlist.model'] = model;
 
     const story = { headline: 'Fixture', summary: 'Summary', datetime: now, url: 'https://example.org/story' };
-    const feeds = { A: [story], B: [{ ...story, url: story.url + '?utm_source=feed#top' }] };
+    const feeds = { A: [story, { ...story, related: 'OTHER', url: 'https://example.org/unrelated' }], B: [{ ...story, url: story.url + '?utm_source=feed#top' }] };
     const news = async general => {
         await client(async url => {
             const symbol = new URL(url).searchParams.get('symbol');

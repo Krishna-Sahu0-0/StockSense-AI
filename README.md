@@ -145,9 +145,23 @@ Timeouts and lost receipts are unknown outcomes. Check provider history before a
 No transport fallback occurs.
 
 [Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys) last 24 hours.
-Welcome keys identify the account and daily keys identify the account and UTC edition.
+Welcome keys identify the account and daily keys identify the account and India calendar date.
 Replay only identical payloads within that window. A changed payload can conflict and a late
 replay can duplicate a message.
+
+### Daily digest
+
+The daily-news-summary function keeps app/send.daily.news and the noon UTC schedule
+(17:30 in India). Each run freezes its Asia/Kolkata edition and processes groups of
+three recipients. MongoDB uses the built-in unique _id in digestDeliveries for a
+hashed account and edition key. The application needs read and write access to this
+collection. Retain these records to prevent duplicate sends.
+
+A failed or invalid AI response uses the original headlines and source excerpts.
+General market coverage is labeled separately. Only an explicit transient response
+gets a second attempt. A sending record without a receipt is treated as unknown on
+replay. Check provider history before intervening. Counts distinguish new acceptances
+from previously accepted deliveries. Neither indicates confirmed inbox placement.
 
 ### Notification content and opt-out links
 
