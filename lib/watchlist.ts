@@ -7,7 +7,7 @@ import { formatMarketCapValue } from '@/lib/utils';
 
 const knownCurrencies = new Set(Intl.supportedValuesOf('currency'));
 
-export function parseQuote(value: unknown): Pick<StockWithData, 'quoteStatus' | 'quotedAt' | 'currentPrice' | 'changePercent'> {
+export function parseQuote(value: unknown): Pick<StockWithData, 'quoteStatus' | 'quotedAt' | 'currentPrice' | 'previousClose' | 'changePercent'> {
   const now = Date.now() / 1000;
   if (!isRecord(value) || typeof value.c !== 'number' || !Number.isFinite(value.c) || value.c <= 0 ||
       typeof value.t !== 'number' || !Number.isSafeInteger(value.t) || value.t <= 0 || value.t > now + 60) {
@@ -17,6 +17,7 @@ export function parseQuote(value: unknown): Pick<StockWithData, 'quoteStatus' | 
     quoteStatus: now - value.t > 15 * 60 ? 'stale' : 'available',
     quotedAt: value.t,
     currentPrice: value.c,
+    previousClose: typeof value.pc === 'number' && Number.isFinite(value.pc) && value.pc > 0 ? value.pc : undefined,
     changePercent: typeof value.dp === 'number' && Number.isFinite(value.dp) ? value.dp : undefined,
   };
 }

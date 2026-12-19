@@ -105,11 +105,6 @@ export const formatDateToday = new Date().toLocaleDateString('en-US', {
 });
 
 
-export const getAlertText = (alert: Alert) => {
-  const condition = alert.alertType === 'upper' ? '>' : '<';
-  return `Price ${condition} ${formatPrice(alert.threshold, 'USD')}`;
-};
-
 export const getFormattedTodayDate = () => new Date().toLocaleDateString('en-US', {
   weekday: 'long',
   year: 'numeric',

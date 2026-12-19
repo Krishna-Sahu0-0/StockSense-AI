@@ -13,9 +13,12 @@ export const percentPreset = [
 export const rulesPerSymbol = 10;
 export const maxCooldown = 10080;
 
+export function maxThreshold(kind: RuleInput['kind'], direction: RuleInput['direction']) {
+  return kind === 'price' ? 1_000_000_000 : direction === 'below' ? 100 : 10000;
+}
+
 export function validThreshold(kind: RuleInput['kind'], direction: RuleInput['direction'], value: number) {
-  const max = kind === 'price' ? 1_000_000_000 : direction === 'below' ? 100 : 10000;
-  return Number.isFinite(value) && value > 0 && value <= max;
+  return Number.isFinite(value) && value > 0 && value <= maxThreshold(kind, direction);
 }
 
 export function parseRule(input: RuleInput): Required<RuleInput> | null {

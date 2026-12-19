@@ -25,6 +25,10 @@ export async function testMarket({ load, modules, fixture }) {
         find: () => ({ lean: async () => [{ symbol: 'AAPL' }, { symbol: 'XYZ' }] }),
     } };
     const { parseQuote, getWatchlist } = await load('lib/watchlist.ts');
+    assert.equal(parseQuote({ c: 42, t: now, pc: 40 }).previousClose, 40);
+    for (const pc of [0, -1, NaN, Infinity, '40', undefined]) {
+        assert.equal(parseQuote({ c: 42, t: now, pc }).previousClose, undefined);
+    }
     const [apple, unknown] = await getWatchlist();
     assert.equal(apple.marketCap, '$1.42T');
     assert.equal(apple.peRatio, undefined);

@@ -120,6 +120,7 @@ declare global {
 
     type WatchlistTableProps = {
         watchlist: StockWithData[];
+        alerts: Awaited<ReturnType<typeof import('@/lib/actions/alert.actions').listAlerts>> | null;
         empty: React.ReactNode;
         children: React.ReactNode;
     };
@@ -130,15 +131,12 @@ declare global {
         addedAt: Date;
         currentPrice?: number;
         changePercent?: number;
+        previousClose?: number;
         quoteStatus: 'available' | 'unavailable' | 'stale';
         quotedAt?: number;
         currency?: string;
         marketCap?: string;
         peRatio?: string;
-    };
-
-    type AlertsListProps = {
-        alertData: Alert[] | undefined;
     };
 
     type MarketNewsArticle = {
@@ -162,32 +160,5 @@ declare global {
 
     type WatchlistNewsProps = {
         news: NewsResult;
-    };
-
-    type AlertData = {
-        symbol: string;
-        company: string;
-        alertName: string;
-        alertType: 'upper' | 'lower';
-        threshold: string;
-    };
-
-    type AlertModalProps = {
-        alertId?: string;
-        alertData?: AlertData;
-        action?: string;
-        open: boolean;
-        setOpen: (open: boolean) => void;
-    };
-
-    type Alert = {
-        id: string;
-        symbol: string;
-        company: string;
-        alertName: string;
-        currentPrice: number;
-        alertType: 'upper' | 'lower';
-        threshold: number;
-        changePercent?: number;
     };
 }

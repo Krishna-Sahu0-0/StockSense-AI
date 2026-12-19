@@ -1,5 +1,6 @@
 import { SearchTrigger } from "@/components/SearchCommand";
 
+import { listAlerts } from "@/lib/actions/alert.actions";
 import { getWatchlist } from "@/lib/watchlist";
 import { getNews } from "@/lib/news";
 
@@ -7,7 +8,10 @@ import WatchlistTable from "@/components/WatchlistTable";
 import WatchlistNews from "@/components/WatchlistNews";
 
 const WatchlistPage = async () => {
-  const watchlist = await getWatchlist();
+  const [watchlist, alerts] = await Promise.all([
+    getWatchlist(),
+    listAlerts().catch(() => null),
+  ]);
 
   if (!watchlist) return <p>Your watchlist is temporarily unavailable. Please try again later.</p>;
   const symbols = watchlist.map((item) => item.symbol);
@@ -42,21 +46,11 @@ const WatchlistPage = async () => {
         </div>
       </div>
   );
-  if (!watchlist.length) return empty;
 
-  const newsForWatchlist = await getNews(symbols);
+  const newsForWatchlist = symbols.length ? await getNews(symbols) : null;
   return (
-    <WatchlistTable watchlist={watchlist} empty={empty}>
-      <aside className="watchlist-sidebar">
-        <div className="watchlist-card">
-          <div className="space-y-1">
-            <h2 className="text-lg font-semibold text-gray-100">Alerts</h2>
-            <p className="text-sm text-gray-500">
-              Price alerts and advanced watchlist automation will appear here in a future update.
-            </p>
-          </div>
-        </div>
-
+    <WatchlistTable watchlist={watchlist} alerts={alerts} empty={empty}>
+      {newsForWatchlist && (
         <div className="watchlist-card">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-lg font-semibold text-gray-100">Watchlist news</h2>
@@ -68,7 +62,7 @@ const WatchlistPage = async () => {
           </div>
           <WatchlistNews news={newsForWatchlist} />
         </div>
-      </aside>
+      )}
     </WatchlistTable>
   );
 };
