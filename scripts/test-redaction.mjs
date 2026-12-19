@@ -4,6 +4,7 @@ import { article, testNotifications } from './test-notifications.mjs';
 import { ObjectId } from 'mongodb';
 import { testMail } from './test-mail.mjs';
 import { testMarket } from './test-market.mjs';
+import { testAlertEngine } from './test-alert-engine.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
@@ -14,13 +15,15 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 if (!process.argv.includes('--fixture')) {
-    const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--fixture'], {
+    const targeted = process.argv.includes('--alert-engine');
+    const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--fixture', ...(targeted ? ['--alert-engine'] : [])], {
         env: { NODE_ENV: 'test', FINNHUB_API_KEY: 'SENTINEL_KEY', MONGODB_URI: 'mongodb://SENTINEL_HOST/test' },
         encoding: 'utf8',
     });
     assert.equal(child.status, 0, child.stderr?.replace(/SENTINEL\w*/g, '[redacted]'));
     assert.doesNotMatch(child.stdout + child.stderr, /SENTINEL/);
-    console.log('Offline alerts, digest, notification content, unsubscribe, mail, search, watchlist, market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
+    process.stdout.write(child.stdout);
+    if (!targeted) console.log('Offline alerts, digest, notification content, unsubscribe, mail, search, watchlist, market, account, welcome queue, ownership, session, rate limit and redaction checks passed');
     process.exit(0);
 }
 
@@ -63,6 +66,10 @@ async function load(file) {
     await runInNewContext(outputText, { ...fixture, exports }, { filename: file });
     return exports;
 }
+
+modules['@/lib/alert-rules'] = await load('lib/alert-rules.ts');
+process.stdout.write(await testAlertEngine(load) + '\n');
+if (process.argv.includes('--alert-engine')) process.exit(0);
 
 async function expectSafeFailure(promise) {
     await assert.rejects(promise, error => {
@@ -198,7 +205,7 @@ modules['@/database/models/alert.model'] = { Alert: {
     },
 } };
 modules['@/lib/alert-store'] = await load('lib/alert-store.ts');
-const rules = modules['@/lib/alert-rules'] = await load('lib/alert-rules.ts');
+const rules = modules['@/lib/alert-rules'];
 const pathsRefreshed = [];
 modules['next/cache'] = { revalidatePath: path => pathsRefreshed.push(path) };
 const reads = modules['@/lib/watchlist'] = await load('lib/watchlist.ts');

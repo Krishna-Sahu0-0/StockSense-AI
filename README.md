@@ -268,6 +268,38 @@ for that owner and symbol. Re-adding preserves paused rules. Resume is explicit 
 can conflict with a newly created equivalent rule. Owners can still read and delete
 paused rules after removal. Storage does not enable notification preferences or send mail.
 
+### Market alert evaluator
+
+`evaluateAlert` in `lib/alert-engine.ts` takes a rule, quote, exchange session,
+evaluation time and optional prior state. All timestamps are Unix seconds. The
+caller must supply the instrument's actual regular session, including holidays
+and early closes, and use the exchange's quote timestamp. Both the quote and
+evaluation must fall in that same session, from the open through just before the
+close. A quote more than 15 minutes old, a future quote, or a repeated or older
+timestamp leaves state unchanged.
+
+- The first valid quote in each session establishes the baseline. A quote
+  already at or beyond the threshold needs to return strictly inside before
+  it can trigger. An upper rule crosses from below to at or above the boundary.
+  A lower rule crosses from above to at or below it.
+- Percent boundaries are the previous close multiplied by `(100 ± threshold) / 100`.
+  The input close must be for the instrument's previous trading session on the
+  same currency and adjustment basis as the current price. A changed close
+  establishes a new baseline. Missing, zero and invalid closes leave percent
+  rule state unchanged. Absolute price rules only require a valid current price.
+- Cooldown uses exchange quote timestamps and allows a crossing at exact expiry.
+  A crossing during cooldown is consumed and requires another move inside to
+  rearm. Keep the last trigger timestamp across session and reference changes.
+  Keep each state scoped to a single instrument and rule version, and start with
+  a fresh baseline on edit or resume.
+- Volume returns `unsupported` until data rights and comparable observation
+  windows are documented. No schedule, provider calls, persistence or delivery
+  is wired to this evaluator.
+
+Run `node scripts/test-redaction.mjs --alert-engine` for synthetic fixtures.
+They measure evaluator behavior given the supplied inputs. A live exchange
+calendar and quote feed have yet to be validated.
+
 ### Read-only alert migration rehearsal
 
 1. Use an isolated snapshot and a read-only account. Supply the database name in
