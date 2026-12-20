@@ -14,14 +14,40 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getNews } from "@/lib/news";
 import { analyzeSentiment } from "@/lib/sentiment";
+import { insights } from "@/lib/insights";
+
+async function Fundamentals({ symbol }: { symbol: string }) {
+  const data = await insights(symbol, Date.now());
+  return <section className="rounded-xl border border-gray-600 p-4">
+    <h2 className="font-semibold text-white">Company data</h2>
+    <p className="mb-3 text-xs">Finnhub · checked {new Date().toISOString()} · cached data may lag</p>
+    <dl className="space-y-3 text-sm">
+      <div><dt>Trailing P/E</dt><dd className="text-white">{data.pe ?? "Unavailable"}</dd></div>
+      <div><dt>Quarterly current ratio</dt><dd className="text-white">{data.currentRatio ?? "Unavailable"}</dd></div>
+      <div><dt>Latest SEC filing</dt><dd>{data.filing
+        ? <a href={data.filing.url} className="underline" target="_blank" rel="noopener noreferrer">
+            {data.filing.form} · {data.filing.date}</a> : "Unavailable"}</dd></div>
+      <div><dt>Analyst recommendations</dt><dd className="text-white">{data.analysts ?? "Unavailable"}</dd></div>
+      <div><dt>Expected earnings · next 30 days (US Eastern)</dt><dd className="text-white">{data.earnings
+        ? data.earnings.date + " · Q" + data.earnings.quarter + " " + data.earnings.year : "Unavailable"}</dd></div>
+    </dl>
+  </section>;
+}
 
 async function CompanyNews({ symbol }: { symbol: string }) {
-  const [company] = await getNews([symbol])
-    .then(news => analyzeSentiment(news.articles, [symbol]))
-    .catch(() => []);
+  const news = await getNews([symbol]);
+  const articles = news.articles.filter(item => item.category === 'company' && item.related === symbol);
+  const [company] = await analyzeSentiment(articles, [symbol]).catch(() => []);
   return (
     <section className="rounded-xl border border-gray-600 p-4">
-      <h2 className="font-semibold text-white">AI news sentiment</h2>
+      <h2 className="font-semibold text-white">Recent company news</h2>
+      <p className="mb-2 text-xs">Finnhub · published times in UTC</p>
+      {articles.length ? <ul className="space-y-3">{articles.map(item =>
+        <li key={item.id} className="text-sm">
+          <a className="text-white underline" href={item.url} target="_blank" rel="noopener noreferrer">{item.headline}</a>
+          <p>{item.source} · {new Date(item.datetime * 1000).toISOString().slice(0, 16).replace('T', ' ')}</p>
+        </li>)}</ul> : <p>Company news unavailable</p>}
+      <h2 className="mt-5 font-semibold text-white">Gemini news sentiment</h2>
       <p className="my-2 text-sm">{company?.summary ?? "Unavailable · 0 company articles scored"}</p>
       {company && <ul className="divide-y divide-gray-600">
         {company.samples.map(({ score, url, date }) => (
@@ -83,6 +109,7 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
             />
           </div>
 
+          <Suspense fallback={<p role="status">Checking financial data…</p>}><Fundamentals symbol={symbol} /></Suspense>
           <Suspense fallback={<p role="status">Checking company news…</p>}>
             <CompanyNews symbol={symbol} />
           </Suspense>

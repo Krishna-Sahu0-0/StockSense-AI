@@ -24,7 +24,7 @@ export default function NotificationFields({ register, initial }: Props) {
             ))}
             <p className="text-xs text-gray-400">
                 Stock alerts email you about crossings observed during scheduled market checks.
-                Earnings reminders apply when available.
+                Earnings reminders cover watchlisted companies one calendar day ahead in US Eastern time when enabled.
             </p>
         </fieldset>
     );

@@ -193,7 +193,7 @@ immediately before each attempt. Mail already submitted cannot be recalled.
 
 **Profiles and email preferences**
 
-Signup stores country, investment goals, risk tolerance and industry on the Better Auth user document. Daily news, earnings reminders and alerts are separate opt-ins. Missing choices are off. Use the account menu to edit notification preferences and view recent alert crossings. Alert emails require the schedule to be enabled. Earnings settings are saved for future delivery.
+Signup stores country, investment goals, risk tolerance and industry on the Better Auth user document. Daily news, earnings reminders and alerts are separate opt-ins. Missing choices are off. Use the account menu to edit notification preferences and view recent alert crossings. Alert and earnings emails require their corresponding schedules.
 
 Use a transaction-capable MongoDB deployment (Atlas or a local replica set). Better Auth uses the existing client to commit the user, profile, pending welcome and credential together. If signup is interrupted after commit, sign in with the same credentials. Repeating signup cannot replace an existing profile.
 
@@ -298,6 +298,40 @@ timestamp leaves state unchanged.
 Run `node scripts/test-redaction.mjs --alert-engine` for synthetic fixtures.
 They measure evaluator behavior given the supplied inputs. A live exchange
 calendar and quote feed have yet to be validated.
+
+### Dashboard and earnings
+
+The dashboard samples AAPL, MSFT, META, AMZN, WMT, JPM, BAC and V.
+It filters Finnhub industry, the sign of daily percent change and USD market
+capitalization. Missing values only appear under All for the affected filter.
+Quote times are UTC. Profile and financial data can be cached for an hour.
+The company check time records the application lookup. A provider observation
+time for each financial ratio is unavailable. Analyst totals combine buy and
+strong buy, and sell and strong sell. Filings link to SEC EDGAR only.
+
+Check the account's [Finnhub access](https://finnhub.io/pricing) and usage rights
+before enabling any optional endpoint. Set only confirmed, included feeds to
+true in the server environment. Each defaults to false.
+
+- `FINNHUB_FILINGS` enables `/stock/filings`.
+- `FINNHUB_ANALYSTS` enables `/stock/recommendation`.
+- `FINNHUB_EARNINGS` enables `/calendar/earnings` for company and US calendars.
+
+Disabled, denied and incomplete feeds display as unavailable. Live entitlements,
+coverage and third-party iframe contents require independent verification.
+TradingView script errors and missing frames offer a retry after a failed load.
+
+For an intentional rollout, verify both earnings queries and the existing
+Inngest, mail and unsubscribe settings, set `EARNINGS_REMINDERS_ENABLED=true`
+and sync Inngest. The schedule checks at 13:00 and 18:00 UTC for the next
+US Eastern calendar day. Each worker rechecks the symbol calendar (cached up
+to five minutes), account consent and watchlist. The delivery key covers the
+account, ticker, fiscal period and expected date. A new date can receive a new
+reminder. A previous email cannot be recalled. A second daily pass can recover
+an interrupted send using the same Resend key and content fingerprint.
+Late calendar changes or provider limits can lead to missed reminders.
+Run `npm test` for offline dashboard tests and `npm run test:alerts` with a
+local mongod for reminder concurrency and opt-out tests.
 
 ### Company news sentiment
 

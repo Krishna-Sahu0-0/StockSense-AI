@@ -3,6 +3,7 @@ import { validSymbol } from '@/lib/access';
 import { getDateRange } from '@/lib/utils';
 
 const ttl = {
+  'calendar/earnings': 300, 'stock/recommendation': 3600, 'stock/filings': 3600,
   quote: 60, 'stock/profile2': 3600, 'stock/metric': 3600, 'stock/symbol': 86400,
   news: 300, 'company-news': 300, search: 1800,
 };
@@ -87,6 +88,12 @@ async function request(endpoint: Endpoint, params: Record<string, string>) {
 }
 
 export const finnhub = {
+  earnings: (from: string, to: string, symbol?: string) => process.env.FINNHUB_EARNINGS === 'true'
+    ? request('calendar/earnings', { from, to, ...(symbol ? { symbol } : {}) }) : undefined,
+  recommendations: (symbol: string) => process.env.FINNHUB_ANALYSTS === 'true'
+    ? request('stock/recommendation', { symbol }) : undefined,
+  filings: (symbol: string) => process.env.FINNHUB_FILINGS === 'true'
+    ? request('stock/filings', { symbol }) : undefined,
   search: (q: string) => request('search', { q }),
   profile: (symbol: string) => request('stock/profile2', { symbol }),
   quote: (symbol: string) => request('quote', { symbol }),

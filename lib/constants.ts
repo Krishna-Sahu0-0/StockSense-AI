@@ -61,7 +61,7 @@ export const MARKET_OVERVIEW_WIDGET_CONFIG = {
                 { s: 'NASDAQ:AAPL', d: 'Apple' },
                 { s: 'NASDAQ:GOOGL', d: 'Alphabet' },
                 { s: 'NASDAQ:MSFT', d: 'Microsoft' },
-                { s: 'NASDAQ:FB', d: 'Meta Platforms' },
+                { s: 'NASDAQ:META', d: 'Meta Platforms' },
                 { s: 'NYSE:ORCL', d: 'Oracle Corp' },
                 { s: 'NASDAQ:INTC', d: 'Intel Corp' },
             ],
@@ -72,7 +72,7 @@ export const MARKET_OVERVIEW_WIDGET_CONFIG = {
                 { s: 'NASDAQ:AMZN', d: 'Amazon' },
                 { s: 'NYSE:BABA', d: 'Alibaba Group Hldg Ltd' },
                 { s: 'NYSE:T', d: 'At&t Inc' },
-                { s: 'NYSE:WMT', d: 'Walmart' },
+                { s: 'NASDAQ:WMT', d: 'Walmart' },
                 { s: 'NYSE:V', d: 'Visa' },
             ],
         },
@@ -142,7 +142,7 @@ export const MARKET_DATA_WIDGET_CONFIG = {
                 { name: 'NASDAQ:AAPL', displayName: 'Apple' },
                 { name: 'NASDAQ:GOOGL', displayName: 'Alphabet' },
                 { name: 'NASDAQ:MSFT', displayName: 'Microsoft' },
-                { name: 'NASDAQ:FB', displayName: 'Meta Platforms' },
+                { name: 'NASDAQ:META', displayName: 'Meta Platforms' },
                 { name: 'NYSE:ORCL', displayName: 'Oracle Corp' },
                 { name: 'NASDAQ:INTC', displayName: 'Intel Corp' },
             ],
@@ -153,15 +153,23 @@ export const MARKET_DATA_WIDGET_CONFIG = {
                 { name: 'NASDAQ:AMZN', displayName: 'Amazon' },
                 { name: 'NYSE:BABA', displayName: 'Alibaba Group Hldg Ltd' },
                 { name: 'NYSE:T', displayName: 'At&t Inc' },
-                { name: 'NYSE:WMT', displayName: 'Walmart' },
+                { name: 'NASDAQ:WMT', displayName: 'Walmart' },
                 { name: 'NYSE:V', displayName: 'Visa' },
             ],
         },
     ],
 };
 
+export const MARKET_UNIVERSE = ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V'];
+
+function chartSymbol(symbol: string) {
+    const known = MARKET_OVERVIEW_WIDGET_CONFIG.tabs.flatMap(tab => tab.symbols)
+        .find(item => item.s.endsWith(':' + symbol));
+    return known?.s ?? symbol;
+}
+
 export const SYMBOL_INFO_WIDGET_CONFIG = (symbol: string) => ({
-    symbol,
+    symbol: chartSymbol(symbol),
     colorTheme: 'dark',
     isTransparent: true,
     locale: 'en',
@@ -182,7 +190,7 @@ export const CANDLE_CHART_WIDGET_CONFIG = (symbol: string) => ({
     locale: 'en',
     save_image: false,
     style: 1,
-    symbol,
+    symbol: chartSymbol(symbol),
     theme: 'dark',
     timezone: 'Etc/UTC',
     backgroundColor: '#141414',
@@ -208,7 +216,7 @@ export const BASELINE_WIDGET_CONFIG = (symbol: string) => ({
     locale: 'en',
     save_image: false,
     style: 10,
-    symbol,
+    symbol: chartSymbol(symbol),
     theme: 'dark',
     timezone: 'Etc/UTC',
     backgroundColor: '#141414',
@@ -222,9 +230,9 @@ export const BASELINE_WIDGET_CONFIG = (symbol: string) => ({
 });
 
 export const TECHNICAL_ANALYSIS_WIDGET_CONFIG = (symbol: string) => ({
-    symbol,
+    symbol: chartSymbol(symbol),
     colorTheme: 'dark',
-    isTransparent: 'true',
+    isTransparent: true,
     locale: 'en',
     width: '100%',
     height: 400,
@@ -233,18 +241,18 @@ export const TECHNICAL_ANALYSIS_WIDGET_CONFIG = (symbol: string) => ({
 });
 
 export const COMPANY_PROFILE_WIDGET_CONFIG = (symbol: string) => ({
-    symbol,
+    symbol: chartSymbol(symbol),
     colorTheme: 'dark',
-    isTransparent: 'true',
+    isTransparent: true,
     locale: 'en',
     width: '100%',
     height: 440,
 });
 
 export const COMPANY_FINANCIALS_WIDGET_CONFIG = (symbol: string) => ({
-    symbol,
+    symbol: chartSymbol(symbol),
     colorTheme: 'dark',
-    isTransparent: 'true',
+    isTransparent: true,
     locale: 'en',
     width: '100%',
     height: 464,
@@ -271,9 +279,7 @@ export const POPULAR_STOCK_SYMBOLS = [
     'AMD',
     'PYPL',
     'UBER',
-    'ZOOM',
     'SPOT',
-    'SQ',
     'SHOP',
     'ROKU',
 
@@ -309,7 +315,6 @@ export const POPULAR_STOCK_SYMBOLS = [
     'PDD',
     'TME',
     'BILI',
-    'DIDI',
     'GRAB',
     'SE',
 ];

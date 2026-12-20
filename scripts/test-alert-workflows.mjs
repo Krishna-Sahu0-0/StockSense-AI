@@ -99,5 +99,31 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     }
     assert.equal(quoteReads, 1);
     assert.equal(events.filter(e => e.name === 'app/alerts.evaluate').length, 2);
+    const now = Date.parse('2026-03-08T13:00:00Z');
+    const report = { symbol, date: '2026-03-09', year: 2026, quarter: 1 };
+    let calendarRows = [report, report];
+    modules['@/lib/finnhub'] = {
+        finnhub: { earnings: () => ({ earningsCalendar: calendarRows }) },
+        isRecord: value => typeof value === 'object' && value !== null,
+    };
+    load('lib/insights');
+    const { earningsJobs, remind } = load('lib/inngest/earnings');
+    await db.collection('user').updateOne({ _id: 'alice' }, { $set: { earnings: true } });
+    await modules['@/database/models/watchlist.model'].Watchlist.create({ userId: 'alice', symbol, company: 'Fixture' });
+    const jobs = await earningsJobs(now);
+    assert.equal(jobs.length, 1);
+    calendarRows = [{ ...report, date: '2026-03-10' }];
+    await remind(jobs[0], now);
+    assert.equal(attempts, 3);
+    const [revised] = await earningsJobs(now + 86400000);
+    await db.collection('user').updateOne({ _id: 'alice' }, { $set: { earnings: false } });
+    await remind(revised, now + 86400000);
+    assert.equal(attempts, 3);
+    await db.collection('user').updateOne({ _id: 'alice' }, { $set: { earnings: true } });
+    await Promise.all([remind(revised, now + 86400000), remind(revised, now + 86400000)]);
+    await remind(revised, now + 86400000 + 18000000);
+    assert.equal(attempts, 4);
+    assert.equal(captured.size, 2);
+    console.log('Earnings reschedule, opt-out and concurrent deduplication passed');
     console.log('Alert workflow checks passed with two owners, one quote, concurrent reservations, cooldown, crash recovery, rejection, consent and version changes');
 }
