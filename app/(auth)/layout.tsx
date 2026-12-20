@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Image from "next/image";
 import { getSession } from "@/lib/better-auth/auth";
 import {redirect} from "next/navigation";
 
@@ -11,35 +10,21 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
     return (
         <main className="auth-layout">
             <section className="auth-left-section scrollbar-hide-default">
-                <Link href="/" className="auth-logo flex items-center">
-                    <span className="text-3xl font-bold text-white tracking-wider">Arth</span>
+                <Link href="/sign-in" className="auth-logo flex items-center">
+                    <span className="text-3xl font-bold text-white tracking-tight">StockSense <span className="text-teal-400">AI</span></span>
                 </Link>
 
                 <div className="pb-6 lg:pb-8 flex-1">{children}</div>
             </section>
 
-            <section className="auth-right-section">
-                <div className="z-10 relative lg:mt-4 lg:mb-16">
-                    <blockquote className="auth-blockquote">
-                        Arth turned my watchlist into a winning list. The alerts are spot-on, and I feel more confident making moves in the market
-                    </blockquote>
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <cite className="auth-testimonial-author">- Ethan R.</cite>
-                            <p className="max-md:text-xs text-gray-500">Retail Investor</p>
-                        </div>
-                        <div className="flex items-center gap-0.5">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                                <Image src="/assets/icons/star.svg" alt="Star" key={star} width={20} height={20} className="w-5 h-5" />
-                            ))}
-                        </div>
-                    </div>
-                </div>
-
-                <div className="flex-1 relative">
-                    <Image src="/assets/images/dashboard.png" alt="Dashboard Preview" width={1440} height={1150} className="auth-dashboard-preview absolute top-0" />
-                </div>
-            </section>
+            <aside className="hidden lg:flex flex-1 flex-col justify-center gap-8 bg-gray-800 px-16">
+                <h2 className="text-4xl font-semibold text-white">Follow your companies</h2>
+                <ul className="space-y-6 text-lg text-gray-300">
+                    <li className="border-l-2 border-teal-400 pl-4">Compare price moves and market capitalization.</li>
+                    <li className="border-l-2 border-blue-400 pl-4">Read company news alongside AI sentiment and source excerpts.</li>
+                    <li className="border-l-2 border-yellow-400 pl-4">Choose which watchlist updates reach your inbox.</li>
+                </ul>
+            </aside>
         </main>
     )
 }

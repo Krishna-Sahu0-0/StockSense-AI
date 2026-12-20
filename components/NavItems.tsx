@@ -5,7 +5,7 @@ import Link from "next/link";
 import {usePathname} from "next/navigation";
 import { SearchTrigger } from "@/components/SearchCommand";
 
-const NavItems = ({ hideSearch = false }) => {
+const NavItems = () => {
     const pathname = usePathname()
 
     const isActive = (path: string) => {
@@ -17,7 +17,7 @@ const NavItems = ({ hideSearch = false }) => {
     return (
         <ul className="flex flex-col sm:flex-row p-2 gap-3 sm:gap-10 font-medium">
             {NAV_ITEMS.map(({ href, label }) => {
-                if(href === '/search') return hideSearch ? null : (
+                if(href === '/search') return (
                     <li key="search-trigger">
                         <SearchTrigger />
                     </li>

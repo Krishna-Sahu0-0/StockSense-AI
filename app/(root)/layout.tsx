@@ -1,4 +1,5 @@
 import Header from "@/components/Header";
+import { isAdmin } from '@/lib/admin';
 import { getSession } from "@/lib/better-auth/auth";
 import {redirect} from "next/navigation";
 
@@ -15,7 +16,7 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
 
     return (
         <main className="min-h-screen text-gray-400">
-            <Header user={user} />
+            <Header user={user} admin={isAdmin(session.user.id)} />
 
             <div className="container py-10">
                 {children}

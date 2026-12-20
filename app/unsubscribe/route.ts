@@ -4,8 +4,8 @@ function page(message: string, status = 200, token?: string) {
     // Only fixed copy, allowlisted labels and verified base64url/ASCII tokens reach this template.
     return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Arth email preferences</title></head><body><main>
-        <h1>Arth email preferences</h1><p>${message}</p>
+        <title>StockSense AI email preferences</title></head><body><main>
+        <h1>StockSense AI email preferences</h1><p>${message}</p>
         ${token ? `<form method="post" action="/unsubscribe">
           <input type="hidden" name="token" value="${token}">
           <button name="confirm" value="yes">Confirm unsubscribe</button>

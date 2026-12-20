@@ -54,7 +54,7 @@ const SignUp = () => {
 
     return (
         <>
-            <h1 className="form-title">Sign Up & Personalize</h1>
+            <h1 className="form-title">Create your account</h1>
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
                 <InputField
@@ -69,10 +69,10 @@ const SignUp = () => {
                 <InputField
                     name="email"
                     label="Email"
-                    placeholder="contact@jsmastery.com"
+                    placeholder="you@example.com"
                     register={register}
                     error={errors.email}
-                    validation={{ required: 'Email address is required', pattern: { value: /^\w+@\w+\.\w+$/, message: 'Enter a valid email address' } }}
+                    validation={{ required: 'Email address is required', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email address' } }}
                 />
 
                 <InputField

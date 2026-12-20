@@ -139,6 +139,7 @@ assert.equal(initializations, 1);
 assert.equal(connections, 2);
 
 modules['@/components/Header'] = {};
+modules['@/lib/admin'] = { isAdmin: () => false };
 modules['react/jsx-runtime'] = {};
 modules['next/navigation'] = { redirect(path) { throw new Error('redirect ' + path); } };
 const layout = await load('app/(root)/layout.tsx');

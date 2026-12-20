@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ComponentProps } from "react"
+import { useEffect, useRef, useState, type ComponentProps } from "react"
 import { useRouter } from "next/navigation"
 import { CommandDialog, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Loader2, TrendingUp } from "lucide-react"
@@ -13,7 +13,7 @@ export function SearchTrigger({ children = "Search", className = "search-text", 
   return (
     <button type="button" className={className} {...props} onClick={event => {
       onClick?.(event)
-      window.dispatchEvent(new Event(openSearch))
+      window.dispatchEvent(new CustomEvent(openSearch, { detail: event.currentTarget }))
     }}>
       {children}
     </button>
@@ -22,12 +22,18 @@ export function SearchTrigger({ children = "Search", className = "search-text", 
 
 export default function SearchCommand() {
   const [open, setOpen] = useState(false)
+  const opener = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    const show = () => setOpen(true)
+    const show = (event: Event) => {
+      opener.current = event instanceof CustomEvent ? event.detail : null
+      setOpen(true)
+    }
     const shortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault()
-        if (!event.repeat) setOpen(value => !value)
+        if (event.repeat) return
+        if (!open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        setOpen(!open)
       }
     }
     window.addEventListener(openSearch, show)
@@ -36,19 +42,26 @@ export default function SearchCommand() {
       window.removeEventListener(openSearch, show)
       window.removeEventListener("keydown", shortcut)
     }
-  }, [])
+  }, [open])
 
-  return open ? <StockSearch close={() => setOpen(false)} /> : null
+  function restoreFocus() {
+    const target = opener.current
+    if (target?.isConnected && target !== document.body) target.focus()
+    else document.querySelector<HTMLElement>('[data-account-trigger]')?.focus()
+  }
+  return open ? <StockSearch close={() => setOpen(false)} restoreFocus={restoreFocus} /> : null
 }
 
-function StockSearch({ close }: { close: () => void }) {
+function StockSearch({ close, restoreFocus }: { close: () => void; restoreFocus: () => void }) {
   const router = useRouter()
   const [term, setTerm] = useState("")
   const query = term.trim()
   const stocks = useDebounce(query, searchStocks)
 
   return (
-    <CommandDialog open onOpenChange={open => { if (!open) close() }} title="Search stocks" className="search-dialog">
+    <CommandDialog open onOpenChange={open => { if (!open) close() }} title="Search stocks"
+      description="Search by company name or ticker." className="search-dialog"
+      onCloseAutoFocus={event => { event.preventDefault(); restoreFocus() }}>
       <div className="search-field">
         <CommandInput value={term} onValueChange={setTerm} placeholder="Search stocks..." className="search-input" />
         {stocks === undefined && <Loader2 className="search-loader" />}

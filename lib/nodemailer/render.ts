@@ -8,7 +8,7 @@ export type Mail = { to: string; subject: string; text: string; html: string };
 
 // Transactional account messages never carry a marketing unsubscribe capability.
 export function renderWelcome({ email, name, intro }: WelcomeEmailData): Mail {
-    const subject = 'Welcome to Arth';
+    const subject = 'Welcome to StockSense AI';
     return { to: email, subject, ...template(subject, [
         { text: 'Welcome aboard, ' + displayText((name || '').slice(0, 100), 'there') + '!' },
         { text: welcomeIntro(intro) },

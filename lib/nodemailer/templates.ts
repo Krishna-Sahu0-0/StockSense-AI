@@ -9,7 +9,7 @@ function escapeHtml(value: string) {
 
 // Both formats use the same ordered content. Only the renderer supplies destinations.
 export function template(title: string, blocks: Block[]) {
-    const text = [title, ...blocks.map(block =>
+    const text = ['StockSense AI', title, ...blocks.map(block =>
         block.href ? block.text + '\n' + block.href : block.text,
     )].join('\n\n');
     const paragraphs = blocks.map(block => {
@@ -24,7 +24,7 @@ export function template(title: string, blocks: Block[]) {
         <title>${escapeHtml(title)}</title></head>
         <body style="background:#f1f5f9;color:#182338;font:16px/1.55 Arial,sans-serif;padding:16px">
         <main style="background:white;max-width:560px;padding:28px;margin:auto;border-top:5px solid #1555ac">
-        <strong style="color:#1555ac">Arth</strong>
+        <strong style="color:#1555ac">StockSense AI</strong>
         <h1 style="font-size:24px">${escapeHtml(title)}</h1>${paragraphs}
         </main></body></html>`;
     return { html, text };

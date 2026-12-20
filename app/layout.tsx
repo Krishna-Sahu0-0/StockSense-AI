@@ -3,8 +3,8 @@ import { Toaster } from "@/components/ui/sonner"
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Arth",
-  description: "Track real-time stock prices, get personalized alerts and explore detailed company insights.",
+  title: "StockSense AI",
+  description: "Follow company news, build a watchlist and manage scheduled stock alerts with StockSense AI.",
 };
 
 export default function RootLayout({

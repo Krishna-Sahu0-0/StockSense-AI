@@ -1,7 +1,7 @@
 <div align="center">
   <br />
     <a href="https://youtu.be/gu4pafNCXng" target="_blank">
-      <img src="public/readme/hero.webp" alt="Project Banner">
+      Original JavaScript Mastery tutorial
     </a>
   <br />
 
@@ -18,7 +18,7 @@
 
   </div>
 
-  <h3 align="center">Stock Market App — Alerts, Charts, AI Insights</h3>
+  <h3 align="center">StockSense AI — Alerts, Charts, AI Insights</h3>
 
 </div>
 
@@ -62,7 +62,7 @@ AI-powered modern stock market app built with Next.js, Shadcn, Better Auth, and 
 
 👉 **Stock Dashboard**: Track real-time stock prices with interactive line and candlestick charts, including historical data, and filter stocks by industry, performance, or market cap.
 
-👉 **Powerful Search**: Quickly find the best stocks with an intelligent search system that helps you navigate through Arth.
+👉 **Search**: Find companies and instruments by name or ticker in StockSense AI.
 
 👉 **Watchlist & Alerts**: Save instruments, set price or percent thresholds, and opt in to email about crossings observed during scheduled checks.
 
@@ -299,9 +299,24 @@ Run `node scripts/test-redaction.mjs --alert-engine` for synthetic fixtures.
 They measure evaluator behavior given the supplied inputs. A live exchange
 calendar and quote feed have yet to be validated.
 
+### Administration
+
+The deployment owner can set `STOCKSENSE_ADMIN_IDS` on the server to a comma-separated
+list of exact, independently verified Better Auth account IDs. Empty configuration
+denies access. Remove an ID and reload the server configuration to revoke access.
+Use Account menu → Administration to manage the dashboard or publish plain-text
+news. Dashboard readers see the latest five published updates attributed to
+StockSense AI. Market symbols are syntax-checked. Check provider coverage before
+adding one. The default catalog applies until the first save.
+
+Each change and its audit entry commit together on a transaction-capable MongoDB
+deployment. `adminAudit` stores a hash of the actor ID, action, target, input
+version and time. Account activity counts use current records. Job counts use
+the latest stored outcome of each job across retained history.
+
 ### Dashboard and earnings
 
-The dashboard samples AAPL, MSFT, META, AMZN, WMT, JPM, BAC and V.
+The default dashboard samples AAPL, MSFT, META, AMZN, WMT, JPM, BAC and V.
 It filters Finnhub industry, the sign of daily percent change and USD market
 capitalization. Missing values only appear under All for the affected filter.
 Quote times are UTC. Profile and financial data can be cached for an hour.
