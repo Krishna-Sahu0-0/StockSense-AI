@@ -84,7 +84,21 @@ export async function exerciseWatchlist(alice, bob, base) {
         add.click(),
     ]);
     assert.ok(saved.ok(), 'Watchlist action returned HTTP ' + saved.status());
-    await alice.locator('button:enabled').filter({ hasText: 'Remove from Watchlist' }).waitFor();
+    const removed = alice.getByRole('button', { name: 'Remove from Watchlist', exact: true });
+    const savedState = () => removed.and(alice.locator('button:enabled')).waitFor();
+    try {
+        await savedState();
+    } catch (error) {
+        console.error('Watchlist state after save', {
+            addVisible: await add.isVisible(), removeVisible: await removed.isVisible(),
+            failed: await alice.getByText(/could not update your watchlist/i).count(),
+            pending: await alice.locator('button.watchlist-btn:disabled').count(),
+            stockRoute: alice.url() === base + '/stocks/JPM',
+        });
+        throw error;
+    }
+    await alice.reload();
+    await savedState();
     await alice.goto(base + '/watchlist');
     await alice.getByRole('button', { name: 'Add alert for JPM' }).click();
     await alice.getByRole('button', { name: 'Save alert' }).click();
