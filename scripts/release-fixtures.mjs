@@ -72,7 +72,18 @@ export async function exerciseWatchlist(alice, bob, base) {
     await alice.getByRole('option', { name: /JPM/ }).click();
     await alice.waitForURL(base + '/stocks/JPM');
     await alice.getByText(/JPM · positive/).waitFor();
-    await alice.getByRole('button', { name: 'Add to Watchlist' }).click();
+    const add = alice.getByRole('button', { name: 'Add to Watchlist', exact: true });
+    // As on signup, wait for hydration before interacting with streamed HTML.
+    await add.waitFor();
+    await alice.waitForFunction(() => Array.from(document.querySelectorAll('button')).some(button =>
+        button.textContent.trim() === 'Add to Watchlist' &&
+        Object.keys(button).some(key => key.startsWith('__reactProps') && typeof button[key]?.onClick === 'function')));
+    const [saved] = await Promise.all([
+        alice.waitForResponse(response => response.url() === base + '/stocks/JPM' &&
+            response.request().method() === 'POST' && Boolean(response.request().headers()['next-action'])),
+        add.click(),
+    ]);
+    assert.ok(saved.ok(), 'Watchlist action returned HTTP ' + saved.status());
     await alice.locator('button:enabled').filter({ hasText: 'Remove from Watchlist' }).waitFor();
     await alice.goto(base + '/watchlist');
     await alice.getByRole('button', { name: 'Add alert for JPM' }).click();
