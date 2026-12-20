@@ -1,5 +1,5 @@
 "use client";
-import { useOptimistic, useRef, useTransition } from "react";
+import { useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setWatchlistMembership } from "@/lib/actions/watchlist.actions";
 
@@ -10,7 +10,14 @@ const WatchlistButton = ({
   type = "button",
   onRemove,
 }: WatchlistButtonProps) => {
-  const [added, setAdded] = useOptimistic(isInWatchlist);
+  // Keep the action's confirmed value until refreshed server props catch up.
+  const [confirmed, setConfirmed] = useState(isInWatchlist);
+  const [source, setSource] = useState({ symbol, isInWatchlist });
+  if (source.symbol !== symbol || source.isInWatchlist !== isInWatchlist) {
+    setSource({ symbol, isInWatchlist });
+    setConfirmed(isInWatchlist);
+  }
+  const [added, setAdded] = useOptimistic(confirmed);
   const [isPending, startTransition] = useTransition();
   const busy = useRef(false);
   const label = added ? "Remove from Watchlist" : "Add to Watchlist";
@@ -23,9 +30,8 @@ const WatchlistButton = ({
       setAdded(next);
       if (!next) onRemove?.(symbol);
       try {
-        // The action revalidates both pages. Optimistic state expires with
-        // this transition, falling back to the last server props on failure.
-        await setWatchlistMembership(symbol, next);
+        const saved = await setWatchlistMembership(symbol, next);
+        startTransition(() => setConfirmed(saved.added));
       } catch {
         toast.error("Could not update your watchlist. Please try again.");
       } finally {
