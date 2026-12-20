@@ -23,7 +23,8 @@ export default function NotificationFields({ register, initial }: Props) {
                 </label>
             ))}
             <p className="text-xs text-gray-400">
-                Earnings and alert choices apply when those features launch. You can change these settings anytime.
+                Stock alerts email you about crossings observed during scheduled market checks.
+                Earnings reminders apply when available.
             </p>
         </fieldset>
     );

@@ -64,7 +64,7 @@ AI-powered modern stock market app built with Next.js, Shadcn, Better Auth, and 
 
 👉 **Powerful Search**: Quickly find the best stocks with an intelligent search system that helps you navigate through Arth.
 
-👉 **Watchlist & Alerts**: Create a personalized watchlist, set alert thresholds for price changes or volume spikes, and receive instant email notifications to stay on top of the market.
+👉 **Watchlist & Alerts**: Save instruments, set price or percent thresholds, and opt in to email about crossings observed during scheduled checks.
 
 👉 **Company Insights**: Explore detailed financial data such as PE ratio, EPS, revenue, recent news, filings, analyst ratings, and sentiment scores for informed decision-making.
 
@@ -193,7 +193,7 @@ immediately before each attempt. Mail already submitted cannot be recalled.
 
 **Profiles and email preferences**
 
-Signup stores country, investment goals, risk tolerance and industry on the Better Auth user document. Daily news, earnings reminders and alerts are separate opt-ins. Missing choices are off. Existing accounts retain their data and receive no retroactive welcome. Use the account menu to edit notification preferences. Only the daily digest currently sends these optional emails. Earnings and alert settings are saved for future delivery.
+Signup stores country, investment goals, risk tolerance and industry on the Better Auth user document. Daily news, earnings reminders and alerts are separate opt-ins. Missing choices are off. Use the account menu to edit notification preferences and view recent alert crossings. Alert emails require the schedule to be enabled. Earnings settings are saved for future delivery.
 
 Use a transaction-capable MongoDB deployment (Atlas or a local replica set). Better Auth uses the existing client to commit the user, profile, pending welcome and credential together. If signup is interrupted after commit, sign in with the same credentials. Repeating signup cannot replace an existing profile.
 
@@ -293,12 +293,32 @@ timestamp leaves state unchanged.
   Keep each state scoped to a single instrument and rule version, and start with
   a fresh baseline on edit or resume.
 - Volume returns `unsupported` until data rights and comparable observation
-  windows are documented. No schedule, provider calls, persistence or delivery
-  is wired to this evaluator.
+  windows are documented.
 
 Run `node scripts/test-redaction.mjs --alert-engine` for synthetic fixtures.
 They measure evaluator behavior given the supplied inputs. A live exchange
 calendar and quote feed have yet to be validated.
+
+### Scheduled market alerts
+
+The four Inngest alert functions register only with `ALERT_SCHEDULE_ENABLED=true`.
+For an intentional rollout, configure the existing Finnhub, signed Inngest,
+unsubscribe and verified Resend settings, then sync the functions. Set
+`ALERT_POLL_MINUTES` to 5, 10, 15 (default) or 30. Supply verified exchange
+sessions in `ALERT_SESSION_WINDOWS`, a JSON array of objects with `symbols`
+(canonical instrument strings), `opensAt` and `closesAt` (UTC Unix seconds).
+Maintain dated regular sessions for each instrument, including early closes,
+and omit closed days. An empty or expired calendar skips quote polling.
+
+Each interval rotates through up to 20 eligible symbols and shares each quote
+across its active rules. The Finnhub client enforces its shared request limits.
+Polling can miss crossings between samples. A MongoDB transaction stores the
+new evaluator state and unique occurrence together. Due records are reconciled
+on subsequent polls, including outside market hours. Leased sends use the same
+provider key and message fingerprint on recovery, with at most three attempts
+within 23 hours of the observation. Unknown receipts remain available for review.
+Provider acceptance is distinct from inbox delivery. Notifications shows the
+latest 50 crossings for the signed-in account, including suppressed emails.
 
 ### Read-only alert migration rehearsal
 

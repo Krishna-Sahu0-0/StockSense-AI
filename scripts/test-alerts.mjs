@@ -1,5 +1,6 @@
 // Optional integration check. Requires a local mongod executable. Never reads a database URI.
 import assert from 'node:assert/strict';
+import { testAlertWorkflows } from './test-alert-workflows.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempDisposableSync, readFileSync } from 'node:fs';
@@ -128,6 +129,7 @@ try {
   assert.equal((await createAlert('JPM', price)).code, 'LIMIT');
   assert.match(checkIndexes(0), /uniqueActive: true/);
   console.log('Alert replica set checks passed');
+  await testAlertWorkflows({ load, modules, mongoose, Alert });
 } finally {
   await mongoose.disconnect();
   await client.close();

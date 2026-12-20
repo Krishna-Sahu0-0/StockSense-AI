@@ -1,3 +1,4 @@
+import { alertWorkflows } from '@/lib/inngest/alerts';
 import { reconcilePendingWelcomes } from '@/lib/inngest/welcome';
 import {serve} from "inngest/next";
 import {inngest} from "@/lib/inngest/client";
@@ -7,5 +8,5 @@ export const runtime = 'nodejs';
 
 export const { GET, POST, PUT } = serve({
     client: inngest,
-    functions: [sendSignUpEmail, sendDailyNewsSummary, reconcilePendingWelcomes],
+    functions: [sendSignUpEmail, sendDailyNewsSummary, reconcilePendingWelcomes, ...alertWorkflows],
 })
