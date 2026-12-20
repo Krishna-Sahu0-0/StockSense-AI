@@ -1,5 +1,6 @@
 'use client';
 
+import NotificationFields from '@/components/forms/NotificationFields';
 import {useForm} from "react-hook-form";
 import {Button} from "@/components/ui/button";
 import InputField from "@/components/forms/InputField";
@@ -26,10 +27,13 @@ const SignUp = () => {
             country: 'US',
             investmentGoals: 'Growth',
             riskTolerance: 'Medium',
-            preferredIndustry: 'Technology'
+            preferredIndustry: 'Technology',
+            dailyNews: false,
+            earnings: false,
+            alerts: false,
         },
         mode: 'onBlur'
-    }, );
+    });
 
     const onSubmit = async (data: SignUpFormData) => {
         try {
@@ -50,7 +54,7 @@ const SignUp = () => {
 
     return (
         <>
-            <h1 className="form-title">Sign Up & Personalize</h1>
+            <h1 className="form-title">Create your account</h1>
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
                 <InputField
@@ -65,10 +69,10 @@ const SignUp = () => {
                 <InputField
                     name="email"
                     label="Email"
-                    placeholder="contact@jsmastery.com"
+                    placeholder="you@example.com"
                     register={register}
                     error={errors.email}
-                    validation={{ required: 'Email name is required', pattern: /^\w+@\w+\.\w+$/, message: 'Email address is required' }}
+                    validation={{ required: 'Email address is required', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email address' } }}
                 />
 
                 <InputField
@@ -118,6 +122,8 @@ const SignUp = () => {
                     error={errors.preferredIndustry}
                     required
                 />
+
+                <NotificationFields register={register} />
 
                 <Button type="submit" disabled={isSubmitting} className="blue-btn w-full mt-5">
                     {isSubmitting ? 'Creating Account' : 'Start Your Investing Journey'}

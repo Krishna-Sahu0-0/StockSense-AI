@@ -1,23 +1,22 @@
-import Link from "next/link";
+import { SearchTrigger } from "@/components/SearchCommand";
 
-import { getSession } from "@/lib/better-auth/auth";
-import { getWatchlistByEmail } from "@/lib/actions/watchlist.actions";
-import { getNews } from "@/lib/actions/finnhub.actions";
+import { listAlerts } from "@/lib/actions/alert.actions";
+import { getWatchlist } from "@/lib/watchlist";
+import { getNews } from "@/lib/news";
 
 import WatchlistTable from "@/components/WatchlistTable";
 import WatchlistNews from "@/components/WatchlistNews";
 
 const WatchlistPage = async () => {
-  const session = await getSession();
-  const email = session?.user?.email ?? "";
+  const [watchlist, alerts] = await Promise.all([
+    getWatchlist(),
+    listAlerts().catch(() => null),
+  ]);
 
-  const watchlist = await getWatchlistByEmail(email);
-
+  if (!watchlist) return <p>Your watchlist is temporarily unavailable. Please try again later.</p>;
   const symbols = watchlist.map((item) => item.symbol);
-  const newsForWatchlist = symbols.length > 0 ? await getNews(symbols) : [];
 
-  if (!watchlist || watchlist.length === 0) {
-    return (
+  const empty = (
       <div className="watchlist-empty-container">
         <div className="watchlist-empty">
           <svg
@@ -41,42 +40,17 @@ const WatchlistPage = async () => {
             them to follow price moves, news, and alerts in one place.
           </p>
 
-          <Link href="/" className="blue-btn px-6 flex items-center justify-center">
+          <SearchTrigger className="blue-btn px-6 flex items-center justify-center">
             Browse stocks
-          </Link>
+          </SearchTrigger>
         </div>
       </div>
-    );
-  }
+  );
 
+  const newsForWatchlist = symbols.length ? await getNews(symbols) : null;
   return (
-    <div className="watchlist-page">
-      <section className="watchlist-main">
-        <div className="watchlist-header">
-          <div>
-            <h1 className="watchlist-title">Your watchlist</h1>
-            <p className="watchlist-subtitle">
-              Track live prices, valuation metrics, and related headlines for the companies you care about.
-            </p>
-          </div>
-          <Link href="/" className="search-btn">
-            Add stocks
-          </Link>
-        </div>
-
-        <WatchlistTable watchlist={watchlist} />
-      </section>
-
-      <aside className="watchlist-sidebar">
-        <div className="watchlist-card">
-          <div className="space-y-1">
-            <h2 className="text-lg font-semibold text-gray-100">Alerts</h2>
-            <p className="text-sm text-gray-500">
-              Price alerts and advanced watchlist automation will appear here in a future update.
-            </p>
-          </div>
-        </div>
-
+    <WatchlistTable watchlist={watchlist} alerts={alerts} empty={empty}>
+      {newsForWatchlist && (
         <div className="watchlist-card">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-lg font-semibold text-gray-100">Watchlist news</h2>
@@ -88,8 +62,8 @@ const WatchlistPage = async () => {
           </div>
           <WatchlistNews news={newsForWatchlist} />
         </div>
-      </aside>
-    </div>
+      )}
+    </WatchlistTable>
   );
 };
 

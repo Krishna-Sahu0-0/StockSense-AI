@@ -1,17 +1,20 @@
 import { formatTimeAgo } from "@/lib/utils";
 
 const WatchlistNews = ({ news }: WatchlistNewsProps) => {
-  if (!news || news.length === 0) {
-    return (
-      <div className="text-sm text-gray-500">
-        No recent news for your watchlist yet. As you add more stocks, related headlines will appear here.
-      </div>
-    );
+  if (news.status !== 'available') {
+    const message = {
+      unavailable: 'News is temporarily unavailable.',
+      stale: 'Only older stories are available.',
+      empty: 'No recent stories were found.',
+    };
+    return <p className="text-sm text-gray-400">{message[news.status]}</p>;
   }
 
   return (
     <div className="watchlist-news">
-      {news.map((article) => (
+      {news.source === 'fallback' && <p>Showing general market news instead of company stories.</p>}
+      {news.partial && <p>Some stories could not be loaded.</p>}
+      {news.articles.map((article) => (
         <a
           key={article.id}
           href={article.url}

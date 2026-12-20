@@ -7,7 +7,7 @@ export function cn(...inputs: ClassValue[]) {
 
 export const formatTimeAgo = (timestamp: number) => {
   const now = Date.now();
-  const diffInMs = now - timestamp * 1000; // Convert to milliseconds
+  const diffInMs = Math.max(0, now - timestamp * 1000); // Convert to milliseconds
   const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60));
   const diffInMinutes = Math.floor(diffInMs / (1000 * 60));
 
@@ -72,47 +72,27 @@ export const calculateNewsDistribution = (symbolsCount: number) => {
   return { itemsPerSymbol, targetNewsCount };
 };
 
-// Check for required article fields
-export const validateArticle = (article: RawNewsArticle) =>
-    article.headline && article.summary && article.url && article.datetime;
-
 // Get today's date string in YYYY-MM-DD format
 export const getTodayString = () => new Date().toISOString().split('T')[0];
 
-export const formatArticle = (
-    article: RawNewsArticle,
-    isCompanyNews: boolean,
-    symbol?: string,
-    index: number = 0
-) => ({
-  id: isCompanyNews ? Date.now() + Math.random() : article.id + index,
-  headline: article.headline!.trim(),
-  summary:
-      article.summary!.trim().substring(0, isCompanyNews ? 200 : 150) + '...',
-  source: article.source || (isCompanyNews ? 'Company News' : 'Market News'),
-  url: article.url!,
-  datetime: article.datetime!,
-  image: article.image || '',
-  category: isCompanyNews ? 'company' : article.category || 'general',
-  related: isCompanyNews ? symbol! : article.related || '',
-});
-
 export const formatChangePercent = (changePercent?: number) => {
-  if (!changePercent) return '';
+  if (changePercent === undefined || !Number.isFinite(changePercent)) return '\u2014';
   const sign = changePercent > 0 ? '+' : '';
   return `${sign}${changePercent.toFixed(2)}%`;
 };
 
 export const getChangeColorClass = (changePercent?: number) => {
-  if (!changePercent) return 'text-gray-400';
+  if (!changePercent || !Number.isFinite(changePercent)) return 'text-gray-400';
   return changePercent > 0 ? 'text-green-500' : 'text-red-500';
 };
 
-export const formatPrice = (price: number) => {
+export const formatPrice = (price: number, currency?: string) => {
+  if (!Number.isFinite(price)) return '\u2014';
+  if (!currency) return price.toFixed(2) + ' (currency unknown)';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
+    currency,
+    currencyDisplay: currency === 'USD' ? 'symbol' : 'code',
   }).format(price);
 };
 
@@ -124,11 +104,6 @@ export const formatDateToday = new Date().toLocaleDateString('en-US', {
   timeZone: 'UTC',
 });
 
-
-export const getAlertText = (alert: Alert) => {
-  const condition = alert.alertType === 'upper' ? '>' : '<';
-  return `Price ${condition} ${formatPrice(alert.threshold)}`;
-};
 
 export const getFormattedTodayDate = () => new Date().toLocaleDateString('en-US', {
   weekday: 'long',

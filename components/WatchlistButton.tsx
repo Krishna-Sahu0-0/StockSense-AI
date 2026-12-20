@@ -1,35 +1,41 @@
 "use client";
-import React, { useMemo, useState, useTransition } from "react";
-import { toggleWatchlist } from "@/lib/actions/watchlist.actions";
+import { useOptimistic, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { setWatchlistMembership } from "@/lib/actions/watchlist.actions";
 
 const WatchlistButton = ({
   symbol,
-  company,
   isInWatchlist,
   showTrashIcon = false,
   type = "button",
-  onWatchlistChange,
+  onRemove,
 }: WatchlistButtonProps) => {
-  const [added, setAdded] = useState<boolean>(!!isInWatchlist);
+  // Keep the action's confirmed value until refreshed server props catch up.
+  const [confirmed, setConfirmed] = useState(isInWatchlist);
+  const [source, setSource] = useState({ symbol, isInWatchlist });
+  if (source.symbol !== symbol || source.isInWatchlist !== isInWatchlist) {
+    setSource({ symbol, isInWatchlist });
+    setConfirmed(isInWatchlist);
+  }
+  const [added, setAdded] = useOptimistic(confirmed);
   const [isPending, startTransition] = useTransition();
-
-  const label = useMemo(() => {
-    if (type === "icon") return added ? "" : "";
-    return added ? "Remove from Watchlist" : "Add to Watchlist";
-  }, [added, type]);
+  const busy = useRef(false);
+  const label = added ? "Remove from Watchlist" : "Add to Watchlist";
 
   const handleClick = () => {
+    if (busy.current || isPending) return;
+    busy.current = true;
     const next = !added;
-    setAdded(next);
-
     startTransition(async () => {
+      setAdded(next);
+      if (!next) onRemove?.(symbol);
       try {
-        const result = await toggleWatchlist(symbol, company);
-        setAdded(result.added);
-        onWatchlistChange?.(symbol, result.added);
+        const saved = await setWatchlistMembership(symbol, next);
+        startTransition(() => setConfirmed(saved.added));
       } catch {
-        // revert optimistic update on error
-        setAdded((prev) => !prev);
+        toast.error("Could not update your watchlist. Please try again.");
+      } finally {
+        busy.current = false;
       }
     });
   };

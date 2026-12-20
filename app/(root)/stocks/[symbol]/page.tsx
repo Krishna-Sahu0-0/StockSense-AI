@@ -8,18 +8,70 @@ import {
   COMPANY_PROFILE_WIDGET_CONFIG,
   COMPANY_FINANCIALS_WIDGET_CONFIG,
 } from "@/lib/constants";
-import { getSession } from "@/lib/better-auth/auth";
-import { getWatchlistSymbolsByEmail } from "@/lib/actions/watchlist.actions";
+import { isSymbolInWatchlist, resolveCompany } from "@/lib/watchlist";
+import { normalizeSymbol } from "@/lib/access";
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import { getNews } from "@/lib/news";
+import { analyzeSentiment } from "@/lib/sentiment";
+import { insights } from "@/lib/insights";
+
+async function Fundamentals({ symbol }: { symbol: string }) {
+  const data = await insights(symbol, Date.now());
+  return <section className="rounded-xl border border-gray-600 p-4">
+    <h2 className="font-semibold text-white">Company data</h2>
+    <p className="mb-3 text-xs">Finnhub · checked {new Date().toISOString()} · cached data may lag</p>
+    <dl className="space-y-3 text-sm">
+      <div><dt>Trailing P/E</dt><dd className="text-white">{data.pe ?? "Unavailable"}</dd></div>
+      <div><dt>Quarterly current ratio</dt><dd className="text-white">{data.currentRatio ?? "Unavailable"}</dd></div>
+      <div><dt>Latest SEC filing</dt><dd>{data.filing
+        ? <a href={data.filing.url} className="underline" target="_blank" rel="noopener noreferrer">
+            {data.filing.form} · {data.filing.date}</a> : "Unavailable"}</dd></div>
+      <div><dt>Analyst recommendations</dt><dd className="text-white">{data.analysts ?? "Unavailable"}</dd></div>
+      <div><dt>Expected earnings · next 30 days (US Eastern)</dt><dd className="text-white">{data.earnings
+        ? data.earnings.date + " · Q" + data.earnings.quarter + " " + data.earnings.year : "Unavailable"}</dd></div>
+    </dl>
+  </section>;
+}
+
+async function CompanyNews({ symbol }: { symbol: string }) {
+  const news = await getNews([symbol]);
+  const articles = news.articles.filter(item => item.category === 'company' && item.related === symbol);
+  const [company] = await analyzeSentiment(articles, [symbol]).catch(() => []);
+  return (
+    <section className="rounded-xl border border-gray-600 p-4">
+      <h2 className="font-semibold text-white">Recent company news</h2>
+      <p className="mb-2 text-xs">Finnhub · published times in UTC</p>
+      {articles.length ? <ul className="space-y-3">{articles.map(item =>
+        <li key={item.id} className="text-sm">
+          <a className="text-white underline" href={item.url} target="_blank" rel="noopener noreferrer">{item.headline}</a>
+          <p>{item.source} · {new Date(item.datetime * 1000).toISOString().slice(0, 16).replace('T', ' ')}</p>
+        </li>)}</ul> : <p>Company news unavailable</p>}
+      <h2 className="mt-5 font-semibold text-white">Gemini news sentiment</h2>
+      <p className="my-2 text-sm">{company?.summary ?? "Unavailable · 0 company articles scored"}</p>
+      {company && <ul className="divide-y divide-gray-600">
+        {company.samples.map(({ score, url, date }) => (
+          <li key={url} className="py-2 text-sm">
+            <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+              {date} · {score?.label ?? "unavailable"}
+            </a>
+            {score && <p className="mt-1 break-words">“{score.evidence}”</p>}
+          </li>
+        ))}
+      </ul>}
+    </section>
+  );
+}
 
 export default async function StockDetails({ params }: StockDetailsPageProps) {
-  const { symbol } = await params;
-  const upperSymbol = symbol.toUpperCase();
+  const { symbol: input } = await params;
+  const symbol = normalizeSymbol(input);
+  if (!symbol) notFound();
+  if (input !== symbol) redirect("/stocks/" + symbol);
   const scriptUrl = `https://s3.tradingview.com/external-embedding/embed-widget-`;
 
-  const session = await getSession();
-  const email = session?.user?.email ?? "";
-  const userSymbols = email ? await getWatchlistSymbolsByEmail(email) : [];
-  const isInWatchlist = userSymbols.includes(upperSymbol);
+  const isInWatchlist = await isSymbolInWatchlist(symbol);
+  const company = await resolveCompany(symbol);
 
   return (
     <div className="flex min-h-screen p-4 md:p-6 lg:p-8">
@@ -50,13 +102,17 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
         {/* Right column */}
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between">
+            <h1>{company ?? symbol}</h1>
             <WatchlistButton
-              symbol={upperSymbol}
-              company={upperSymbol}
+              symbol={symbol}
               isInWatchlist={isInWatchlist}
             />
           </div>
 
+          <Suspense fallback={<p role="status">Checking financial data…</p>}><Fundamentals symbol={symbol} /></Suspense>
+          <Suspense fallback={<p role="status">Checking company news…</p>}>
+            <CompanyNews symbol={symbol} />
+          </Suspense>
           <TradingViewWidget
             scriptUrl={`${scriptUrl}technical-analysis.js`}
             config={TECHNICAL_ANALYSIS_WIDGET_CONFIG(symbol)}

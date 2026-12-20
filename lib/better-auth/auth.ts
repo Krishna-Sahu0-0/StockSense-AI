@@ -20,7 +20,23 @@ async function createAuth() {
                 if (level === 'error') safeError('auth.provider', 'PROVIDER_FAILED');
             },
         },
-        database: mongodbAdapter(db),
+        // Keep user, credential and session writes in the same Atlas transaction.
+        database: mongodbAdapter(db, { client: mongoose.connection.getClient(), transaction: true }),
+        user: {
+            additionalFields: {
+                country: { type: 'string', required: false },
+                investmentGoals: { type: 'string', required: false },
+                riskTolerance: { type: 'string', required: false },
+                preferredIndustry: { type: 'string', required: false },
+                dailyNews: { type: 'boolean', required: false, defaultValue: false },
+                earnings: { type: 'boolean', required: false, defaultValue: false },
+                alerts: { type: 'boolean', required: false, defaultValue: false },
+                // Embedded outbox: only new inserts receive this server-owned marker.
+                welcomeState: {
+                    type: 'string', required: false, input: false, returned: false, defaultValue: 'pending',
+                },
+            },
+        },
         secret: process.env.BETTER_AUTH_SECRET,
         baseURL: process.env.BETTER_AUTH_URL,
         emailAndPassword: {
@@ -50,7 +66,19 @@ export async function getSession() {
     const requestHeaders = await headers();
     const auth = await getAuth();
     try {
-        return await auth.api.getSession({ headers: requestHeaders });
+        const result = await auth.api.getSession({ headers: requestHeaders });
+        if (!result || !result.user.id || result.session.userId !== result.user.id ||
+            !(result.session.expiresAt.getTime() > Date.now())) return null;
+
+        const { id, name, email } = result.user;
+        return {
+            user: { id, name, email },
+            notifications: {
+                dailyNews: result.user.dailyNews === true,
+                earnings: result.user.earnings === true,
+                alerts: result.user.alerts === true,
+            },
+        };
     } catch {
         throw safeError('auth.session', 'SESSION_FAILED');
     }

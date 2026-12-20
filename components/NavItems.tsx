@@ -3,9 +3,9 @@
 import {NAV_ITEMS} from "@/lib/constants";
 import Link from "next/link";
 import {usePathname} from "next/navigation";
-import SearchCommand from "@/components/SearchCommand";
+import { SearchTrigger } from "@/components/SearchCommand";
 
-const NavItems = ({initialStocks}: { initialStocks: StockWithWatchlistStatus[]}) => {
+const NavItems = () => {
     const pathname = usePathname()
 
     const isActive = (path: string) => {
@@ -19,11 +19,7 @@ const NavItems = ({initialStocks}: { initialStocks: StockWithWatchlistStatus[]})
             {NAV_ITEMS.map(({ href, label }) => {
                 if(href === '/search') return (
                     <li key="search-trigger">
-                        <SearchCommand
-                            renderAs="text"
-                            label="Search"
-                            initialStocks={initialStocks}
-                        />
+                        <SearchTrigger />
                     </li>
                 )
 

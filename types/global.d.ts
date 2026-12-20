@@ -1,10 +1,18 @@
+import type { Control, FieldError, FieldPath, FieldValues, RegisterOptions, UseFormRegister } from 'react-hook-form';
+
 declare global {
     type SignInFormData = {
         email: string;
         password: string;
     };
 
-    type SignUpFormData = {
+    type NotificationChoices = {
+        dailyNews: boolean;
+        earnings: boolean;
+        alerts: boolean;
+    };
+
+    type SignUpFormData = NotificationChoices & {
         fullName: string;
         email: string;
         password: string;
@@ -15,21 +23,21 @@ declare global {
     };
 
     type CountrySelectProps = {
-        name: string;
+        name: 'country';
         label: string;
-        control: Control;
+        control: Control<SignUpFormData>;
         error?: FieldError;
         required?: boolean;
     };
 
-    type FormInputProps = {
-        name: string;
+    type FormInputProps<T extends FieldValues> = {
+        name: FieldPath<T>;
         label: string;
         placeholder: string;
         type?: string;
-        register: UseFormRegister;
+        register: UseFormRegister<T>;
         error?: FieldError;
-        validation?: RegisterOptions;
+        validation?: RegisterOptions<T, FieldPath<T>>;
         disabled?: boolean;
         value?: string;
     };
@@ -40,11 +48,11 @@ declare global {
     };
 
     type SelectFieldProps = {
-        name: string;
+        name: 'investmentGoals' | 'riskTolerance' | 'preferredIndustry';
         label: string;
         placeholder: string;
         options: readonly Option[];
-        control: Control;
+        control: Control<SignUpFormData>;
         error?: FieldError;
         required?: boolean;
     };
@@ -53,12 +61,6 @@ declare global {
         text: string;
         linkText: string;
         href: string;
-    };
-
-    type SearchCommandProps = {
-        renderAs?: 'button' | 'text';
-        label?: string;
-        initialStocks: StockWithWatchlistStatus[];
     };
 
     type WelcomeEmailData = {
@@ -104,25 +106,10 @@ declare global {
 
     type WatchlistButtonProps = {
         symbol: string;
-        company: string;
         isInWatchlist: boolean;
         showTrashIcon?: boolean;
         type?: 'button' | 'icon';
-        onWatchlistChange?: (symbol: string, isAdded: boolean) => void;
-    };
-
-    type QuoteData = {
-        c?: number;
-        dp?: number;
-    };
-
-    type ProfileData = {
-        name?: string;
-        marketCapitalization?: number;
-    };
-
-    type FinancialsData = {
-        metric?: { [key: string]: number };
+        onRemove?: (symbol: string) => void;
     };
 
     type SelectedStock = {
@@ -133,27 +120,28 @@ declare global {
 
     type WatchlistTableProps = {
         watchlist: StockWithData[];
+        alerts: Awaited<ReturnType<typeof import('@/lib/actions/alert.actions').listAlerts>> | null;
+        empty: React.ReactNode;
+        children: React.ReactNode;
     };
 
     type StockWithData = {
-        userId: string;
         symbol: string;
         company: string;
         addedAt: Date;
         currentPrice?: number;
         changePercent?: number;
-        priceFormatted?: string;
-        changeFormatted?: string;
+        previousClose?: number;
+        quoteStatus: 'available' | 'unavailable' | 'stale';
+        quotedAt?: number;
+        currency?: string;
         marketCap?: string;
         peRatio?: string;
     };
 
-    type AlertsListProps = {
-        alertData: Alert[] | undefined;
-    };
-
     type MarketNewsArticle = {
-        id: number;
+        companySymbols?: string[];
+        id: string;
         headline: string;
         summary: string;
         source: string;
@@ -164,57 +152,14 @@ declare global {
         image?: string;
     };
 
+    type NewsResult = {
+        status: 'available' | 'empty' | 'unavailable' | 'stale';
+        source: 'company' | 'general' | 'fallback';
+        partial: boolean;
+        articles: MarketNewsArticle[];
+    };
+
     type WatchlistNewsProps = {
-        news?: MarketNewsArticle[];
-    };
-
-    type SearchCommandProps = {
-        open?: boolean;
-        setOpen?: (open: boolean) => void;
-        renderAs?: 'button' | 'text';
-        buttonLabel?: string;
-        buttonVariant?: 'primary' | 'secondary';
-        className?: string;
-    };
-
-    type AlertData = {
-        symbol: string;
-        company: string;
-        alertName: string;
-        alertType: 'upper' | 'lower';
-        threshold: string;
-    };
-
-    type AlertModalProps = {
-        alertId?: string;
-        alertData?: AlertData;
-        action?: string;
-        open: boolean;
-        setOpen: (open: boolean) => void;
-    };
-
-    type RawNewsArticle = {
-        id: number;
-        headline?: string;
-        summary?: string;
-        source?: string;
-        url?: string;
-        datetime?: number;
-        image?: string;
-        category?: string;
-        related?: string;
-    };
-
-    type Alert = {
-        id: string;
-        symbol: string;
-        company: string;
-        alertName: string;
-        currentPrice: number;
-        alertType: 'upper' | 'lower';
-        threshold: number;
-        changePercent?: number;
+        news: NewsResult;
     };
 }
-
-export {};

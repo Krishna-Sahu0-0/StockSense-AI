@@ -1,156 +1,97 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { CommandDialog, CommandEmpty, CommandInput, CommandList } from "@/components/ui/command"
-import {Button} from "@/components/ui/button";
-import {Loader2,  TrendingUp} from "lucide-react";
-import Link from "next/link";
-import {searchStocks} from "@/lib/actions/finnhub.actions";
-import {useDebounce} from "@/hooks/useDebounce";
+import { useEffect, useRef, useState, type ComponentProps } from "react"
+import { useRouter } from "next/navigation"
+import { CommandDialog, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { Loader2, TrendingUp } from "lucide-react"
+import { searchStocks } from "@/lib/actions/finnhub.actions"
+import { useDebounce } from "@/hooks/useDebounce"
 
-export default function SearchCommand({ renderAs = 'button', label = 'Add stock', initialStocks }: SearchCommandProps) {
+const openSearch = "stocksense:search"
+
+export function SearchTrigger({ children = "Search", className = "search-text", onClick, ...props }: ComponentProps<"button">) {
+  return (
+    <button type="button" className={className} {...props} onClick={event => {
+      onClick?.(event)
+      window.dispatchEvent(new CustomEvent(openSearch, { detail: event.currentTarget }))
+    }}>
+      {children}
+    </button>
+  )
+}
+
+export default function SearchCommand() {
   const [open, setOpen] = useState(false)
-  const [searchTerm, setSearchTerm] = useState("")
-  const [loading, setLoading] = useState(false)
-  const [stocks, setStocks] = useState<StockWithWatchlistStatus[]>(initialStocks);
-
-  const isSearchMode = !!searchTerm.trim();
-
-  const uniqueStocks = Array.from(
-    new Map(
-      stocks.map((stock) => [
-        stock.symbol.toUpperCase(),
-        stock,
-      ])
-    ).values()
-  );
-
-  const displayStocks = isSearchMode
-    ? uniqueStocks
-    : uniqueStocks.slice(0, 10);
-
+  const opener = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault()
-        setOpen(v => !v)
+    const show = (event: Event) => {
+      opener.current = event instanceof CustomEvent ? event.detail : null
+      setOpen(true)
+    }
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault()
+        if (event.repeat) return
+        if (!open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        setOpen(!open)
       }
     }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
-
-  const handleSearch = async () => {
-    if (!isSearchMode) {
-      const uniqueInitialStocks = Array.from(
-        new Map(
-          initialStocks.map((stock) => [
-            stock.symbol.toUpperCase(),
-            stock,
-          ])
-        ).values()
-      );
-
-      return setStocks(uniqueInitialStocks);
+    window.addEventListener(openSearch, show)
+    window.addEventListener("keydown", shortcut)
+    return () => {
+      window.removeEventListener(openSearch, show)
+      window.removeEventListener("keydown", shortcut)
     }
+  }, [open])
 
-    setLoading(true)
-    try {
-        const results = await searchStocks(searchTerm.trim());
-
-        const uniqueResults = Array.from(
-          new Map(
-            results.map((stock) => [
-              stock.symbol.toUpperCase(),
-              stock,
-            ])
-          ).values()
-        );
-
-        setStocks(uniqueResults);
-    } catch {
-      setStocks([])
-    } finally {
-      setLoading(false)
-    }
+  function restoreFocus() {
+    const target = opener.current
+    if (target?.isConnected && target !== document.body) target.focus()
+    else document.querySelector<HTMLElement>('[data-account-trigger]')?.focus()
   }
+  return open ? <StockSearch close={() => setOpen(false)} restoreFocus={restoreFocus} /> : null
+}
 
-  const debouncedSearch = useDebounce(handleSearch, 300);
-
-  useEffect(() => {
-    debouncedSearch();
-  }, [searchTerm]);
-
-  const handleSelectStock = () => {
-      setOpen(false);
-      setSearchTerm("");
-
-      const uniqueInitialStocks = Array.from(
-        new Map(
-          initialStocks.map((stock) => [
-            stock.symbol.toUpperCase(),
-            stock,
-          ])
-        ).values()
-      );
-
-      setStocks(uniqueInitialStocks);
-    }
+function StockSearch({ close, restoreFocus }: { close: () => void; restoreFocus: () => void }) {
+  const router = useRouter()
+  const [term, setTerm] = useState("")
+  const query = term.trim()
+  const stocks = useDebounce(query, searchStocks)
 
   return (
-    <>
-      {renderAs === 'text' ? (
-          <span onClick={() => setOpen(true)} className="search-text">
-            {label}
-          </span>
-      ): (
-          <Button onClick={() => setOpen(true)} className="search-btn">
-            {label}
-          </Button>
-      )}
-      <CommandDialog open={open} onOpenChange={setOpen} className="search-dialog">
-        <div className="search-field">
-          <CommandInput value={searchTerm} onValueChange={setSearchTerm} placeholder="Search stocks..." className="search-input" />
-          {loading && <Loader2 className="search-loader" />}
-        </div>
-        <CommandList className="search-list">
-          {loading ? (
-              <CommandEmpty className="search-list-empty">Loading stocks...</CommandEmpty>
-          ) : displayStocks?.length === 0 ? (
-              <div className="search-list-indicator">
-                {isSearchMode ? 'No results found' : 'No stocks available'}
-              </div>
-            ) : (
-            <ul>
-              <div className="search-count">
-                {isSearchMode ? 'Search results' : 'Popular stocks'}
-                {` `}({displayStocks?.length || 0})
-              </div>
-              {displayStocks?.map((stock, i) => (
-                  <li key={stock.symbol} className="search-item">
-                    <Link
-                        href={`/stocks/${stock.symbol}`}
-                        onClick={handleSelectStock}
-                        className="search-item-link"
-                    >
-                      <TrendingUp className="h-4 w-4 text-gray-500" />
-                      <div  className="flex-1">
-                        <div className="search-item-name">
-                          {stock.name}
-                        </div>
-                        <div className="text-sm text-gray-500">
-                          {stock.symbol} | {stock.exchange } | {stock.type}
-                        </div>
-                      </div>
-                    {/*<Star />*/}
-                    </Link>
-                  </li>
-              ))}
-            </ul>
-          )
-          }
-        </CommandList>
-      </CommandDialog>
-    </>
+    <CommandDialog open onOpenChange={open => { if (!open) close() }} title="Search stocks"
+      description="Search by company name or ticker." className="search-dialog"
+      onCloseAutoFocus={event => { event.preventDefault(); restoreFocus() }}>
+      <div className="search-field">
+        <CommandInput value={term} onValueChange={setTerm} placeholder="Search stocks..." className="search-input" />
+        {stocks === undefined && <Loader2 className="search-loader" />}
+      </div>
+      <CommandList className="search-list">
+        {!stocks?.length ? (
+          <div role="status" className="search-list-indicator">
+            {stocks === undefined ? "Loading stocks..." : stocks === null ? "Search temporarily unavailable" : "No results found"}
+          </div>
+        ) : (
+          <>
+            <div className="search-count">{query ? "Search results" : "Popular stocks"} ({stocks.length})</div>
+            {stocks.map(stock => (
+              <CommandItem key={stock.symbol} value={stock.symbol} className="search-item search-item-link" onSelect={() => {
+                close()
+                router.push("/stocks/" + stock.symbol)
+              }}>
+                <TrendingUp className="h-4 w-4 text-gray-500" />
+                <div className="flex-1">
+                  <div className="search-item-name">{stock.name}</div>
+                  <div className="text-sm text-gray-500">
+                    {stock.symbol} | {stock.exchange} | {stock.type}
+                  </div>
+                </div>
+                {stock.isInWatchlist && <span>Saved</span>}
+              </CommandItem>
+            ))}
+          </>
+        )}
+      </CommandList>
+    </CommandDialog>
   )
 }

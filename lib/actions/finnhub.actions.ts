@@ -1,173 +1,55 @@
 'use server';
 
 import { safeError } from '@/lib/safe-error';
-
-import { getDateRange, validateArticle, formatArticle } from '@/lib/utils';
+import { requireOwner, normalizeSymbol } from '@/lib/access';
 import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
-import { cache } from 'react';
+import { finnhub, isRecord } from '@/lib/finnhub';
+import { Watchlist } from '@/database/models/watchlist.model';
 
-import { fetchJSON } from '@/lib/finnhub';
+export async function searchStocks(query = ''): Promise<StockWithWatchlistStatus[] | null> {
+  const userId = await requireOwner('search');
+  if (typeof query !== 'string' || query.length > 64 || !/^[\p{L}\p{N} .&'-]*$/u.test(query)) {
+    throw safeError('finnhub.search', 'INVALID_INPUT');
+  }
 
-interface FinnhubStockProfile {
-  name?: string;
-  ticker?: string;
-  exchange?: string;
-}
+  const trimmed = query.trim();
+  let results: unknown[];
+  if (trimmed) {
+    const data = await finnhub.search(trimmed);
+    if (!isRecord(data) || !Array.isArray(data.result)) return null;
+    results = data.result;
+  } else {
+    results = await Promise.all(Array.from(new Set(POPULAR_STOCK_SYMBOLS)).slice(0, 10).map(async symbol => {
+      const profile = await finnhub.profile(symbol);
+      if (!isRecord(profile) || normalizeSymbol(profile.ticker) !== symbol || !profile.name) return;
+      return { symbol, description: profile.name, exchange: profile.exchange, type: 'Common Stock' };
+    }));
+    if (results.every(row => !row)) return null;
+  }
 
-export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> {
+  const unique = new Map<string, Stock>();
+  for (const row of results) {
+    if (!isRecord(row)) continue;
+    const symbol = normalizeSymbol(row.symbol);
+    if (!symbol || unique.has(symbol)) continue;
+    unique.set(symbol, {
+      symbol,
+      name: typeof row.description === 'string' && row.description.trim() || symbol,
+      exchange: typeof row.exchange === 'string' && row.exchange.trim() || 'Unavailable',
+      type: typeof row.type === 'string' && row.type.trim() || 'Stock',
+    });
+  }
+
+  // Keep an exact ticker selectable even when the provider ranks it below related listings.
+  const exact = unique.get(trimmed.toUpperCase());
+  if (exact) unique.delete(exact.symbol);
+  const stocks = (exact ? [exact, ...unique.values()] : Array.from(unique.values())).slice(0, 15);
+  if (!stocks.length) return [];
   try {
-    const range = getDateRange(5);
-    const token = process.env.FINNHUB_API_KEY;
-    if (!token) {
-      throw new Error('FINNHUB API key is not configured');
-    }
-    const cleanSymbols = (symbols || [])
-      .map((s) => s?.trim().toUpperCase())
-      .filter((s): s is string => Boolean(s));
-
-    const maxArticles = 6;
-
-    // If we have symbols, try to fetch company news per symbol and round-robin select
-    if (cleanSymbols.length > 0) {
-      const perSymbolArticles: Record<string, RawNewsArticle[]> = {};
-
-      await Promise.all(
-        cleanSymbols.map(async (sym) => {
-          try {
-            const url = `/company-news?symbol=${encodeURIComponent(sym)}&from=${range.from}&to=${range.to}`;
-            const articles = await fetchJSON<RawNewsArticle[]>(url, 300);
-            perSymbolArticles[sym] = (articles || []).filter(validateArticle);
-          } catch {
-            safeError('finnhub.companyNews', 'REQUEST_FAILED');
-            perSymbolArticles[sym] = [];
-          }
-        })
-      );
-
-      const collected: MarketNewsArticle[] = [];
-      // Round-robin up to 6 picks
-      for (let round = 0; round < maxArticles; round++) {
-        for (let i = 0; i < cleanSymbols.length; i++) {
-          const sym = cleanSymbols[i];
-          const list = perSymbolArticles[sym] || [];
-          if (list.length === 0) continue;
-          const article = list.shift();
-          if (!article || !validateArticle(article)) continue;
-          collected.push(formatArticle(article, true, sym, round));
-          if (collected.length >= maxArticles) break;
-        }
-        if (collected.length >= maxArticles) break;
-      }
-
-      if (collected.length > 0) {
-        // Sort by datetime desc
-        collected.sort((a, b) => (b.datetime || 0) - (a.datetime || 0));
-        return collected.slice(0, maxArticles);
-      }
-      // If none collected, fall through to general news
-    }
-
-    // General market news fallback or when no symbols provided
-    const generalUrl = `/news?category=general`;
-    const general = await fetchJSON<RawNewsArticle[]>(generalUrl, 300);
-
-    const seen = new Set<string>();
-    const unique: RawNewsArticle[] = [];
-    for (const art of general || []) {
-      if (!validateArticle(art)) continue;
-      const key = `${art.id}-${art.url}-${art.headline}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(art);
-      if (unique.length >= 20) break; // cap early before final slicing
-    }
-
-    const formatted = unique.slice(0, maxArticles).map((a, idx) => formatArticle(a, false, undefined, idx));
-    return formatted;
+    const rows = await Watchlist.find({ userId, symbol: { $in: stocks.map(stock => stock.symbol) } }, { symbol: 1 }).lean();
+    const saved = new Set(rows.map(row => row.symbol));
+    return stocks.map(stock => ({ ...stock, isInWatchlist: saved.has(stock.symbol) }));
   } catch {
-    throw safeError('finnhub.news', 'REQUEST_FAILED');
+    throw safeError('watchlist.search', 'REQUEST_FAILED');
   }
 }
-
-export const searchStocks = cache(async (query?: string): Promise<StockWithWatchlistStatus[]> => {
-  try {
-    const token = process.env.FINNHUB_API_KEY;
-    if (!token) {
-      // If no token, log and return empty to avoid throwing per requirements
-      safeError('finnhub.search', 'CONFIG_MISSING');
-      return [];
-    }
-
-    const trimmed = typeof query === 'string' ? query.trim() : '';
-
-    type SearchResultWithExchange = FinnhubSearchResult & {
-      exchange?: string;
-    };
-
-    let results: SearchResultWithExchange[] = [];
-
-    if (!trimmed) {
-      // Fetch top 10 popular symbols' profiles
-      const top = POPULAR_STOCK_SYMBOLS.slice(0, 10);
-      const profiles = await Promise.all(
-        top.map(async (sym) => {
-          try {
-            const url = `/stock/profile2?symbol=${encodeURIComponent(sym)}`;
-            // Revalidate every hour
-            const profile = await fetchJSON<FinnhubStockProfile>(url, 3600);
-            return { sym, profile };
-          } catch {
-            safeError('finnhub.profile', 'REQUEST_FAILED');
-            return { sym, profile: null };
-          }
-        })
-      );
-
-      results = profiles
-        .map(({ sym, profile }) => {
-          const symbol = sym.toUpperCase();
-          const name: string | undefined = profile?.name || profile?.ticker || undefined;
-          const exchange: string | undefined = profile?.exchange || undefined;
-          if (!name) return undefined;
-          const r: SearchResultWithExchange = {
-            symbol,
-            description: name,
-            displaySymbol: symbol,
-            type: 'Common Stock',
-          };
-          r.exchange = exchange;
-          return r;
-        })
-        .filter((x): x is SearchResultWithExchange => Boolean(x));
-    } else {
-      const url = `/search?q=${encodeURIComponent(trimmed)}`;
-      const data = await fetchJSON<FinnhubSearchResponse>(url, 1800);
-      results = Array.isArray(data?.result) ? data.result : [];
-    }
-
-    const mapped: StockWithWatchlistStatus[] = results
-      .map((r) => {
-        const upper = (r.symbol || '').toUpperCase();
-        const name = r.description || upper;
-        const exchangeFromDisplay = (r.displaySymbol as string | undefined) || undefined;
-        const exchangeFromProfile = r.exchange;
-        const exchange = exchangeFromDisplay || exchangeFromProfile || 'US';
-        const type = r.type || 'Stock';
-        const item: StockWithWatchlistStatus = {
-          symbol: upper,
-          name,
-          exchange,
-          type,
-          isInWatchlist: false,
-        };
-        return item;
-      })
-      .slice(0, 15);
-
-    return mapped;
-  } catch {
-    safeError('finnhub.search', 'REQUEST_FAILED');
-    return [];
-  }
-});
-
