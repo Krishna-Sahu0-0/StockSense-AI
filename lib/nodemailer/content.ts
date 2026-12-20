@@ -40,7 +40,7 @@ export function displayText(value: string, fallback: string) {
     return text && !hasLink(text) ? text : fallback;
 }
 
-function modelText(value: unknown, max: number): value is string {
+export function modelText(value: unknown, max: number): value is string {
     return typeof value === 'string' && value.length <= max && !!value.trim() &&
         !/[\p{Cc}\p{Cf}<>\[\]`*_#]|&(?:#\d+|\w+);/u.test(value) && !hasLink(value);
 }

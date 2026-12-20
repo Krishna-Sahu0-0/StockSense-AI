@@ -46,13 +46,19 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
             active--;
             const general = scenario === 'general';
             const item = { ...article, category: general ? 'general' : 'company', related: symbol,
-                headline: symbol + ' headline' };
+                datetime: Math.floor(Date.now() / 1000), headline: symbol + ' headline' };
             return { source: general ? 'fallback' : 'company', status: 'available',
                 articles: scenario === 'empty' ? [] : [item, { ...item, related: 'OTHER', category: 'company',
                     headline: 'Unrelated', url: 'https://example.org/other', id: 'https://example.org/other' }] };
         },
     };
     const prompts = [];
+    modules['@/lib/sentiment'] = {
+        analyzeSentiment: async ([item], [symbol]) => {
+            assert.equal(item.related, symbol);
+            return [{ symbol, summary: symbol + ' sentiment fixture', samples: [] }];
+        },
+    };
     fixture.process = { env: { GEMINI_API_KEY: 'SENTINEL_KEY' } };
     fixture.fetch = async (_, options) => {
         const body = JSON.parse(options.body);
@@ -103,6 +109,8 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
         assert.match(JSON.parse(prompt.split('\n').at(-1))[0].id, /^[a-f0-9]{64}$/);
     }
     const first = sends.find(send => send.mail.to === audience[0].email);
+    assert.match(first.mail.text, /A sentiment fixture/);
+    assert.match(first.mail.html, /A sentiment fixture/);
     assert.ok(first.mail.text.includes('A headline') && first.mail.html.includes(article.url.replace('&', '&amp;')));
     assert.ok(sends.some(send => send.mail.text.includes('Verified digest.')));
     const replay = await run();
@@ -124,6 +132,7 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
     reset('general');
     assert.equal((await run()).general, 1);
     assert.match(sends[0].mail.text, /General market news/);
+    assert.doesNotMatch(sends[0].mail.text, /sentiment fixture/);
     assert.match(sends[0].mail.html, /General market news/);
     reset('unknown');
     assert.equal((await run()).unknown, 1);

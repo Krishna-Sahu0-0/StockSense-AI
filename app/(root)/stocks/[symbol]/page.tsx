@@ -11,6 +11,31 @@ import {
 import { isSymbolInWatchlist, resolveCompany } from "@/lib/watchlist";
 import { normalizeSymbol } from "@/lib/access";
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import { getNews } from "@/lib/news";
+import { analyzeSentiment } from "@/lib/sentiment";
+
+async function CompanyNews({ symbol }: { symbol: string }) {
+  const [company] = await getNews([symbol])
+    .then(news => analyzeSentiment(news.articles, [symbol]))
+    .catch(() => []);
+  return (
+    <section className="rounded-xl border border-gray-600 p-4">
+      <h2 className="font-semibold text-white">AI news sentiment</h2>
+      <p className="my-2 text-sm">{company?.summary ?? "Unavailable · 0 company articles scored"}</p>
+      {company && <ul className="divide-y divide-gray-600">
+        {company.samples.map(({ score, url, date }) => (
+          <li key={url} className="py-2 text-sm">
+            <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+              {date} · {score?.label ?? "unavailable"}
+            </a>
+            {score && <p className="mt-1 break-words">“{score.evidence}”</p>}
+          </li>
+        ))}
+      </ul>}
+    </section>
+  );
+}
 
 export default async function StockDetails({ params }: StockDetailsPageProps) {
   const { symbol: input } = await params;
@@ -58,6 +83,9 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
             />
           </div>
 
+          <Suspense fallback={<p role="status">Checking company news…</p>}>
+            <CompanyNews symbol={symbol} />
+          </Suspense>
           <TradingViewWidget
             scriptUrl={`${scriptUrl}technical-analysis.js`}
             config={TECHNICAL_ANALYSIS_WIDGET_CONFIG(symbol)}

@@ -62,6 +62,7 @@ export async function testMarket({ load, modules, fixture }) {
     const partial = await getNews(['A', 'B', 'FAIL']);
     assert.equal(partial.partial, true);
     assert.equal(partial.articles.length, 1);
+    assert.deepEqual([...partial.articles[0].companySymbols], ['A', 'B']);
     assert.equal(partial.articles[0].id, (await getNews(['B'])).articles[0].id);
     assert.equal((await getNews(['EMPTY'])).status, 'empty');
     assert.equal((await getNews(['FAIL'])).status, 'unavailable');

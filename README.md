@@ -299,6 +299,40 @@ Run `node scripts/test-redaction.mjs --alert-engine` for synthetic fixtures.
 They measure evaluator behavior given the supplied inputs. A live exchange
 calendar and quote feed have yet to be validated.
 
+### Company news sentiment
+
+Stock details and the daily digest use the same server-side Gemini analysis.
+Set `GEMINI_API_KEY` and optionally `GEMINI_SENTIMENT_MODEL` (default
+`gemini-2.5-flash-lite`). Use a pinned model ID when comparing runs. The
+`entity-v1` prompt treats each headline and summary as untrusted text. Only
+opaque article IDs, symbols and bounded text go into the request. An accepted
+label needs a matching ID and ticker and an exact, short source excerpt.
+Excerpt matching checks provenance. Interpretation can still be wrong.
+
+Each view samples the newest six distinct source URLs in its five-day feed,
+up to 12 article/company pairs. Shared articles count once for each matched
+company. A digest samples across the watchlist, so counts can differ from a
+single stock page. General fallback stories are excluded. Dates use UTC
+publication time. Positive scores +1, neutral (including balanced news) 0,
+and negative −1. The arithmetic mean determines the sign, with ties neutral.
+Counts show scored pairs over eligible sampled pairs. Missing, unrelated or
+invalid responses are unavailable and excluded from the mean. With zero
+scores the result is unavailable. The per-process cache holds up to 512
+entries keyed by article, input text, symbol, model and prompt version.
+Results expire after an hour, unavailable entries after one minute.
+
+Run `npm run eval:sentiment` for a synthetic check with hand-written predictions.
+For authorized offline data use `npm run eval:sentiment -- path/to/labels.json`.
+Supply a JSON array like `scripts/sentiment-fixture.json` with unique
+`id` and uppercase `symbol` pairs, gold `actual` labels and recorded
+`predicted` labels from one model and prompt version. Use positive, neutral
+or negative, plus unavailable for abstentions in predictions. The command
+reads only local predictions. Matrix rows are actual labels and columns are
+predictions. Abstentions reduce accuracy and recall. Coverage is the fraction
+classified. Zero denominators score zero and macro F1 averages all three
+class F1 scores. Keep synthetic checks, external baselines and measured
+model runs separate, recording the dataset, date, model and prompt for each run.
+
 ### Scheduled market alerts
 
 The four Inngest alert functions register only with `ALERT_SCHEDULE_ENABLED=true`.

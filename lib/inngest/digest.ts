@@ -6,6 +6,7 @@ import { connectToDatabase } from '@/database/mongoose';
 import { getAllUsersForNewsEmail, getRecipientSymbols, type DigestRecipient } from '@/lib/inngest/recipients';
 import { NEWS_SUMMARY_EMAIL_PROMPT } from '@/lib/inngest/prompts';
 import { getNews } from '@/lib/news';
+import { analyzeSentiment, type CompanySentiment } from '@/lib/sentiment';
 import { stillSubscribed } from '@/lib/notification-preferences';
 import { digestArticles, summaries } from '@/lib/nodemailer/content';
 import { deliverMail, type MailResult } from '@/lib/nodemailer';
@@ -56,7 +57,7 @@ function replay(row: Entry | null): Result {
     return row.result.status === 'accepted' ? { status: 'alreadyAccepted' } : row.result;
 }
 
-type Draft = { articles: MarketNewsArticle[]; general: boolean; response: string };
+type Draft = { articles: MarketNewsArticle[]; general: boolean; response: string; sentiment: CompanySentiment[] };
 
 async function prepare(user: DigestRecipient, key: string): Promise<Result | Draft> {
     try {
@@ -72,7 +73,10 @@ async function prepare(user: DigestRecipient, key: string): Promise<Result | Dra
             : article.category === 'company' && symbols.includes(article.related));
         const input = digestArticles(articles);
         if (!input.length) return { status: 'noNews' };
-        return { articles, general, response: await summarize(input) };
+        const [response, sentiment] = await Promise.all([
+            summarize(input), general ? [] : analyzeSentiment(articles, symbols).catch(() => []),
+        ]);
+        return { articles, general, response, sentiment };
     } catch {
         return { status: 'lookupError' };
     }

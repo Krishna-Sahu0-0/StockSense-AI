@@ -4,6 +4,7 @@ import { article, testNotifications } from './test-notifications.mjs';
 import { ObjectId } from 'mongodb';
 import { testMail } from './test-mail.mjs';
 import { testMarket } from './test-market.mjs';
+import { testSentiment } from './test-sentiment.mjs';
 import { testAlertEngine } from './test-alert-engine.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -351,6 +352,8 @@ assert.deepEqual(Object.keys(recipient).sort(), ['email', 'id', 'name', 'prefere
 assert.equal(recipient.id, 'B');
 assert.deepEqual(await recipients.getRecipientSymbols(recipient.id), ['ABC', 'XYZ']);
 await testMail({ load, modules, fixture, outputs, address });
+modules['@/lib/sentiment'] = await load('lib/sentiment.ts');
+await testSentiment({ load, modules, fixture });
 modules['@/lib/inngest/prompts'] = await load('lib/inngest/prompts.ts');
 modules['@/lib/inngest/digest'] = await load('lib/inngest/digest.ts');
 await testWelcome({ load, modules, fixture, address, expectSafeFailure });

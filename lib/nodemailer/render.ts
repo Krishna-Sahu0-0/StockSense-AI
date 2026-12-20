@@ -2,6 +2,7 @@ import 'server-only';
 import { mailOrigin, unsubscribeUrl } from '@/lib/notification-preferences';
 import { digestArticles, displayText, summaries, welcomeIntro } from '@/lib/nodemailer/content';
 import { template } from '@/lib/nodemailer/templates';
+import type { CompanySentiment } from '@/lib/sentiment';
 
 export type Mail = { to: string; subject: string; text: string; html: string };
 
@@ -19,7 +20,8 @@ export function digestDate(issuedAt: number) {
     return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(issuedAt);
 }
 
-export function renderNews({ email, preferenceId, issuedAt, articles, response, general }: {
+export function renderNews({ email, preferenceId, issuedAt, articles, response, general, sentiment = [] }: {
+    sentiment?: CompanySentiment[];
     general?: boolean;
     email: string; preferenceId: string; issuedAt: number; articles: MarketNewsArticle[]; response: unknown;
 }): Mail | null {
@@ -32,6 +34,11 @@ export function renderNews({ email, preferenceId, issuedAt, articles, response, 
         ...sources.flatMap((article, index) => [
             { text: article.headline, href: article.url },
             { text: generated?.[index] ?? article.summary },
+        ]),
+        ...sentiment.flatMap(company => [
+            { text: 'AI news sentiment · ' + company.summary },
+            ...company.samples.flatMap(({ score, url, date }) => score && sources.some(source => source.url === url)
+                ? [{ text: date + ' · ' + score.label + ' · “' + score.evidence + '”', href: url }] : []),
         ]),
         { text: 'Manage notifications', href: mailOrigin() + '/notifications' },
         { text: 'Unsubscribe from daily market news', href: unsubscribeUrl(preferenceId, 'dailyNews', issuedAt) },

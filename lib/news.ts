@@ -66,12 +66,21 @@ export async function getNews(symbols: string[] = []): Promise<NewsResult> {
   const companies = await Promise.all([...unique].map(feed));
   const fallback = !companies.some(group => group.articles.length);
   const groups = fallback ? [...companies, await feed()] : companies;
+  const companiesById = new Map<string, Set<string>>();
+  for (const { articles } of companies) {
+    for (const { id, related } of articles) {
+      const tickers = companiesById.get(id) ?? new Set<string>();
+      tickers.add(related);
+      companiesById.set(id, tickers);
+    }
+  }
   const seen = new Set<string>();
   const articles = groups.flatMap(group => group.articles)
     .sort((a, b) => b.datetime - a.datetime)
     .filter(item => {
       if (seen.has(item.id)) return false;
       seen.add(item.id);
+      if (item.category === 'company') item.companySymbols = [...(companiesById.get(item.id) ?? [])];
       return true;
     }).slice(0, 6);
   const failed = groups.some(group => group.failed);

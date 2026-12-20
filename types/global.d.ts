@@ -140,6 +140,7 @@ declare global {
     };
 
     type MarketNewsArticle = {
+        companySymbols?: string[];
         id: string;
         headline: string;
         summary: string;

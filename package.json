@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "test": "node scripts/test-redaction.mjs",
+    "eval:sentiment": "node scripts/eval-sentiment.mjs",
     "verify": "npm run typecheck && npm run lint && npm test && npm run build",
     "test:alerts": "node scripts/test-alerts.mjs",
     "check:alerts": "node scripts/check-alerts.mjs",
