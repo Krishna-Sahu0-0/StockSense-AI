@@ -1,5 +1,6 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
+import { channel } from 'node:diagnostics_channel';
 import nodemailer from 'nodemailer';
 import type { Mail } from '@/lib/nodemailer/render';
 
@@ -108,6 +109,7 @@ export async function deliverMail(mail: Mail, logicalId: string): Promise<MailRe
         if (!captures.has(key)) {
             if (captures.size >= 100) captures.delete(captures.keys().next().value!);
             captures.set(key, { ...mail });
+            channel('stocksense.mail.capture').publish({ ...mail });
         }
         return { provider: 'capture', status: 'captured' };
     }

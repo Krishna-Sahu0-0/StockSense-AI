@@ -38,6 +38,7 @@ const steps = [];
 const capture = (...args) => logs.push(args);
 const modules = {
     'node:crypto': { randomUUID, createHmac, timingSafeEqual },
+    'node:diagnostics_channel': { channel: () => ({ publish() {} }) },
     mongodb: { ObjectId },
     'dotenv/config': {},
     'server-only': {},

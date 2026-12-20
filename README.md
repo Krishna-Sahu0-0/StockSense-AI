@@ -1,110 +1,92 @@
-<div align="center">
-  <br />
-    <a href="https://youtu.be/gu4pafNCXng" target="_blank">
-      Original JavaScript Mastery tutorial
-    </a>
-  <br />
+# StockSense AI
 
-  <div>
-    <img src="https://img.shields.io/badge/-Next.js-black?style=for-the-badge&logoColor=white&logo=next.js&color=black"/>
-    <img src="https://img.shields.io/badge/-Better Auth-black?style=for-the-badge&logoColor=white&logo=betterauth&color=black"/>
-<img src="https://img.shields.io/badge/-Shadcn-black?style=for-the-badge&logoColor=white&logo=shadcnui&color=black"/>
-<img src="https://img.shields.io/badge/-Inngest-black?style=for-the-badge&logoColor=white&logo=inngest&color=black"/><br/>
+**AI-Driven Stock Market Analytics and Alerting System using Sentiment Analysis.**
 
-<img src="https://img.shields.io/badge/-MongoDB-black?style=for-the-badge&logoColor=white&logo=mongodb&color=00A35C"/>
-<img src="https://img.shields.io/badge/-CodeRabbit-black?style=for-the-badge&logoColor=white&logo=coderabbit&color=9146FF"/>
-<img src="https://img.shields.io/badge/-TailwindCSS-black?style=for-the-badge&logoColor=white&logo=tailwindcss&color=38B2AC"/>
-<img src="https://img.shields.io/badge/-TypeScript-black?style=for-the-badge&logoColor=white&logo=typescript&color=3178C6"/>
+[Krishna-Sahu0-0/StockSense-AI](https://github.com/Krishna-Sahu0-0/StockSense-AI) is a Next.js application for following companies, reading sourced news and managing threshold alerts. It uses React, TypeScript, Tailwind CSS 4, Radix, Better Auth, MongoDB and Inngest. The repository pins Node 24.24.0 and npm 11.21.3.
 
-  </div>
+## Features and limits
 
-  <h3 align="center">StockSense AI — Alerts, Charts, AI Insights</h3>
+| Area | Available | Dependencies and limits |
+| --- | --- | --- |
+| Dashboard | Industry, price movement and capitalization filters, attributed editorial updates, TradingView charts | A selected catalog of up to 12 US symbols. Provider coverage, quotes and embedded charts may be delayed or unavailable. |
+| Company page | Recent news, source excerpts, sentiment, ratios, SEC filings, analyst counts and expected earnings | Optional Finnhub endpoints start disabled. Unavailable values stay distinct from zero. |
+| Accounts | Email/password signup, session persistence, saved preferences and per-user watchlists | Requires a transaction-capable MongoDB replica set and working indexes. |
+| Alerts | Price or percent versus previous close, cooldowns, pause/resume, history | Scheduled sampling can miss crossings. Volume alerts and automatic exchange-calendar updates are unavailable. |
+| Email | Welcome, daily digest, alert and earnings workflows with category opt-outs | Requires synchronized jobs. Optional email categories default off. Provider acceptance leaves inbox delivery unconfirmed. |
+| Administration | Catalog, plain-text news, aggregate activity and delivery counts, transactional audit | Server allowlist defaults to empty. |
 
-</div>
+Sentiment is a classification of source text. The bundled synthetic evaluation checks the metric calculations. Live model accuracy, live mail delivery and account-specific provider entitlements remain unverified.
 
-## 📋 <a name="table">Table of Contents</a>
+## Architecture
 
-1. ✨ [Introduction](#introduction)
-2. ⚙️ [Tech Stack](#tech-stack)
-3. 🔋 [Features](#features)
-4. 🤸 [Quick Start](#quick-start)
+- Next.js App Router serves the protected dashboard, watchlist, stocks, notifications and administration routes. Better Auth resolves the session on the server. Interactive actions derive the owner from that session. Registration stores the profile and pending welcome together.
+- Server-only Finnhub requests use a fixed host, bounded retries and per-process quotas. Gemini receives bounded text and opaque references. Validated results feed stock details and the digest. TradingView embeds load separately in the browser.
+- MongoDB stores accounts, watchlists, alert state, editorial content and delivery records. Inngest calls `/api/inngest` to run welcome reconciliation, the digest and enabled schedules. Workers recheck eligibility and use durable keys. Resend uses HTTPS. Development and release checks can use process-local mail capture.
+- The signed public unsubscribe link opens a confirmation page. A same-origin POST changes only the selected category.
 
+## Reproduce the release checks
 
-## <a name="introduction">✨ Introduction</a>
+Start from a clean checkout with no local environment files. Use a disposable checkout for these checks before setting up interactive development. Install Git, the pinned toolchain and MongoDB Community 8 with `mongod` on PATH. Each integration suite launches an isolated single-node replica set.
 
-AI-powered modern stock market app built with Next.js, Shadcn, Better Auth, and Inngest! Track real-time prices, set personalized alerts, explore company insights, and manage watchlists. The admin dashboard allows managing stocks, publishing news, and monitoring user activity, while event-driven workflows power automated alerts, AI-driven daily digests, earnings notifications, and sentiment analysis—perfect for devs who want a dynamic, real-time financial platform.
-
-
-## <a name="tech-stack">⚙️ Tech Stack</a>
-
-- **[Better Auth](https://www.better-auth.com/)** is a framework-agnostic authentication and authorization library for TypeScript. It provides built-in support for email/password login, social sign-on (Google, GitHub, Apple, and more), and multi-factor authentication, simplifying user authentication and account management.
-
-- **[CodeRabbit](https://jsm.dev/stocks-coderabbit)** is an AI-powered code review assistant that integrates with GitHub. It helps developers catch bugs, enforce best practices, and maintain consistent code quality across pull requests, reducing manual review effort and speeding up the development workflow.
-
-
-- **[Finnhub](https://finnhub.io/)** is a real-time financial data API that provides stock, forex, and cryptocurrency market data. It offers developers access to fundamental data, economic indicators, and news, making it useful for building trading apps, dashboards, and financial analysis tools.
-
-- **[Inngest](https://jsm.dev/stocks-inngest)** is a platform for event-driven workflows and background jobs. It allows developers to build reliable, scalable automated processes such as real-time alerts, notifications, and AI-powered workflows.
-
-- **[MongoDB](https://www.mongodb.com/)** is a flexible, high-performance NoSQL database. It stores data in JSON-like documents, supports dynamic schemas, and provides robust features for scalability, replication, and querying.
-
-- **[Nodemailer](https://nodemailer.com/)** is a Node.js library for sending emails easily. It supports various transport methods such as SMTP, OAuth2, and third-party services, making it a reliable tool for handling transactional emails, notifications, and contact forms in applications.
-
-- **[Next.js](https://nextjs.org/docs)** is a powerful React framework for building full-stack web applications. It provides server-side rendering, static site generation, and API routes, allowing developers to create optimized and scalable apps quickly.
-
-- **[Shadcn](https://ui.shadcn.com/docs)** is an open-source library of fully customizable, accessible React components. It helps teams rapidly build consistent, visually appealing UIs while allowing full control over design and layout.
-
-- **[TailwindCSS](https://tailwindcss.com/)** is a utility-first CSS framework that allows developers to build custom, responsive designs quickly without leaving their HTML. It provides pre-defined classes for layout, typography, colors, and more.
-
-- **[TypeScript](https://www.typescriptlang.org/)** is a statically typed superset of JavaScript that improves code quality, tooling, and error detection. It is ideal for building large-scale applications and enhances maintainability.
-
-## <a name="features">🔋 Features</a>
-
-👉 **Stock Dashboard**: Track real-time stock prices with interactive line and candlestick charts, including historical data, and filter stocks by industry, performance, or market cap.
-
-👉 **Search**: Find companies and instruments by name or ticker in StockSense AI.
-
-👉 **Watchlist & Alerts**: Save instruments, set price or percent thresholds, and opt in to email about crossings observed during scheduled checks.
-
-👉 **Company Insights**: Explore detailed financial data such as PE ratio, EPS, revenue, recent news, filings, analyst ratings, and sentiment scores for informed decision-making.
-
-👉 **Real-Time Workflows**: Powered by **Inngest**, automate event-driven processes like price updates, alert scheduling, automated reporting, and AI-driven insights.
-
-👉 **AI-Powered Alerts & Summaries**: Generate personalized market summaries, daily digests, and earnings report notifications, helping users track performance and make data-driven decisions.
-
-👉 **Customizable Notifications**: Fine-tune alerts and notifications based on user watchlists and preferences for a highly personalized experience.
-
-👉 **Analytics & Insights**: Gain insights into user behavior, stock trends, and engagement metrics, enabling smarter business and trading decisions.
-
-And many more, including code architecture and reusability.
-
-## <a name="quick-start">🤸 Quick Start</a>
-
-Follow these steps to set up the project locally on your machine.
-
-**Prerequisites**
-
-Make sure you have the following installed on your machine:
-
-- [Git](https://git-scm.com/)
-- [Node.js](https://nodejs.org/en) 24.24.0 LTS with npm 11.21.3
-
-**Cloning the Repository**
-
-```bash
-git clone https://github.com/Krishna-Sahu0-0/StockSense-AI.git
+```sh
+git clone --branch feature/stocksense-completion https://github.com/Krishna-Sahu0-0/StockSense-AI.git
 cd StockSense-AI
-```
-
-**Installation**
-
-Install the project dependencies using npm:
-
-```bash
 npm ci --include=dev
+npm run verify
+npm run test:alerts
+npx --no-install playwright install chromium
+npm install --prefix ../stocksense-tools --no-save --ignore-scripts=false inngest-cli@1.58.0
+export INNGEST_CLI="$(cd ../stocksense-tools && pwd)/node_modules/inngest-cli/bin/inngest"
+npm run test:release
+npm run eval:sentiment
 ```
 
-Use the same toolchain locally and on Render. The root `.node-version` pins Node. Check for a higher-priority `NODE_VERSION` setting on existing services before deployment. The build needs dev dependencies for Tailwind 4 and PostCSS. Run `npm run build` after installation.
+On Windows set `$env:INNGEST_CLI` to the absolute path of the downloaded `bin\inngest.exe`. Set `RELEASE_CHROME` to a local Chromium-compatible executable to use an installed browser instead of the Playwright download. On Linux use `npx --no-install playwright install --with-deps chromium` if browser libraries are missing.
+
+`verify` runs type checking, zero-warning lint, offline fixtures and a production build. CI preloads `scripts/loopback-only.mjs` for that command and supplies dummy variables. Installation downloads the pinned dependencies, browser, MongoDB and Inngest CLI. The application build requires no Atlas connection.
+
+`test:alerts` covers database concurrency, delivery recovery, earnings, access denial and administration. `test:release` uses the built application, two Playwright browser contexts, synthetic accounts, a local Inngest Dev Server and controlled Finnhub/Gemini responses. It blocks external browser traffic, guards Node connections, replaces application configuration and rejects local environment files. It verifies signup and reload, search, ownership, alert creation and crossing, sentiment, admin denial, provider outages, captured messages and unsubscribe confirmation. It submits worker events directly to local Inngest to avoid waiting for a trading day or cron tick. Keep the test ports on loopback.
+
+## Interactive development
+
+1. Copy [.env.example](.env.example) to an ignored `.env.local` in a development checkout. Supply a local replica-set URI with a database name, a random auth secret and `BETTER_AUTH_URL=http://localhost:3000`.
+2. Run `npm run dev` and open [localhost:3000](http://localhost:3000). Start with capture mode and optional schedules disabled.
+3. To run workflows locally, set `INNGEST_DEV=1` and `INNGEST_BASE_URL=http://127.0.0.1:8288` in the development environment. Run `inngest dev --no-discovery -u http://localhost:3000/api/inngest` with the installed CLI on PATH. See [Inngest local development](https://www.inngest.com/docs/local-development). Local workflows can process pending database jobs. Use a dedicated development database.
+
+## Server configuration
+
+Keep deployment secrets in the host's secret store. Use independent credentials for each environment. Never expose keys through public Next.js variables.
+
+| Setting | Purpose |
+| --- | --- |
+| `MONGODB_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Database with transaction support, independent random secret and exact application origin |
+| `FINNHUB_API_KEY`, `FINNHUB_FILINGS`, `FINNHUB_ANALYSTS`, `FINNHUB_EARNINGS` | Market access and optional feature gates. Confirm coverage, free-tier allowance and usage rights before enabling a feed. |
+| `GEMINI_API_KEY`, `GEMINI_SENTIMENT_MODEL`, `WELCOME_AI_TIMEOUT_MS` | Optional AI access, model and welcome deadline |
+| `MAIL_TRANSPORT`, `MAIL_FROM`, `RESEND_API_KEY` | Local capture or production Resend with a verified sender. `NODEMAILER_EMAIL` and `NODEMAILER_PASSWORD` are for optional local Gmail only. |
+| `MAIL_APP_URL`, `MAIL_UNSUBSCRIBE_SECRET` | HTTPS origin for message links and an independent random secret of at least 32 characters. Required for rendering signed preferences. |
+| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Matching environment's event and signing keys |
+| `ALERT_SCHEDULE_ENABLED`, `ALERT_POLL_MINUTES`, `ALERT_SESSION_WINDOWS` | Explicit enablement, cadence and manually verified exchange sessions |
+| `EARNINGS_REMINDERS_ENABLED` | Enable only with calendar access and configured mail |
+| `STOCKSENSE_ADMIN_IDS` | Exact trusted Better Auth IDs, comma separated |
+
+## Staging and release runbook
+
+1. Record the candidate SHA, the previous known-good SHA, its configuration and synchronized functions. Require a passing Verify workflow and review dependency findings. Check the rotation checklist below and confirm the data and source permissions needed for the intended use.
+2. Use a separate staging database, identity secrets, Inngest environment and controlled recipients. Check indexes against an isolated copy with read-only credentials as described below. Test restoration of the staging backup. Leave optional schedules off. The automated capture suite runs locally. A production-mode web service requires a configured mail provider, so keep jobs disconnected until authorized to test delivery.
+3. For an approved [Render Node web service](https://render.com/docs/deploy-nextjs-app), select the reviewed revision, repository root and Free instance. Check that `NODE_VERSION` agrees with `.node-version`. Build with `npm ci --include=dev && npm run build`. Start with `npm run start -- -H 0.0.0.0 -p "$PORT"`. Set both auth and mail origins to the assigned HTTPS origin. Keep local Inngest overrides unset. [Render Free](https://render.com/docs/free) can sleep after 15 minutes of inactivity. Cold starts can delay callbacks. Local files are ephemeral, and outbound SMTP is restricted.
+4. Check sign-in, sign-out, owner isolation, empty states, mobile navigation, optional feed denial and admin denial with test accounts. Verify that logs contain only safe errors. For approved mail testing, confirm the sender, controlled audience, quotas and unsubscribe origin before syncing. Syncing registers scheduled work including the daily digest and welcome reconciliation.
+5. In the intended [Inngest environment](https://www.inngest.com/docs/platform-and-operations/apps-and-syncs), open Apps and sync the service's HTTPS `/api/inngest` URL. Preserve app ID `signalist`, `app/user.created` and `app/send.daily.news`. Verify the welcome, reconciliation and digest functions. Enable alerts or earnings separately after prerequisites pass, resync and compare the function list. Review failed, unknown and accepted receipts and confirm deduplication on retry.
+6. Record staging results, unresolved dependencies and approval before any production rollout. These instructions do not trigger a deployment.
+
+### Rollback
+
+Pause affected Inngest functions and prevent new dispatches. Record in-flight keys and uncertain provider outcomes. Disable optional schedules, restore the compatible configuration and use [Render rollback](https://render.com/docs/rollbacks) or redeploy the recorded good SHA. Re-sync the same app ID and check the registered functions. Keep account data, indexes, audit entries and delivery keys intact. Review database compatibility separately before any restoration. Smoke-test the restored routes and reconcile provider receipts before resuming schedules. Never blindly replay an accepted or uncertain delivery.
+
+## Source credit and licensing
+
+Based on the [JavaScript Mastery tutorial](https://www.youtube.com/watch?v=gu4pafNCXng) and [Signalist stock tracker](https://github.com/adrianhajdin/signalist_stock-tracker-app). The upstream [tree at 9701387](https://github.com/adrianhajdin/signalist_stock-tracker-app/tree/9701387182f352bdf42a4004b010735fc026abf6) contained no license, copying or notice file, and its package manifest specified no license. GitHub reported no detected license. This checkout also has no project license file. Credit alone does not establish permission to redistribute the upstream code or assets. Obtain clarification from the rights holders before redistribution. Preserve upstream notices and check third-party licenses and data rights separately.
+
+## Operational reference
 
 **Dependency review, 17 December 2026**
 
@@ -112,12 +94,6 @@ Use the same toolchain locally and on Render. The root `.node-version` pins Node
 - [Mongoose 9](https://mongoosejs.com/docs/migrating_to_9.html) and Better Auth now share MongoDB driver 7.9.1. The watchlist reads the model registry from the default Mongoose export for Node ESM compatibility. Check server compatibility with [driver 7](https://www.mongodb.com/docs/drivers/node/current/reference/upgrade/) before rollout. Better Auth may create indexes on first initialization. Have the database owner check for conflicting indexes or duplicate values and confirm index permissions before rollout. Nodemailer 10 retains the Gmail transport and sendMail calls used here.
 - The Next override replaces its older PostCSS pin. The gcp-metadata override moves gaxios to 7.1.4 to drop the affected rimraf/glob chain. Revisit both when upstream pins change.
 - Full npm audit dropped from 24 findings to two high findings for Inngest and its nested Zod 3.25.76, both from [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Oversized constrained collections can exhaust memory. The SDK uses the v3 API for concurrency configuration. Keep that configuration application-controlled and bound incoming payload sizes. Recheck when Inngest ships a patched dependency. The suggested downgrade to 0.3.0 would break the current SDK API.
-
-**Set Up Environment Variables**
-
-Developers own their ignored local `.env` file. Copy [.env.example](.env.example) and use separate development credentials. Next.js also loads `.env.local`. The standalone database check reads `.env` or the process environment and connects to that database. Run `node scripts/test-redaction.mjs` for an offline check with fake providers.
-
-The deployment owner manages server variables in the host's secret settings. Use the deployed origin for BETTER_AUTH_URL and independent secrets for each environment. The database owner supplies MONGODB_URI. The integration owners supply Finnhub, Gemini, mail and Inngest credentials. Keep FINNHUB_API_KEY server-side. Remove legacy public key variables and keep secrets out of client configuration, build output and logs.
 
 ### Mail delivery
 
@@ -223,15 +199,6 @@ action. SMTP crash recovery stops for manual review. Do not reset jobs blindly.
 - The [Profile 2 example](https://finnhub.io/docs/api/company-profile2) for AAPL gives marketCapitalization 1415993 and shareOutstanding about 4375.48. [Apple's quarterly filing](https://www.sec.gov/Archives/edgar/data/320193/000032019320000010/a10-qq1202012282019.htm) reports 4,375,480,000 shares. The schema omits the cap multiplier, so the fixture uses the sample's implied millions scale. 1415993 million USD becomes $1.42T. Caps are shown only with matching USD price and filing currencies.
 - Per process, up to four requests run concurrently with 25 attempts per second and 55 per minute. A transient failure gets one retry within an eight-second budget. HTTP 429 pauses requests using Retry-After or one minute. Successful responses are cached for one minute for quotes, five for news, 30 for searches, one hour for profiles and metrics, and one day for the symbol directory.
 - News uses a five-day window. A canonical HTTP(S) URL without fragments or common campaign tags identifies each story across tickers. General market news is labeled when company stories are missing. Run npm test for the offline fixtures.
-
-**Running the Project**
-
-```bash
-npm run dev
-npx inngest-cli@latest dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser to view the project.
 
 ### Read-only watchlist check
 
