@@ -12,6 +12,7 @@ export function installProviders(tomorrow) {
         if (url.hostname === 'finnhub.io') {
             const endpoint = url.pathname.split('/').at(-1);
             calls.add(endpoint);
+            if (calls.has('dashboard outage')) return new Response(null, { status: 403 });
             if (symbol === 'OUTAGE') return new Response(null, { status: 503 });
             if (endpoint === 'search') {
                 const query = url.searchParams.get('q').toUpperCase();
@@ -31,9 +32,12 @@ export function installProviders(tomorrow) {
                     stock.symbol.trim().startsWith(query) || stock.description.toUpperCase().startsWith(query)) });
             }
             const data = {
-                symbol: [{ symbol: 'JPM', currency: 'USD' }, { symbol: 'AAPL', currency: 'USD' }],
-                profile2: { ticker: symbol, name: 'Fixture Bank', currency: 'USD', marketCapitalization: 1000 },
-                quote: { c: 100, pc: 100, dp: 0, t: Math.floor(Date.now() / 1000) },
+                symbol: ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V'].map(symbol => ({ symbol, currency: 'USD' })),
+                profile2: { ticker: symbol, name: 'Fixture Bank', currency: 'USD',
+                    finnhubIndustry: ['JPM', 'BAC'].includes(symbol) ? 'Banks' : 'Other',
+                    marketCapitalization: symbol === 'JPM' ? 125000 : 1000 },
+                quote: { c: symbol === 'BAC' ? 99 : 100, pc: 100, dp: symbol === 'BAC' ? -1 : 0,
+                    t: Math.floor(Date.now() / 1000) - (symbol === 'AAPL' ? 86400 : 0) },
                 metric: { symbol, metric: { peTTM: 12 } },
                 'company-news': [{ headline, related: symbol, summary: 'New business for JPM.',
                     url: 'https://example.invalid/article', datetime: Math.floor(Date.now() / 1000) }],
@@ -59,7 +63,32 @@ export function installProviders(tomorrow) {
     return calls;
 }
 
-export async function account(browser, base, name, subscribe) {
+async function exerciseDashboard(page, calls) {
+    const retry = page.getByRole('button', { name: 'Retry market data' });
+    await retry.waitFor();
+    assert.equal(await retry.count(), 1);
+    await page.getByText('Market data is temporarily unavailable.').waitFor();
+    calls.delete('dashboard outage');
+    await retry.click();
+    const table = page.getByRole('table');
+    const jpm = table.getByRole('row', { name: /JPM/ });
+    await jpm.getByText('$125.00B', { exact: true }).waitFor();
+    await jpm.getByText('0.00%', { exact: true }).waitFor();
+    await table.getByRole('row', { name: /AAPL/ }).getByText(/UTC.*Stale/).waitFor();
+    assert.equal(await table.locator('tbody tr').count(), 8);
+    assert.equal(await table.getByText('Unavailable').count(), 0);
+    await page.getByLabel('Industry').selectOption({ label: 'Banks' });
+    await page.getByText('2 of 8').waitFor();
+    await page.getByLabel('Daily move').selectOption({ label: 'Flat' });
+    await page.getByText('1 of 8').waitFor();
+    await page.getByLabel('Market cap').selectOption({ label: 'Under $100B' });
+    await page.getByText('0 of 8').waitFor();
+    await page.getByLabel('Daily move').selectOption({ label: 'Down' });
+    await table.getByText('-1.00%', { exact: true }).waitFor();
+    console.log('Dashboard outage recovery, numeric cells, UTC freshness and filter counts passed');
+}
+
+export async function account(browser, base, name, subscribe, calls) {
     const page = await browser.newPage();
     await page.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.abort());
     page.setDefaultTimeout(15000);
@@ -73,6 +102,7 @@ export async function account(browser, base, name, subscribe) {
     }
     await page.getByRole('button', { name: 'Start Your Investing Journey' }).click();
     await page.waitForURL(base + '/');
+    if (calls) await exerciseDashboard(page, calls);
     await page.reload();
     await page.getByRole('heading', { name: 'Market dashboard' }).waitFor();
     await page.goto(base + '/admin');
@@ -151,7 +181,7 @@ export async function exerciseWatchlist(alice, bob, base) {
     await alice.getByText('8 of 8').waitFor();
     await alice.getByRole('button', { name: 'Search', exact: true }).click();
     await alice.getByPlaceholder('Search stocks...').fill('JPM');
-    await alice.getByRole('option', { name: /Fixture Bank JPM \|/ }).click();
+    await alice.getByRole('option').and(alice.locator('[data-value="JPM" i]')).click();
     await alice.waitForURL(base + '/stocks/JPM');
     await alice.getByText(/JPM · positive/).waitFor();
     const add = alice.getByRole('button', { name: 'Add to Watchlist', exact: true });

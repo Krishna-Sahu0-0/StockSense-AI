@@ -89,7 +89,8 @@ async function run() {
     server = createServer(app.getRequestHandler()).listen(port, host);
     await once(server, 'listening');
     browser = await chromium.launch({ executablePath });
-    const alice = await account(browser, base, 'alice', true);
+    calls.add('dashboard outage');
+    const alice = await account(browser, base, 'alice', true, calls);
     const bob = await account(browser, base, 'bob', false);
     console.log('Both accounts signed up, persisted and denied admin access');
     await exerciseSearch(alice, base, calls);
@@ -103,10 +104,10 @@ async function run() {
     await bob.waitForURL(base + '/sign-in');
     assert.equal(denied.length, 0);
     console.log('Search keyboard, mobile, fallback, retry, navigation and ended session passed');
-    if (process.argv.includes('--search-only')) return;
     await bob.context().addCookies(bobCookies);
     await exerciseWatchlist(alice, bob, base);
     console.log('Two accounts, session reloads, admin denial, search, ownership, alerts, sentiment and quote outage passed');
+    if (process.argv.includes('--search-only')) return;
 
     await start(cli, ['dev', '--host', host, '--port', String(port + 1), '--no-discovery', '--no-poll',
         '--connect-gateway-port', String(port + 3), '--connect-gateway-grpc-port', String(port + 4),

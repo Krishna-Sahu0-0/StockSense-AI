@@ -7,6 +7,28 @@ import { formatMarketCapValue } from '@/lib/utils';
 
 const knownCurrencies = new Set(Intl.supportedValuesOf('currency'));
 
+export function directoryCurrencies(directory: unknown) {
+  const currencies = new Map<string, string | undefined>();
+  if (!Array.isArray(directory)) return currencies;
+  for (const row of directory) {
+    if (!isRecord(row) || !validSymbol(row.symbol) || typeof row.currency !== 'string' ||
+        !knownCurrencies.has(row.currency)) continue;
+    const symbol = row.symbol.toUpperCase();
+    const conflict = currencies.has(symbol) && currencies.get(symbol) !== row.currency;
+    currencies.set(symbol, conflict ? undefined : row.currency);
+  }
+  return currencies;
+}
+
+export function marketCapUsd(profile: unknown, symbol: string, currency?: string) {
+  if (currency !== 'USD' || !isRecord(profile) || profile.ticker !== symbol || profile.currency !== 'USD' ||
+      (profile.marketCapCurrency !== undefined && profile.marketCapCurrency !== 'USD')) return;
+  const millions = profile.marketCapitalization;
+  if (typeof millions !== 'number' || !(millions > 0)) return;
+  const usd = millions * 1e6;
+  return Number.isFinite(usd) ? usd : undefined;
+}
+
 export function parseQuote(value: unknown): Pick<StockWithData, 'quoteStatus' | 'quotedAt' | 'currentPrice' | 'previousClose' | 'changePercent'> {
   const now = Date.now() / 1000;
   if (!isRecord(value) || typeof value.c !== 'number' || !Number.isFinite(value.c) || value.c <= 0 ||
@@ -62,15 +84,7 @@ export async function getWatchlist(): Promise<StockWithData[] | null> {
       if (symbol) unique.set(symbol, doc);
     }
     const directory = unique.size ? await finnhub.symbols() : [];
-    const currencies = new Map<string, string>();
-    if (Array.isArray(directory)) {
-      for (const row of directory) {
-        if (isRecord(row) && typeof row.symbol === 'string' && typeof row.currency === 'string' &&
-            knownCurrencies.has(row.currency)) {
-          currencies.set(row.symbol, row.currency);
-        }
-      }
-    }
+    const currencies = directoryCurrencies(directory);
 
     return await Promise.all(Array.from(unique, async ([symbol, doc]) => {
       const [quote, profile, data] = await Promise.all([
@@ -81,15 +95,11 @@ export async function getWatchlist(): Promise<StockWithData[] | null> {
         (data.metricType === undefined || data.metricType === 'all') &&
         isRecord(data.metric) ? data.metric : {};
       const pe = metric.peTTM;
-      // Profile 2 reports in millions. Only label caps where the USD currencies agree.
-      const cap = isRecord(profile) && profile.ticker === symbol && profile.currency === 'USD' &&
-        (profile.marketCapCurrency === undefined || profile.marketCapCurrency === 'USD') &&
-        currency === 'USD' ? profile.marketCapitalization : undefined;
+      const cap = marketCapUsd(profile, symbol, currency);
       return {
         symbol, company: profileName(profile, symbol) ?? doc.company, addedAt: doc.addedAt, currency,
         ...parseQuote(quote),
-        marketCap: typeof cap === 'number' && cap > 0 && Number.isFinite(cap * 1e6)
-          ? formatMarketCapValue(cap * 1e6) : undefined,
+        marketCap: cap === undefined ? undefined : formatMarketCapValue(cap),
         peRatio: typeof pe === 'number' && Number.isFinite(pe) && pe > 0 ? pe.toFixed(2) : undefined,
       };
     }));
