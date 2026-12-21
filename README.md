@@ -69,6 +69,14 @@ Keep deployment secrets in the host's secret store. Use independent credentials 
 | `EARNINGS_REMINDERS_ENABLED` | Enable only with calendar access and configured mail |
 | `STOCKSENSE_ADMIN_IDS` | Exact trusted Better Auth IDs, comma separated |
 
+### Diagnose configuration before rollout
+
+Run `npm run check:config` in a shell with the intended server variables already exported. Use `npm run check:config -- --production` to check a deployment configuration locally. Production mode also applies under `NODE_ENV=production` or `RENDER=true`. The command checks the process environment only. It does not load Next.js environment files, contact providers, start jobs or print values. Keep credentials out of command arguments.
+
+Each finding lists the feature, missing names and corrective action. Blank required values count as missing. An empty array means no findings. Exit code 1 indicates missing core database, authentication or market settings, a legacy public key, invalid checked settings or incomplete enabled features. Production requires Resend, signed mail links and Inngest keys for the standard workflows. Local capture can omit mail links for web-only work. Disabled optional feeds, schedules, AI and administration are advisory. Presence cannot establish credential validity, sender verification, database access, feed entitlements or job synchronization. CI and builds need no production secrets. `npm test` exercises the checker with synthetic inputs.
+
+**Render recovery.** Search, quotes, profiles and news use only `FINNHUB_API_KEY`. A service with only `NEXT_PUBLIC_FINNHUB_API_KEY` skips requests even when browser charts work. For an approved repair, record the last good revision and configuration, rotate the potentially exposed key, set the replacement as a private server variable and remove the public name. Rebuild to replace client assets. Verify search and dashboard data in staging before rollout. Leave optional feeds disabled until access is confirmed. If checks regress, restore the known-good revision and compatible private settings using the rollback procedure below. Never restore the public variable or a revoked key.
+
 ## Staging and release runbook
 
 1. Record the candidate SHA, the previous known-good SHA, its configuration and synchronized functions. Require a passing Verify workflow and review dependency findings. Check the rotation checklist below and confirm the data and source permissions needed for the intended use.
