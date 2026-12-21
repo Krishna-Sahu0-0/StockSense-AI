@@ -154,7 +154,7 @@ export async function testQuota({ load, modules, fixture }) {
       }[path]);
     };
     let owner = 'A';
-    modules['@/lib/access'] = { ...saved['@/lib/access'], requireOwner: async () => owner };
+    modules['@/lib/better-auth/auth'] = { getSession: async () => ({ user: { id: owner } }) };
     modules['@/database/models/watchlist.model'] = { Watchlist: {
       find: ({ userId }) => ({ lean: async () => userId === 'A' ? [{ symbol: 'AAPL' }] : [] }),
     } };
@@ -166,7 +166,7 @@ export async function testQuota({ load, modules, fixture }) {
 
     const rows = await marketRows(dashboard);
     const cold = calls.length;
-    const stocks = await searchStocks('');
+    const { stocks } = await searchStocks('');
     const opened = calls.length;
     await resolveCompany('AAPL');
     const [data, news] = await Promise.all([insights('AAPL', Date.now()), getNews(['AAPL'])]);
@@ -180,10 +180,14 @@ export async function testQuota({ load, modules, fixture }) {
     assert.equal(news.status, 'available');
     assert.equal(stocks[0].isInWatchlist, true);
     owner = 'B';
-    assert.equal((await searchStocks(''))[0].isInWatchlist, false);
-    assert.equal((await searchStocks('AAPL'))[0].isInWatchlist, false);
+    assert.equal((await searchStocks('')).stocks[0].isInWatchlist, false);
+    assert.equal((await searchStocks('AAPL')).stocks[0].isInWatchlist, false);
     owner = 'A';
-    assert.equal((await searchStocks('AAPL'))[0].isInWatchlist, true);
+    assert.equal((await searchStocks('AAPL')).stocks[0].isInWatchlist, true);
+    modules['@/database/models/watchlist.model'].Watchlist.find = () => { throw new Error('SENTINEL_DB'); };
+    const partial = await searchStocks('AAPL');
+    assert.equal(partial.status, 'results');
+    assert.equal(partial.stocks[0].isInWatchlist, null);
     assert.equal(calls.length, 20);
     await testScheduler(load, fixture);
     await testPoll(load, modules, fixture);

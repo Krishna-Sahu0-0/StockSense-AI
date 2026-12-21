@@ -234,7 +234,7 @@ for (const session of [null, sessionFor('A', -1000), { ...sessionFor('A'), user:
     await assert.rejects(reads.getWatchlist(), /redirect \/sign-in/);
     await assert.rejects(reads.isSymbolInWatchlist('ABC'), /redirect \/sign-in/);
     await assert.rejects(watch.setWatchlistMembership('ABC', true), /redirect \/sign-in/);
-    await assert.rejects(market.searchStocks('ABC'), /redirect \/sign-in/);
+    assert.equal((await market.searchStocks('ABC')).status, 'signed_out');
 }
 assert.equal(queries, 0);
 api.getSession = async () => sessionFor('A');
@@ -260,8 +260,8 @@ for (providerOK of [false, true]) {
     assert.equal(list.length, 1);
     assert.equal(list[0].company, 'Alpha');
     outputs.push(stocks, list);
-    if (providerOK) assert.equal(stocks.length, 1);
-    else assert.equal(stocks, null);
+    assert.equal(stocks.status, providerOK ? 'results' : 'outage');
+    assert.equal(stocks.stocks.length, providerOK ? 1 : 0);
     assert.equal(list[0].currentPrice, providerOK ? 42 : undefined);
 }
 assert.equal((await watch.setWatchlistMembership('abc', false, 'B')).added, false);
@@ -286,7 +286,10 @@ const originalClient = modules['@/lib/finnhub'];
 modules['@/lib/finnhub'] = { ...originalClient, finnhub: {
     ...originalClient.finnhub,
     profile: async ticker => ticker === 'NVDA' ? { ticker, name: 'NVIDIA Corporation' } : {},
-    search: async () => ({ result: [
+    search: async query => ({ result: query === 'CAP' ? [
+        ...Array.from({ length: 17 }, (_, i) => ({ symbol: 'CAP' + i })),
+        { symbol: 'CAP' },
+    ] : [
         ...Array(18).fill({ symbol: ' jpm ', displaySymbol: 'JPM', description: 'JPMorgan Chase' }),
         { symbol: 'JPM.DE', displaySymbol: 'JPM', description: 'JPMorgan Chase', exchange: 'XETRA' },
         { symbol: 'NVDA', description: 'NVIDIA Corporation' },
@@ -303,7 +306,10 @@ api.getSession = async () => sessionFor('first');
 await save('nvda', true);
 assert.equal(rows.find(row => row.symbol === 'NVDA').company, 'NVIDIA Corporation');
 assert.equal(rows.find(row => row.symbol === 'JPM').company, 'JPMorgan Chase');
-const matches = await searchStocks('JPM');
+const { stocks: matches } = await searchStocks('  jpm  ');
+const { stocks: capped } = await searchStocks('CAP');
+assert.equal(capped.length, 15);
+assert.equal(capped[0].symbol, 'CAP');
 assert.deepEqual(Array.from(matches, stock => stock.symbol), ['JPM', 'JPM.DE', 'NVDA']);
 assert.equal(matches[0].exchange, 'Unavailable');
 assert.equal(matches[1].exchange, 'XETRA');
@@ -314,7 +320,7 @@ assert.equal((await reload.getWatchlist()).length, 0);
 assert.ok(pathsRefreshed.includes('/watchlist') && pathsRefreshed.includes('/stocks/NVDA'));
 api.getSession = async () => sessionFor('second');
 assert.equal(await reload.isSymbolInWatchlist('JPM'), true);
-const nvda = (await searchStocks('NVDA'))[0];
+const nvda = (await searchStocks('NVDA')).stocks[0];
 assert.equal(nvda.symbol, 'NVDA');
 assert.equal(nvda.isInWatchlist, false);
 await save('JPM', false);
@@ -329,7 +335,11 @@ assert.equal(config.env, undefined);
 assert.equal(config.publicRuntimeConfig, undefined);
 delete process.env.FINNHUB_API_KEY;
 const count = requests.length;
-assert.equal(await market.searchStocks('ABC'), null);
+assert.equal((await market.searchStocks('ABC')).status, 'outage');
+const offline = await market.searchStocks('NVIDIA');
+assert.equal(offline.status, 'outage');
+assert.deepEqual(Array.from(offline.stocks, row => row.symbol), ['NVDA']);
+assert.equal((await market.searchStocks('NVDIA')).stocks.length, 0);
 assert.equal(requests.length, count);
 
 // Background jobs have a private, projected reader independent of interactive cookies.

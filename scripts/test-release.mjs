@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MongoClient } from 'mongodb';
 import { chromium } from 'playwright';
-import { account, exerciseWatchlist, installProviders } from './release-fixtures.mjs';
+import { account, exerciseSearch, exerciseWatchlist, installProviders } from './release-fixtures.mjs';
 
 for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
     assert.ok(!existsSync(file), 'Run in a clean checkout without local environment files');
@@ -92,6 +92,19 @@ async function run() {
     const alice = await account(browser, base, 'alice', true);
     const bob = await account(browser, base, 'bob', false);
     console.log('Both accounts signed up, persisted and denied admin access');
+    await exerciseSearch(alice, base, calls);
+    await bob.goto(base + '/');
+    await bob.getByText('8 of 8').waitFor();
+    const bobCookies = await bob.context().cookies();
+    await bob.context().clearCookies();
+    await bob.keyboard.press('Control+k');
+    await bob.getByText('Your session ended.').waitFor();
+    await bob.getByRole('link', { name: 'Sign in', exact: true }).click();
+    await bob.waitForURL(base + '/sign-in');
+    assert.equal(denied.length, 0);
+    console.log('Search keyboard, mobile, fallback, retry, navigation and ended session passed');
+    if (process.argv.includes('--search-only')) return;
+    await bob.context().addCookies(bobCookies);
     await exerciseWatchlist(alice, bob, base);
     console.log('Two accounts, session reloads, admin denial, search, ownership, alerts, sentiment and quote outage passed');
 
