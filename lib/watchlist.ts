@@ -2,7 +2,7 @@ import 'server-only';
 import { safeError } from '@/lib/safe-error';
 import { requireOwner, normalizeSymbol, validSymbol } from '@/lib/access';
 import { Watchlist } from '@/database/models/watchlist.model';
-import { finnhub, isRecord } from '@/lib/finnhub';
+import { finnhub, finnhubResults, isRecord } from '@/lib/finnhub';
 import { formatMarketCapValue } from '@/lib/utils';
 
 const knownCurrencies = new Set(Intl.supportedValuesOf('currency'));
@@ -53,14 +53,45 @@ function profileName(profile: unknown, symbol: string) {
   if (isRecord(profile) && normalizeSymbol(profile.ticker) === symbol) return companyName(profile.name);
 }
 
-export async function resolveCompany(symbol: string) {
-  const name = profileName(await finnhub.profile(symbol), symbol);
-  if (name) return name;
-  const data = await finnhub.search(symbol);
-  if (isRecord(data) && Array.isArray(data.result)) {
-    const row = data.result.find(item => isRecord(item) && normalizeSymbol(item.symbol) === symbol);
-    if (isRecord(row)) return companyName(row.description);
+type Listing =
+  | { ok: true; company: string }
+  | { ok: false; code: 'UNVERIFIED_SYMBOL' | 'PROVIDER_UNAVAILABLE' | 'RATE_LIMITED' };
+
+export async function verifyListing(symbol: string): Promise<Listing> {
+  if (!validSymbol(symbol)) return { ok: false, code: 'UNVERIFIED_SYMBOL' };
+  const profile = await finnhubResults.profile(symbol);
+  const name = profile.status === 'ok' && profileName(profile.data, symbol);
+  if (name) return { ok: true, company: name };
+
+  const search = await finnhubResults.search(symbol);
+  if (search.status === 'ok' && isRecord(search.data) && Array.isArray(search.data.result)) {
+    for (const row of search.data.result) {
+      if (!isRecord(row) || normalizeSymbol(row.symbol) !== symbol) continue;
+      const description = companyName(row.description);
+      if (description) return { ok: true, company: description };
+    }
   }
+
+  // The server's US directory also works from its existing unexpired cache.
+  const directory = await finnhubResults.symbols();
+  if (directory.status === 'ok' && Array.isArray(directory.data)) {
+    for (const row of directory.data) {
+      if (!isRecord(row) || 'error' in row || normalizeSymbol(row.symbol) !== symbol ||
+          typeof row.currency !== 'string' || !knownCurrencies.has(row.currency)) continue;
+      return { ok: true, company: companyName(row.description) ?? symbol };
+    }
+  }
+  const sources = [profile, search, directory];
+  if (sources.some(source => source.status === 'local_throttle' || source.status === 'http_429')) {
+    return { ok: false, code: 'RATE_LIMITED' };
+  }
+  const failed = sources.some(source => source.status !== 'ok' && source.status !== 'empty');
+  return { ok: false, code: failed ? 'PROVIDER_UNAVAILABLE' : 'UNVERIFIED_SYMBOL' };
+}
+
+export async function resolveCompany(symbol: string) {
+  const listing = await verifyListing(symbol);
+  return listing.ok ? listing.company : undefined;
 }
 
 export async function isSymbolInWatchlist(symbol: string) {
