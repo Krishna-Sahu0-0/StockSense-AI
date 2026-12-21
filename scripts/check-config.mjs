@@ -1,0 +1,117 @@
+const legacy = 'NEXT_PUBLIC_FINNHUB_API_KEY';
+const origin = value => /^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value) && URL.canParse(value);
+const secure = value => origin(value) && /^https:/i.test(value);
+const mailbox = value => /^[a-z0-9_+.-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value);
+
+function hasSessions(value) {
+  try {
+    const sessions = JSON.parse(value);
+    return Array.isArray(sessions) && sessions.every(({ opensAt, closesAt, symbols }) =>
+      Number.isSafeInteger(opensAt) && Number.isSafeInteger(closesAt) &&
+      opensAt < closesAt && closesAt - opensAt <= 86400 &&
+      Array.isArray(symbols) && symbols.length && symbols.every(s => typeof s === 'string' && s.trim())
+    ) && sessions.some(session => session.closesAt > Date.now() / 1000);
+  } catch {
+    return false;
+  }
+}
+
+// Only static labels, variable names and instructions may cross this boundary.
+export function diagnose(env, production = false) {
+  try {
+    production ||= env.NODE_ENV === 'production' || env.RENDER === 'true';
+    const rows = [];
+    let failed = false;
+    const present = key => Boolean(env[key]?.trim());
+    function report(feature, keys, action, required = true) {
+      const missing = keys.filter(key => !present(key));
+      if (keys.length && !missing.length) return;
+      rows.push({ feature, missing, action });
+      failed ||= required;
+    }
+
+    if (Object.hasOwn(env, legacy)) {
+      report('Market data', [], 'Remove NEXT_PUBLIC_FINNHUB_API_KEY, rotate the key and rebuild with FINNHUB_API_KEY.');
+    }
+    report('Database', ['MONGODB_URI'], 'Set a transaction-capable MongoDB URI with a database name.');
+    report('Authentication', ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL'], 'Set an independent random secret and the exact app origin.');
+    if (present('BETTER_AUTH_URL') && !(production ? secure : origin)(env.BETTER_AUTH_URL)) {
+      report('Authentication', [], 'Correct BETTER_AUTH_URL to an app origin. Production requires HTTPS.');
+    }
+    report('Market data', ['FINNHUB_API_KEY'], 'Set the private Finnhub key on the server for search, quotes and news.');
+    function enabled(feature, key) {
+      if (env[key] === 'true') return true;
+      const invalid = Boolean(env[key]) && env[key] !== 'false';
+      report(feature, [], invalid ? 'Use true or false for ' + key + '.' :
+        'Leave ' + key + ' disabled unless its prerequisites are verified.', invalid);
+      return false;
+    }
+    enabled('Optional filings', 'FINNHUB_FILINGS');
+    enabled('Optional analysts', 'FINNHUB_ANALYSTS');
+    const earnings = enabled('Optional earnings', 'FINNHUB_EARNINGS');
+    if (enabled('Earnings reminders', 'EARNINGS_REMINDERS_ENABLED') && !earnings) {
+      report('Earnings reminders', [], 'Verify calendar access and enable FINNHUB_EARNINGS or disable reminders.');
+    }
+    const alerts = enabled('Alert schedule', 'ALERT_SCHEDULE_ENABLED');
+    if (alerts) {
+      report('Alert schedule', ['ALERT_SESSION_WINDOWS'], 'Supply verified exchange sessions.');
+      if (present('ALERT_SESSION_WINDOWS') && !hasSessions(env.ALERT_SESSION_WINDOWS)) {
+        report('Alert schedule', [], 'Correct ALERT_SESSION_WINDOWS and include current or future sessions.');
+      }
+      if (env.ALERT_POLL_MINUTES && ![5, 10, 15, 30].includes(Number(env.ALERT_POLL_MINUTES))) {
+        report('Alert schedule', [], 'Set ALERT_POLL_MINUTES to 5, 10, 15 or 30.');
+      }
+    }
+    report('AI', ['GEMINI_API_KEY'], 'Set for sentiment and personalization or keep text fallbacks.', false);
+    if (present('GEMINI_API_KEY')) {
+      if (env.GEMINI_SENTIMENT_MODEL && !/^gemini-[a-z0-9.-]{1,80}$/.test(env.GEMINI_SENTIMENT_MODEL)) {
+        report('AI', [], 'Correct GEMINI_SENTIMENT_MODEL or unset it to use the default.');
+      }
+      const timeout = Number(env.WELCOME_AI_TIMEOUT_MS);
+      if (env.WELCOME_AI_TIMEOUT_MS && (!Number.isInteger(timeout) || timeout < 100 || timeout > 5000)) {
+        report('AI', [], 'Set WELCOME_AI_TIMEOUT_MS between 100 and 5000 or unset it.');
+      }
+    }
+    report('Admin', ['STOCKSENSE_ADMIN_IDS'], 'Leave empty to deny access or allow only trusted account IDs.', false);
+    if (present('STOCKSENSE_ADMIN_IDS') && !env.STOCKSENSE_ADMIN_IDS.split(',').every(id => /^[\w-]{1,128}$/.test(id.trim()))) {
+      report('Admin', [], 'Correct STOCKSENSE_ADMIN_IDS to comma-separated account IDs.');
+    }
+
+    const jobs = production || alerts || env.EARNINGS_REMINDERS_ENABLED === 'true';
+    if (production || !['true', '1'].includes(env.INNGEST_DEV)) {
+      report('Inngest scheduling', ['INNGEST_EVENT_KEY', 'INNGEST_SIGNING_KEY'], 'Provision matching keys and sync functions.', jobs);
+    }
+    if (production && (env.INNGEST_DEV || env.INNGEST_BASE_URL)) {
+      report('Inngest scheduling', [], 'Unset INNGEST_DEV and INNGEST_BASE_URL in production.');
+    }
+    const transport = env.MAIL_TRANSPORT || (production ? 'resend' : 'capture');
+    if (transport === 'resend') {
+      report('Mail', ['MAIL_FROM', 'RESEND_API_KEY'], 'Configure Resend with a verified sender and sending key.');
+      if (present('MAIL_FROM') && (!mailbox(env.MAIL_FROM.trim()) || /@resend\.dev$/i.test(env.MAIL_FROM.trim()))) {
+        report('Mail', [], 'Set MAIL_FROM to one address on your verified domain.');
+      }
+    } else if (!production && transport === 'gmail') {
+      report('Mail', ['NODEMAILER_EMAIL', 'NODEMAILER_PASSWORD'], 'Set local Gmail credentials or use capture.');
+    } else if (production || transport !== 'capture') {
+      report('Mail', [], 'Use resend in production. Only local development supports capture or gmail.');
+    }
+    report('Mail links', ['MAIL_APP_URL', 'MAIL_UNSUBSCRIBE_SECRET'], 'Supply the HTTPS origin and a separate signing secret for messages.', jobs || transport !== 'capture');
+    if (present('MAIL_APP_URL') && (!secure(env.MAIL_APP_URL) ||
+        (production && secure(env.BETTER_AUTH_URL) && new URL(env.MAIL_APP_URL).origin !== new URL(env.BETTER_AUTH_URL).origin))) {
+      report('Mail links', [], 'Set MAIL_APP_URL to the HTTPS application origin.');
+    }
+    if (present('MAIL_UNSUBSCRIBE_SECRET') && (env.MAIL_UNSUBSCRIBE_SECRET.trim().length < 32 ||
+        env.MAIL_UNSUBSCRIBE_SECRET === env.BETTER_AUTH_SECRET)) {
+      report('Mail links', [], 'Use an independent MAIL_UNSUBSCRIBE_SECRET of at least 32 characters.');
+    }
+    return { rows, failed };
+  } catch {
+    return { rows: [{ feature: 'Configuration', missing: [], action: 'Check environment access and retry.' }], failed: true };
+  }
+}
+
+if (import.meta.main) {
+  const result = diagnose(process.env, process.argv.includes('--production'));
+  console.log(JSON.stringify(result.rows, null, 2));
+  process.exitCode = Number(result.failed);
+}
