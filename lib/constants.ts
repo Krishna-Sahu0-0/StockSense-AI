@@ -141,13 +141,25 @@ export const QUOTE_GROUPS = [
 
 export const MARKET_UNIVERSE = ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V'];
 
-function chartSymbol(symbol: string) {
-    const known = MARKET_OVERVIEW_WIDGET_CONFIG.tabs.flatMap(tab => tab.symbols)
-        .find(item => item.s.endsWith(':' + symbol));
-    return known?.s ?? symbol;
+export function chartSymbol(symbol: string | undefined, directory?: unknown) {
+    if (!symbol) return;
+    if (/^(NYSE|NASDAQ):[A-Z][A-Z0-9.-]{0,23}$/.test(symbol)) return symbol;
+    if (!/^[A-Z][A-Z0-9.-]{0,23}$/.test(symbol)) return;
+    const listings = new Set(MARKET_OVERVIEW_WIDGET_CONFIG.tabs.flatMap(tab => tab.symbols)
+        .filter(item => item.s.endsWith(':' + symbol)).map(item => item.s));
+    if (symbol === 'NVDA') listings.add('NASDAQ:NVDA');
+    if (Array.isArray(directory)) {
+        for (const row of directory) {
+            if (row?.symbol !== symbol) continue;
+            if (row.mic === 'XNAS') listings.add('NASDAQ:' + symbol);
+            else if (row.mic === 'XNYS') listings.add('NYSE:' + symbol);
+            else if (row.mic) return;
+        }
+    }
+    if (listings.size === 1) return [...listings][0];
 }
 
-export const SYMBOL_INFO_WIDGET_CONFIG = (symbol: string) => ({
+export const SYMBOL_INFO_WIDGET_CONFIG = (symbol: string | undefined) => ({
     symbol: chartSymbol(symbol),
     colorTheme: 'dark',
     isTransparent: true,
@@ -156,7 +168,7 @@ export const SYMBOL_INFO_WIDGET_CONFIG = (symbol: string) => ({
     height: 170,
 });
 
-export const CANDLE_CHART_WIDGET_CONFIG = (symbol: string) => ({
+export const CANDLE_CHART_WIDGET_CONFIG = (symbol: string | undefined) => ({
     allow_symbol_change: false,
     calendar: false,
     details: true,
@@ -182,7 +194,7 @@ export const CANDLE_CHART_WIDGET_CONFIG = (symbol: string) => ({
     height: 600,
 });
 
-export const BASELINE_WIDGET_CONFIG = (symbol: string) => ({
+export const BASELINE_WIDGET_CONFIG = (symbol: string | undefined) => ({
     allow_symbol_change: false,
     calendar: false,
     details: false,
@@ -208,34 +220,35 @@ export const BASELINE_WIDGET_CONFIG = (symbol: string) => ({
     height: 600,
 });
 
-export const TECHNICAL_ANALYSIS_WIDGET_CONFIG = (symbol: string) => ({
+export const TECHNICAL_ANALYSIS_WIDGET_CONFIG = (symbol: string | undefined) => ({
     symbol: chartSymbol(symbol),
     colorTheme: 'dark',
     isTransparent: true,
     locale: 'en',
     width: '100%',
-    height: 400,
-    interval: '1h',
-    largeChartUrl: '',
+    height: '100%',
+    interval: '15m',
+    showIntervalTabs: true,
+    displayMode: 'single',
 });
 
-export const COMPANY_PROFILE_WIDGET_CONFIG = (symbol: string) => ({
+export const COMPANY_PROFILE_WIDGET_CONFIG = (symbol: string | undefined) => ({
     symbol: chartSymbol(symbol),
     colorTheme: 'dark',
     isTransparent: true,
     locale: 'en',
     width: '100%',
-    height: 440,
+    height: '100%',
 });
 
-export const COMPANY_FINANCIALS_WIDGET_CONFIG = (symbol: string) => ({
+export const COMPANY_FINANCIALS_WIDGET_CONFIG = (symbol: string | undefined) => ({
     symbol: chartSymbol(symbol),
     colorTheme: 'dark',
     isTransparent: true,
     locale: 'en',
     width: '100%',
-    height: 464,
-    displayMode: 'regular',
+    height: '100%',
+    displayMode: 'adaptive',
     largeChartUrl: '',
 });
 

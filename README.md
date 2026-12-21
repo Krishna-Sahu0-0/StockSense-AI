@@ -319,7 +319,27 @@ true in the server environment. Each defaults to false.
 
 Disabled, denied and incomplete feeds display as unavailable. Live entitlements,
 coverage and third-party iframe contents require independent verification.
-TradingView script errors and missing frames offer a retry after a failed load.
+Each stock panel offers its own retry and a TradingView symbol link when the
+exchange is verified. An embedded error can render inside a cross-origin
+iframe even when the script and frame loaded successfully.
+
+#### Manual TradingView check
+
+On an authorized staging site with external widgets enabled, repeat at 1440px
+desktop and 390px phone width. Record browser, width, time, symbol and the
+visible result for each panel.
+
+1. Open AAPL, JPM and NVDA. Check the listing against NASDAQ:AAPL, NYSE:JPM
+   and NASDAQ:NVDA. Check symbol info, candlesticks and the baseline chart
+   for the correct company, axes and plotted data.
+2. Inspect technical analysis for interval controls and ratings, company
+   profile for the correct business description and financials for figures
+   and reporting periods. Record blank panels and provider errors individually.
+3. Retry one panel and verify neighboring charts retain their state. Follow
+   its provider link and verify the destination symbol. Check phone scrolling
+   and that controls fit within the viewport.
+4. Switch quickly from AAPL to JPM to NVDA and back. Check for a single
+   current instrument in each panel after delayed embeds finish.
 
 For an intentional rollout, verify both earnings queries and the existing
 Inngest, mail and unsubscribe settings, set `EARNINGS_REMINDERS_ENABLED=true`

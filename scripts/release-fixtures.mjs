@@ -282,6 +282,64 @@ export async function exerciseSearch(page, base, calls) {
     }
 }
 
+export async function exerciseWidgets(page, base) {
+    const scripts = 'https://s3.tradingview.com/external-embedding/embed-widget-*.js';
+    let blocked = true;
+    await page.route(scripts, async route => {
+        const url = route.request().url();
+        if (blocked && url.endsWith('symbol-profile.js')) return route.abort();
+        await route.fulfill({ contentType: 'application/javascript', body: `
+            (() => {
+                const script = document.currentScript;
+                const host = script.parentElement;
+                const settings = JSON.parse(script.textContent);
+                const frame = document.createElement('iframe');
+                frame.dataset.symbol = settings.symbol;
+                frame.dataset.script = script.src.split('/').pop();
+                frame.setAttribute('sandbox', '');
+                frame.srcdoc = '<p>Internal provider error</p>';
+                setTimeout(() => host.firstElementChild.append(frame),
+                    script.src.endsWith('financials.js') ? 1200 : 0);
+            })();
+        ` });
+    });
+    const panel = name => page.getByRole('region', { name, exact: true });
+    await page.goto(base + '/stocks/AAPL');
+    const profile = panel('Company profile');
+    await profile.getByText('TradingView widget unavailable.').waitFor();
+    await panel('Technical analysis').locator('iframe').waitFor();
+    const technical = await panel('Technical analysis').locator('iframe').elementHandle();
+    blocked = false;
+    await profile.getByRole('button', { name: 'Retry Company profile' }).click();
+    await profile.locator('iframe[data-symbol="NASDAQ:AAPL"]').waitFor();
+    assert.ok(await technical.evaluate(frame => frame.isConnected));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const [symbol, id] of [['JPM', 'NYSE:JPM'], ['NVDA', 'NASDAQ:NVDA']]) {
+        await page.keyboard.press('Control+k');
+        await page.getByPlaceholder('Search stocks...').fill(symbol);
+        await page.locator('[role="option"][data-value="' + symbol + '" i]').click();
+        await page.waitForURL(base + '/stocks/' + symbol);
+        await profile.locator('iframe[data-symbol="' + id + '"]').waitFor();
+    }
+    await panel('Financials').locator('iframe[data-symbol="NASDAQ:NVDA"]').waitFor();
+    const expected = [
+        ['Symbol info', 'symbol-info'], ['Candlestick chart', 'advanced-chart'],
+        ['Baseline chart', 'advanced-chart'], ['Technical analysis', 'technical-analysis'],
+        ['Company profile', 'symbol-profile'], ['Financials', 'financials'],
+    ];
+    assert.equal(await page.locator('iframe').count(), expected.length);
+    for (const [title, script] of expected) {
+        const region = panel(title);
+        const frame = region.locator('iframe');
+        assert.equal(await frame.getAttribute('data-script'), 'embed-widget-' + script + '.js');
+        assert.equal(await frame.getAttribute('data-symbol'), 'NASDAQ:NVDA');
+        assert.ok(await frame.evaluate(node => node.contentDocument === null));
+        assert.equal(await region.getByRole('link').getAttribute('href'), 'https://www.tradingview.com/symbols/NASDAQ-NVDA/');
+        assert.ok(await region.getByRole('button', { name: 'Retry ' + title }).isVisible());
+    }
+    console.log('Blocked profile, independent retry, delayed and opaque frames, AAPL/JPM/NVDA navigation passed');
+}
+
 export async function exerciseNotifications(page, base, db) {
     await page.setViewportSize({ width: 390, height: 600 });
     const account = page.getByRole('button', { name: 'Account menu' });

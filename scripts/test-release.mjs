@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MongoClient } from 'mongodb';
 import { chromium } from 'playwright';
-import { account, exerciseMembership, exerciseNotifications, exerciseSearch, exerciseWatchlist, installProviders } from './release-fixtures.mjs';
+import { account, exerciseMembership, exerciseNotifications, exerciseSearch, exerciseWatchlist, exerciseWidgets, installProviders } from './release-fixtures.mjs';
 
 for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
     assert.ok(!existsSync(file), 'Run in a clean checkout without local environment files');
@@ -156,6 +156,8 @@ async function run() {
     assert.equal(denied.length, 0);
     console.log('Local Inngest sync, captured welcome, alert, earnings, fallback digest and confirmed unsubscribe passed');
     await exerciseNotifications(alice, base, db);
+    await exerciseWidgets(alice, base);
+    assert.equal(denied.length, 0);
 }
 
 try {
