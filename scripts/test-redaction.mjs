@@ -4,6 +4,7 @@ import { article, testNotifications } from './test-notifications.mjs';
 import { ObjectId } from 'mongodb';
 import { testMail } from './test-mail.mjs';
 import { testMarket } from './test-market.mjs';
+import { testQuota } from './test-quota.mjs';
 import { testFinnhub } from './test-finnhub.mjs';
 import { testInsights } from './test-insights.mjs';
 import { testSentiment } from './test-sentiment.mjs';
@@ -49,7 +50,7 @@ const modules = {
     clsx: {}, 'tailwind-merge': {},
 };
 const fixture = {
-    Buffer, Response, URL, URLSearchParams, AbortSignal, setTimeout,
+    Buffer, Response, URL, URLSearchParams, AbortSignal, setTimeout, clearTimeout,
     process: { env: process.env, exit: code => { fixture.exitCode = code; } },
     console: { log: capture, error: capture, warn: capture, info: capture, debug: capture },
     global: {},
@@ -320,6 +321,7 @@ await save('JPM', false);
 modules['@/lib/finnhub'] = originalClient;
 modules['@/lib/watchlist'] = reads;
 api.getSession = async () => sessionFor('A');
+await testQuota({ load, modules, fixture });
 await testMarket({ load, modules, fixture });
 await testInsights({ load, modules, fixture });
 const config = (await load('next.config.ts')).default;

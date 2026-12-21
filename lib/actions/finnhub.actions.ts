@@ -19,12 +19,18 @@ export async function searchStocks(query = ''): Promise<StockWithWatchlistStatus
     if (!isRecord(data) || !Array.isArray(data.result)) return null;
     results = data.result;
   } else {
-    results = await Promise.all(Array.from(new Set(POPULAR_STOCK_SYMBOLS)).slice(0, 10).map(async symbol => {
-      const profile = await finnhub.profile(symbol);
-      if (!isRecord(profile) || normalizeSymbol(profile.ticker) !== symbol || !profile.name) return;
-      return { symbol, description: profile.name, exchange: profile.exchange, type: 'Common Stock' };
-    }));
-    if (results.every(row => !row)) return null;
+    // Share the dashboard directory, never the owner's saved flags.
+    const directory = await finnhub.symbols();
+    if (!Array.isArray(directory)) return null;
+    const popular = Array.from(new Set(POPULAR_STOCK_SYMBOLS)).slice(0, 10);
+    const matches = new Map<string, unknown>();
+    for (const row of directory) {
+      const symbol = isRecord(row) && normalizeSymbol(row.symbol);
+      if (symbol && popular.includes(symbol)) matches.set(symbol, row);
+      if (matches.size === popular.length) break;
+    }
+    results = popular.map(symbol => matches.get(symbol));
+    if (!matches.size) return null;
   }
 
   const unique = new Map<string, Stock>();
