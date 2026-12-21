@@ -1,11 +1,11 @@
 import { Suspense } from 'react';
 import MarketTable from '@/components/MarketTable';
+import GroupedQuotes from '@/components/GroupedQuotes';
 import { marketRows } from '@/lib/insights';
 import { requireOwner } from '@/lib/access';
 import TradingViewWidget from "@/components/TradingViewWidget";
 import {
     HEATMAP_WIDGET_CONFIG,
-    MARKET_DATA_WIDGET_CONFIG,
     MARKET_OVERVIEW_WIDGET_CONFIG
 } from "@/lib/constants";
 import { dashboardContent } from '@/lib/admin';
@@ -92,12 +92,8 @@ const Home = () => {
                         <TopStories />
                     </Suspense>
                 </div>
-                <div className="h-full md:col-span-1 xl:col-span-2">
-                    <TradingViewWidget
-                        scriptUrl={`${scriptUrl}market-quotes.js`}
-                        config={MARKET_DATA_WIDGET_CONFIG}
-                        height={600}
-                    />
+                <div className="min-w-0 md:col-span-1 xl:col-span-2">
+                    <GroupedQuotes />
                 </div>
             </section>
         </div>
