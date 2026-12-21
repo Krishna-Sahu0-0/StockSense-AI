@@ -77,6 +77,12 @@ Each finding lists the feature, missing names and corrective action. Blank requi
 
 **Render recovery.** Search, quotes, profiles and news use only `FINNHUB_API_KEY`. A service with only `NEXT_PUBLIC_FINNHUB_API_KEY` skips requests even when browser charts work. For an approved repair, record the last good revision and configuration, rotate the potentially exposed key, set the replacement as a private server variable and remove the public name. Rebuild to replace client assets. Verify search and dashboard data in staging before rollout. Leave optional feeds disabled until access is confirmed. If checks regress, restore the known-good revision and compatible private settings using the rollback procedure below. Never restore the public variable or a revoked key.
 
+### Finnhub diagnostics
+
+The server-only `finnhubResults` client distinguishes unavailable configuration, invalid symbols, disabled feeds, local limits, HTTP failures, timeouts, network errors, provider error envelopes, malformed data and empty results. Existing `finnhub` callers still receive raw data or `undefined`. Only validated, nonempty responses enter the cache. Server warnings group repeated failures for one minute per process, with one shared warning for a missing key. A provider 429 can cause subsequent local throttling.
+
+For an explicitly authorized staging check, inject a separate `FINNHUB_STAGING_API_KEY` into the shell and run `npm run probe:finnhub -- --staging`. This CLI makes up to three requests for NVDA search, AAPL profile and AAPL quote. It stops on 401 or 429 and prints only check names and statuses. It never loads environment files or falls back to the application key. A passing shape check does not establish quote freshness or access to optional feeds. Use `npm test` for offline coverage.
+
 ## Staging and release runbook
 
 1. Record the candidate SHA, the previous known-good SHA, its configuration and synchronized functions. Require a passing Verify workflow and review dependency findings. Check the rotation checklist below and confirm the data and source permissions needed for the intended use.
