@@ -106,10 +106,9 @@ declare global {
 
     type WatchlistButtonProps = {
         symbol: string;
-        isInWatchlist: boolean;
+        isInWatchlist: boolean | null;
         showTrashIcon?: boolean;
         type?: 'button' | 'icon';
-        onRemove?: (symbol: string) => void;
     };
 
     type SelectedStock = {

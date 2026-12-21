@@ -47,6 +47,18 @@ export async function testMarket({ load, modules, fixture }) {
     }
     await getWatchlist();
     assert.equal(paths.length, 7);
+    const reject = async () => { throw new Error('SENTINEL_FAILURE'); };
+    const original = modules['@/lib/finnhub'].finnhub;
+    modules['@/lib/finnhub'].finnhub = { ...original, symbols: reject, quote: reject, metrics: reject, profile: reject };
+    const degraded = await load('lib/watchlist.ts');
+    const retained = await degraded.getWatchlist();
+    assert.deepEqual(Array.from(retained, row => row.symbol), ['AAPL', 'XYZ']);
+    assert.ok(retained.every(row => row.quoteStatus === 'unavailable' && row.peRatio === undefined));
+    modules['@/database/models/watchlist.model'].Watchlist.find = () => ({ lean: reject });
+    modules['@/database/models/watchlist.model'].Watchlist.exists = reject;
+    assert.equal(await degraded.getWatchlist(), null);
+    assert.equal(await degraded.isSymbolInWatchlist('AAPL'), null);
+    modules['@/lib/finnhub'].finnhub = original;
     modules['@/database/models/watchlist.model'] = model;
 
     const story = { headline: 'Fixture', summary: 'Summary', datetime: now, url: 'https://example.org/story' };

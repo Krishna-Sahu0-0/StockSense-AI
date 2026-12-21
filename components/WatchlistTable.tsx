@@ -1,21 +1,16 @@
 "use client";
 
-import { useOptimistic } from "react";
 import { SearchTrigger } from "@/components/SearchCommand";
 import Link from "next/link";
 import { AlertEditor, AlertPanel } from "@/components/WatchlistAlerts";
-import WatchlistButton from "@/components/WatchlistButton";
+import WatchlistButton, { WatchlistRetry } from "@/components/WatchlistButton";
 import { WATCHLIST_TABLE_HEADER } from "@/lib/constants";
 import { formatChangePercent, formatPrice, getChangeColorClass } from "@/lib/utils";
 
 const WatchlistTable = ({ watchlist, alerts, empty, children }: WatchlistTableProps) => {
-  const [visible, remove] = useOptimistic(watchlist, (items, symbol: string) =>
-    items.filter(item => item.symbol !== symbol)
-  );
-
   return (
     <div className="watchlist-page">
-      {!visible.length ? empty : (
+      {!watchlist.length ? empty : (
         <section className="watchlist-main min-w-0">
           <div className="watchlist-header">
             <div>
@@ -29,18 +24,20 @@ const WatchlistTable = ({ watchlist, alerts, empty, children }: WatchlistTablePr
             </SearchTrigger>
           </div>
 
-          <Rows watchlist={visible} onRemove={remove} />
+          {watchlist.some(item => item.quoteStatus === "unavailable") &&
+            <WatchlistRetry message="Some quotes are unavailable." />}
+          <Rows watchlist={watchlist} />
         </section>
       )}
       <aside className="watchlist-sidebar min-w-0">
-        <AlertPanel alerts={alerts} stocks={visible} />
-        {visible.length > 0 && children}
+        <AlertPanel alerts={alerts} stocks={watchlist} />
+        {watchlist.length > 0 && children}
       </aside>
     </div>
   );
 };
 
-function Rows({ watchlist, onRemove }: { watchlist: StockWithData[]; onRemove: (symbol: string) => void }) {
+function Rows({ watchlist }: { watchlist: StockWithData[] }) {
 
   const formatNumeric = (value?: string | number) => {
     if (value === undefined || value === null || value === "") return "—";
@@ -106,7 +103,6 @@ function Rows({ watchlist, onRemove }: { watchlist: StockWithData[]; onRemove: (
               <td className="table-cell px-4 py-3 text-right">
                 <WatchlistButton
                   symbol={item.symbol}
-                  onRemove={onRemove}
                   isInWatchlist
                   type="icon"
                 />

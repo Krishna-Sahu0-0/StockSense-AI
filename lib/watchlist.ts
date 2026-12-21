@@ -100,7 +100,16 @@ export async function isSymbolInWatchlist(symbol: string) {
   try {
     return Boolean(await Watchlist.exists({ userId, symbol }));
   } catch {
-    throw safeError('watchlist.contains', 'REQUEST_FAILED');
+    safeError('watchlist.contains', 'REQUEST_FAILED');
+    return null;
+  }
+}
+
+export async function optionalData(read: () => Promise<unknown>) {
+  try {
+    return await read();
+  } catch {
+    return undefined;
   }
 }
 
@@ -114,12 +123,14 @@ export async function getWatchlist(): Promise<StockWithData[] | null> {
       const symbol = normalizeSymbol(doc.symbol);
       if (symbol) unique.set(symbol, doc);
     }
-    const directory = unique.size ? await finnhub.symbols() : [];
+    const directory = unique.size ? await optionalData(() => finnhub.symbols()) : [];
     const currencies = directoryCurrencies(directory);
 
     return await Promise.all(Array.from(unique, async ([symbol, doc]) => {
       const [quote, profile, data] = await Promise.all([
-        finnhub.quote(symbol), finnhub.profile(symbol), finnhub.metrics(symbol),
+        optionalData(() => finnhub.quote(symbol)),
+        optionalData(() => finnhub.profile(symbol)),
+        optionalData(() => finnhub.metrics(symbol)),
       ]);
       const currency = currencies.get(symbol);
       const metric = isRecord(data) && (data.symbol === undefined || data.symbol === symbol) &&
