@@ -6,10 +6,43 @@ import TradingViewWidget from "@/components/TradingViewWidget";
 import {
     HEATMAP_WIDGET_CONFIG,
     MARKET_DATA_WIDGET_CONFIG,
-    MARKET_OVERVIEW_WIDGET_CONFIG,
-    TOP_STORIES_WIDGET_CONFIG
+    MARKET_OVERVIEW_WIDGET_CONFIG
 } from "@/lib/constants";
 import { dashboardContent } from '@/lib/admin';
+import { getNews } from '@/lib/news';
+
+const storiesCard = "h-[600px] overflow-y-auto rounded-xl border border-gray-600 bg-gray-800 p-5";
+
+async function TopStories() {
+    await requireOwner('read');
+    const feed = await getNews([], { httpsOnly: true }).catch(() => null);
+    const status = feed?.status ?? 'unavailable';
+    const messages = {
+        unavailable: 'Market news is temporarily unavailable.',
+        stale: 'No recent market stories. The latest articles are older than five days.',
+        empty: 'No market stories were published in this feed.',
+    };
+    return (
+        <section aria-label="Top Stories" className={storiesCard}>
+            <h2 className="text-xl font-semibold text-white">Top Stories</h2>
+            <p className="mt-1 text-sm">Market news via Finnhub</p>
+            {feed?.status === 'available' ? (
+                <ul className="mt-4 divide-y divide-gray-600">
+                    {feed.articles.map(article => {
+                        const published = new Date(article.datetime * 1000).toISOString();
+                        return <li key={article.id} className="space-y-1 py-3 wrap-anywhere">
+                            <p className="text-sm">{article.source} · <time dateTime={published}>
+                                {published.slice(0, 16).replace('T', ' ')} UTC
+                            </time></p>
+                            <a className="font-medium text-white underline underline-offset-4 hover:text-teal-300"
+                                href={article.url} target="_blank" rel="noopener noreferrer">{article.headline}</a>
+                        </li>;
+                    })}
+                </ul>
+            ) : <p role="status" className="mt-4">{messages[status === 'available' ? 'unavailable' : status]}</p>}
+        </section>
+    );
+}
 
 async function Market() {
     await requireOwner('read');
@@ -55,11 +88,9 @@ const Home = () => {
           </section>
             <section className="grid w-full gap-8 home-section">
                 <div className="h-full md:col-span-1 xl:col-span-1">
-                    <TradingViewWidget
-                        scriptUrl={`${scriptUrl}timeline.js`}
-                        config={TOP_STORIES_WIDGET_CONFIG}
-                        height={600}
-                    />
+                    <Suspense fallback={<div className={storiesCard}><p role="status">Loading top stories…</p></div>}>
+                        <TopStories />
+                    </Suspense>
                 </div>
                 <div className="h-full md:col-span-1 xl:col-span-2">
                     <TradingViewWidget

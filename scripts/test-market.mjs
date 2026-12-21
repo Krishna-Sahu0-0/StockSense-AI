@@ -86,6 +86,30 @@ export async function testMarket({ load, modules, fixture }) {
     assert.equal((await (await news(invalid.map(url => ({ ...story, url }))))()).articles.length, 0);
     assert.equal((await (await news([{ ...story, datetime: now - 604800 }]))()).status, 'stale');
 
+    const originalUrl = 'https://example.org/markets/story?edition=us&id=42&utm_source=feed';
+    const dashboardNews = async rows => (await news(rows))([], { httpsOnly: true });
+    const rejected = [
+        ...invalid,
+        'http://example.org/markets/story',
+        'https:///example.org/markets/story',
+        'https://example.org/markets/%zz',
+        'https://example.org/',
+        'https://example.org/embed-widget/timeline/undefined/news/story',
+        'https://example.org/embed-widget/timeline/%75ndefined/news/story',
+    ].map(url => ({ ...story, url }));
+    const dashboard = await dashboardNews([
+        ...rejected,
+        { ...story, url: originalUrl },
+        { ...story, url: 'https://example.org/markets/story?id=42&edition=us&gclid=duplicate' },
+    ]);
+    assert.equal(dashboard.source, 'general');
+    assert.equal(dashboard.status, 'available');
+    assert.equal(dashboard.partial, true);
+    assert.deepEqual(Array.from(dashboard.articles, item => item.url), [originalUrl]);
+    assert.equal((await dashboardNews(rejected)).status, 'unavailable');
+    assert.equal((await dashboardNews([])).status, 'empty');
+    assert.equal((await dashboardNews([{ ...story, datetime: now - 604800 }])).status, 'stale');
+
     let calls = 0;
     const limited = await client(async () => {
         calls++;
