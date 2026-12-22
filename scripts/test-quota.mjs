@@ -106,10 +106,10 @@ async function testPoll(load, modules, fixture) {
   modules['@/lib/inngest/alert-delivery'] = {
     dueAlerts: async () => [], activeSymbols: async () => ['AAPL'], activeRules: async () => [{ id: 'fixture' }],
   };
-  modules['@/lib/alert-polling'] = {
-    pollMinutes: () => 15,
-    openSymbols: () => [{ symbol: 'AAPL', session: { opensAt: start - 3600, closesAt: start + 3600 } }],
-  };
+  fixture.process.env.ALERT_SESSION_WINDOWS = JSON.stringify([
+    { symbols: ['AAPL'], opensAt: start - 3600, closesAt: start + 3600 },
+  ]);
+  modules['@/lib/alert-polling'] = await load('lib/alert-polling.ts');
   modules['@/lib/finnhub'] = { ...modules['@/lib/finnhub'], finnhub: { quote() {
     now += delay;
     return { c: 100, t: timestamp };
@@ -121,7 +121,7 @@ async function testPoll(load, modules, fixture) {
   await poll();
   assert.equal(events.length, 1);
   timestamp = start - 901;
-  await poll();
+  assert.equal((await poll()).stale, 1);
   now = timestamp = start + 899;
   delay = 2;
   await poll();
