@@ -22,34 +22,51 @@ async function Fundamentals({ symbol }: { symbol: string }) {
   const data = await insights(symbol, Date.now());
   return <section className="rounded-xl border border-gray-600 p-4">
     <h2 className="font-semibold text-white">Company data</h2>
-    <p className="mb-3 text-xs">Finnhub · checked {new Date().toISOString()} · cached data may lag</p>
+    <p className="mb-3 text-xs">Finnhub · Page rendered {new Date(data.renderedAt).toISOString()}
+      {data.metricsFetchedAt && <><br />Metrics fetched {new Date(data.metricsFetchedAt).toISOString()}
+        {' · Reporting time unavailable'}</>}</p>
     <dl className="space-y-3 text-sm">
-      <div><dt>Trailing P/E</dt><dd className="text-white">{data.pe ?? "Unavailable"}</dd></div>
-      <div><dt>Quarterly current ratio</dt><dd className="text-white">{data.currentRatio ?? "Unavailable"}</dd></div>
+      <div><dt>Trailing P/E</dt><dd className="text-white">{data.pe ?? data.missing.metrics}</dd></div>
+      <div><dt>Quarterly current ratio</dt><dd className="text-white">{data.currentRatio ?? data.missing.metrics}</dd></div>
       <div><dt>Latest SEC filing</dt><dd>{data.filing
         ? <a href={data.filing.url} className="underline" target="_blank" rel="noopener noreferrer">
-            {data.filing.form} · {data.filing.date}</a> : "Unavailable"}</dd></div>
-      <div><dt>Analyst recommendations</dt><dd className="text-white">{data.analysts ?? "Unavailable"}</dd></div>
+            {data.filing.form} · {data.filing.date}</a> : data.missing.filings}</dd></div>
+      <div><dt>Analyst recommendations</dt><dd className="text-white">{data.analysts ?? data.missing.analysts}</dd></div>
       <div><dt>Expected earnings · next 30 days (US Eastern)</dt><dd className="text-white">{data.earnings
-        ? data.earnings.date + " · Q" + data.earnings.quarter + " " + data.earnings.year : "Unavailable"}</dd></div>
+        ? data.earnings.date + " · Q" + data.earnings.quarter + " " + data.earnings.year : data.missing.earnings}</dd></div>
     </dl>
   </section>;
 }
 
 async function CompanyNews({ symbol }: { symbol: string }) {
-  const news = await getNews([symbol]);
+  const news = await getNews([symbol], { httpsOnly: true });
   const articles = news.articles.filter(item => item.category === 'company' && item.related === symbol);
-  const [company] = await analyzeSentiment(articles, [symbol]).catch(() => []);
+  const fallback = news.source === 'fallback' && news.articles.length > 0;
+  const message = news.companyStatus === 'empty' ? 'No company headlines in the last five days.'
+    : news.companyStatus === 'stale' ? 'Only older company headlines were returned.' : 'Company news unavailable';
   return (
     <section className="rounded-xl border border-gray-600 p-4">
       <h2 className="font-semibold text-white">Recent company news</h2>
       <p className="mb-2 text-xs">Finnhub · published times in UTC</p>
-      {articles.length ? <ul className="space-y-3">{articles.map(item =>
+      {!articles.length && <p>{message}</p>}
+      {fallback && <h3 className="mt-4 font-semibold text-white">General market news · fallback</h3>}
+      {news.articles.length > 0 && <ul className="space-y-3">{(fallback ? news.articles : articles).map(item =>
         <li key={item.id} className="text-sm">
           <a className="text-white underline" href={item.url} target="_blank" rel="noopener noreferrer">{item.headline}</a>
           <p>{item.source} · {new Date(item.datetime * 1000).toISOString().slice(0, 16).replace('T', ' ')}</p>
-        </li>)}</ul> : <p>Company news unavailable</p>}
+        </li>)}</ul>}
       <h2 className="mt-5 font-semibold text-white">Gemini news sentiment</h2>
+      {articles.length ? <Suspense fallback={<p>Analyzing company news…</p>}>
+        <Sentiment articles={articles} symbol={symbol} />
+      </Suspense> : <p>Insufficient evidence · 0 company articles</p>}
+    </section>
+  );
+}
+
+async function Sentiment({ articles, symbol }: { articles: MarketNewsArticle[]; symbol: string }) {
+  if (!process.env.GEMINI_API_KEY?.trim()) return <p>Disabled by configuration</p>;
+  const [company] = await analyzeSentiment(articles, [symbol]).catch(() => []);
+  return <>
       <p className="my-2 text-sm">{company?.summary ?? "Unavailable · 0 company articles scored"}</p>
       {company && <ul className="divide-y divide-gray-600">
         {company.samples.map(({ score, url, date }) => (
@@ -61,8 +78,7 @@ async function CompanyNews({ symbol }: { symbol: string }) {
           </li>
         ))}
       </ul>}
-    </section>
-  );
+    </>;
 }
 
 export default async function StockDetails({ params }: StockDetailsPageProps) {

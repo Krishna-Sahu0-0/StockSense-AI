@@ -1,6 +1,6 @@
 import 'server-only';
 import { validSymbol } from '@/lib/access';
-import { finnhub, isRecord } from '@/lib/finnhub';
+import { finnhub, finnhubResults, isRecord, type FinnhubResult } from '@/lib/finnhub';
 import { directoryCurrencies, marketCapUsd, optionalData, parseQuote } from '@/lib/watchlist';
 import type { MarketRow } from '@/lib/market-filter';
 
@@ -57,7 +57,10 @@ function validDate(date: unknown): date is string {
 }
 
 export async function earningsCalendar(from: string, to: string, symbol?: string) {
-    const data = await finnhub.earnings(from, to, symbol);
+    return parseCalendar(await finnhub.earnings(from, to, symbol), from, to, symbol);
+}
+
+function parseCalendar(data: unknown, from: string, to: string, symbol?: string) {
     if (!isRecord(data) || !Array.isArray(data.earningsCalendar)) return [];
     const events = new Map<string, { symbol: string; date: string; year: number; quarter: number }>();
     for (const row of data.earningsCalendar) {
@@ -83,11 +86,36 @@ function latestFiling(data: unknown, symbol: string) {
     return filings.sort((a, b) => b.date.localeCompare(a.date))[0];
 }
 
+async function readFeed(request: () => Promise<FinnhubResult>) {
+    try {
+        const result = await request();
+        if ('data' in result) return result;
+        return { status: result.status, data: undefined, fetchedAt: undefined };
+    } catch {
+        return { status: 'network_error' as const, data: undefined, fetchedAt: undefined };
+    }
+}
+
+function availability(status: FinnhubResult['status'], empty: string) {
+    if (status === 'disabled') return 'Disabled by configuration';
+    if (status === 'http_403') return 'Unsupported or access denied';
+    if (status === 'empty') return empty;
+    return 'Unavailable';
+}
+
 export async function insights(symbol: string, now: number) {
-    const [financials, filings, analysts, earnings] = await Promise.all([
-        finnhub.metrics(symbol), finnhub.filings(symbol), finnhub.recommendations(symbol),
-        earningsCalendar(marketDate(now), marketDate(now, 30), symbol),
+    const from = marketDate(now);
+    const to = marketDate(now, 29);
+    const [metrics, documents, ratings, calendar] = await Promise.all([
+        readFeed(() => finnhubResults.metrics(symbol)),
+        readFeed(() => finnhubResults.filings(symbol)),
+        readFeed(() => finnhubResults.recommendations(symbol)),
+        readFeed(() => finnhubResults.earnings(from, to, symbol)),
     ]);
+    const financials = metrics.data;
+    const filings = documents.data;
+    const analysts = ratings.data;
+    const earnings = parseCalendar(calendar.data, from, to, symbol);
     const metric = isRecord(financials) && financials.symbol === symbol &&
         (financials.metricType === undefined || financials.metricType === 'all') && isRecord(financials.metric)
         ? financials.metric : {};
@@ -96,6 +124,14 @@ export async function insights(symbol: string, now: number) {
         fields.every(key => Number.isSafeInteger(row[key]) && row[key] >= 0))
         .sort((a, b) => b.period.localeCompare(a.period))[0];
     return {
+        renderedAt: now,
+        metricsFetchedAt: metrics.fetchedAt,
+        missing: {
+            metrics: availability(metrics.status, 'No metrics reported'),
+            filings: availability(documents.status, 'No filings returned'),
+            analysts: availability(ratings.status, 'No analyst recommendations'),
+            earnings: availability(calendar.status, 'No earnings scheduled in the next 30 days'),
+        },
         currentRatio: typeof metric.currentRatioQuarterly === 'number' && Number.isFinite(metric.currentRatioQuarterly)
             ? metric.currentRatioQuarterly.toFixed(2) : undefined,
         pe: typeof metric.peTTM === 'number' && Number.isFinite(metric.peTTM) && metric.peTTM > 0 ? metric.peTTM.toFixed(2) : undefined,

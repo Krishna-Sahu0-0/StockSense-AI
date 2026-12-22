@@ -49,16 +49,15 @@ export function articleSource(value: unknown, httpsOnly = false) {
   if (!link || (httpsOnly && !isHttpsArticle(link))) return;
   const original = link.href;
   link.hash = '';
-  const url = httpsOnly ? original : link.href;
   for (const key of [...link.searchParams.keys()]) {
     if (/^(utm_|fbclid$|gclid$)/i.test(key)) link.searchParams.delete(key);
   }
   link.searchParams.sort();
-  return { id: link.href, url, hostname: link.hostname };
+  return { id: link.href, url: original, hostname: link.hostname };
 }
 
 async function feed(httpsOnly: boolean, symbol?: string) {
-  const data = await finnhub.news(symbol);
+  const data = await finnhub.news(symbol).catch(() => undefined);
   const articles: MarketNewsArticle[] = [];
   let stale = false;
   let failed = !Array.isArray(data);
@@ -99,6 +98,9 @@ export async function getNews(symbols: string[] = [], { httpsOnly = false } = {}
   const stale = groups.some(group => group.stale);
   return {
     articles,
+    companyStatus: companies.length === 0 ? undefined : !fallback ? 'available'
+      : companies.some(group => group.failed) ? 'unavailable'
+      : companies.some(group => group.stale) ? 'stale' : 'empty',
     status: articles.length ? 'available' : failed ? 'unavailable' : stale ? 'stale' : 'empty',
     source: !unique.size ? 'general' : fallback ? 'fallback' : 'company',
     partial: articles.length > 0 && failed,

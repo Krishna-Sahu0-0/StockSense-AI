@@ -83,7 +83,7 @@ export async function testInsights({ load, modules, fixture }) {
         if (denied) return { ok: false, status: 403 };
         const path = new URL(url).pathname.split('/').at(-1);
         const data = {
-            metric: { symbol: 'JPM', metric: { peTTM: 12 } },
+            metric: { symbol: 'JPM', metric: { peTTM: 12, currentRatioQuarterly: 1.25 } },
             filings: [{ symbol: 'JPM', form: '10-K', filedDate: '2026-01-12', filingUrl: 'https://www.sec.gov/Archives/edgar/data/1/doc.htm' }],
             recommendation: [{ symbol: 'JPM', period: '2026-01-01', buy: 2, strongBuy: 1, hold: 0, sell: 1, strongSell: 0 }],
             earnings: { earningsCalendar: [{ symbol: 'JPM', date: '2026-01-20', year: 2025, quarter: 4 }] },
@@ -105,23 +105,63 @@ export async function testInsights({ load, modules, fixture }) {
     assert.equal(marketDate(Date.parse('2026-03-08T04:59:00Z'), 1), '2026-03-08');
     assert.equal(marketDate(Date.parse('2026-03-09T04:00:00Z')), '2026-03-09');
     assert.equal(marketDate(Date.parse('2026-11-01T04:01:00Z'), 1), '2026-11-02');
-    await insights('JPM', now);
+    const disabled = await insights('JPM', now);
+    for (const key of ['earnings', 'filings', 'analysts']) {
+        assert.equal(disabled.missing[key], 'Disabled by configuration');
+    }
     assert.equal(calls, 1);
     Object.assign(env, { FINNHUB_EARNINGS: 'true', FINNHUB_ANALYSTS: 'true', FINNHUB_FILINGS: 'true' });
-    assert.ok(Object.values(await insights('JPM', now)).every(value => value === undefined));
+    const assertMissing = result => {
+        for (const key of ['pe', 'currentRatio', 'filing', 'analysts', 'earnings']) assert.equal(result[key], undefined);
+    };
+    const refused = await insights('JPM', now);
+    assertMissing(refused);
+    assert.equal(refused.missing.filings, 'Unsupported or access denied');
     assert.equal(calls, 5);
     assert.equal((await marketRows(['JPM']))[0].cap, undefined);
     fixture.fetch = async () => ({ ok: true, json: async () => [] });
     const empty = await load('lib/finnhub.ts');
     modules['@/lib/finnhub'] = empty;
     const noData = await load('lib/insights.ts');
-    assert.ok(Object.values(await noData.insights('JPM', now)).every(value => value === undefined));
+    assertMissing(await noData.insights('JPM', now));
     denied = false;
     const data = await insights('JPM', now);
     assert.equal(data.pe, '12.00');
     assert.equal(data.filing.form, '10-K');
     assert.equal(data.earnings.date, '2026-01-20');
     assert.match(data.analysts, /3 buy/);
+    assert.equal(data.currentRatio, '1.25');
+    assert.ok(data.metricsFetchedAt);
+    const cached = await insights('JPM', now + 1000);
+    assert.equal(cached.metricsFetchedAt, data.metricsFetchedAt);
+    assert.equal(cached.renderedAt, now + 1000);
+    for (const [flag, key] of [['FINNHUB_FILINGS', 'filings'], ['FINNHUB_ANALYSTS', 'analysts'], ['FINNHUB_EARNINGS', 'earnings']]) {
+        env[flag] = 'false';
+        const oneOff = await insights('JPM', now);
+        assert.equal(oneOff.missing[key], 'Disabled by configuration');
+        assert.equal(Object.values(oneOff.missing).filter(value => value === 'Disabled by configuration').length, 1);
+        env[flag] = 'true';
+    }
+    const feeds = empty.finnhubResults;
+    feeds.metrics = async () => ({ status: 'ok', data: { symbol: 'JPM', metric: { peTTM: 12, currentRatioQuarterly: 1.25 } } });
+    feeds.filings = async () => { throw new Error('offline'); };
+    feeds.recommendations = async () => ({ status: 'empty', data: [] });
+    feeds.earnings = async (from, to) => {
+        assert.equal(from, '2026-01-14');
+        assert.equal(to, '2026-02-12');
+        return { status: 'empty', data: { earningsCalendar: [] } };
+    };
+    const partial = await noData.insights('JPM', now);
+    assert.equal(partial.pe, '12.00');
+    assert.equal(partial.currentRatio, '1.25');
+    assert.equal(partial.missing.filings, 'Unavailable');
+    assert.equal(partial.missing.analysts, 'No analyst recommendations');
+    assert.equal(partial.missing.earnings, 'No earnings scheduled in the next 30 days');
+    feeds.metrics = async () => ({ status: 'ok', data: { symbol: 'OTHER', metric: { peTTM: 77 } } });
+    feeds.earnings = async () => ({ status: 'ok', data: { earningsCalendar: [
+        { symbol: 'OTHER', date: '2026-01-20', year: 2026, quarter: 1 },
+    ] } });
+    assertMissing(await noData.insights('JPM', now));
     Object.assign(fixture, original);
     Object.assign(modules, saved);
 

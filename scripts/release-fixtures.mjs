@@ -50,7 +50,7 @@ export function installProviders(tomorrow) {
                     d: symbol === 'BAC' ? -1 : 0, o: 98, h: 101, l: 97,
                     t: Math.floor(Date.now() / 1000) - (symbol === 'AAPL' ? 86400 : 0) },
                 metric: { symbol, metric: { peTTM: 12 } },
-                'company-news': [{ headline, related: symbol, summary: 'New business for JPM.',
+                'company-news': [{ headline: symbol + ' wins a contract', related: symbol, summary: 'New business for ' + symbol + '.',
                     url: 'https://example.invalid/article', datetime: Math.floor(Date.now() / 1000) }],
                 news: [
                     { headline: 'Fixture market story', source: 'Fixture Publisher', summary: 'Market update',
@@ -75,6 +75,7 @@ export function installProviders(tomorrow) {
             calls.add('sentiment');
             const items = JSON.parse(prompt.split('\n').at(-1)).map(({ id, symbol }) =>
                 ({ id, symbol, label: 'positive', evidence: headline }));
+            if (items.some(item => item.symbol === 'NVDA')) return new Response(null, { status: 503 });
             return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ items }) }] } }] });
         }
         calls.add('unexpected');
@@ -90,6 +91,8 @@ async function exerciseDashboard(page, calls) {
     await page.getByText('Market data is temporarily unavailable.').waitFor();
     const stories = page.getByRole('region', { name: 'Top Stories' });
     await stories.getByText('Market news is temporarily unavailable.').waitFor();
+    // Separate the 18 failed dashboard requests from the retry's 18 requests.
+    await delay(1100);
     calls.delete('dashboard outage');
     await retry.click();
     const table = page.getByRole('table', { name: '', exact: true });
@@ -322,6 +325,8 @@ export async function exerciseWidgets(page, base) {
         await profile.locator('iframe[data-symbol="' + id + '"]').waitFor();
     }
     await panel('Financials').locator('iframe[data-symbol="NASDAQ:NVDA"]').waitFor();
+    await page.getByText(/NVDA · unavailable · 0\/1 scored/).waitFor();
+    await page.getByRole('link', { name: 'NVDA wins a contract' }).waitFor();
     const expected = [
         ['Symbol info', 'symbol-info'], ['Candlestick chart', 'advanced-chart'],
         ['Baseline chart', 'advanced-chart'], ['Technical analysis', 'technical-analysis'],
@@ -566,5 +571,7 @@ export async function exerciseWatchlist(alice, bob, base) {
     await bob.getByText(/No alerts yet/).waitFor();
     await bob.goto(base + '/stocks/OUTAGE');
     await bob.getByText('Company news unavailable').waitFor();
-    await bob.getByText(/Unavailable · 0 company articles/).waitFor();
+    await bob.getByText(/Insufficient evidence · 0 company articles/).waitFor();
+    await bob.getByText('General market news · fallback').waitFor();
+    await bob.getByRole('link', { name: 'Fixture market story' }).waitFor();
 }
