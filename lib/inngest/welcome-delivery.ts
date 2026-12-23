@@ -1,4 +1,5 @@
 import 'server-only';
+import { outcome } from '@/lib/nodemailer/outcomes';
 import { createHash, randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { connectToDatabase } from '@/database/mongoose';
@@ -11,7 +12,7 @@ import { safeError } from '@/lib/safe-error';
 const leaseMs = 5 * 60_000;
 const maxAttempts = 3;
 const replayWindow = 23 * 3600_000;
-const skipped = { status: 'skipped' } as const;
+const skipped = outcome('skipped');
 
 type WelcomeUser = {
     _id: ObjectId | string;
@@ -116,7 +117,7 @@ export async function processWelcome(userId: unknown) {
                 $set: { welcomeState: status },
                 $unset: { welcomeClaim: '', welcomeDue: '', welcomePrepared: '' },
             });
-            return { status };
+            return outcome(status);
         };
         // Bound crashes and preparation failures even if rendering never completes.
         if (attempts > maxAttempts) return stop(previous ? 'unknown' : 'exhausted');
@@ -152,7 +153,7 @@ export async function processWelcome(userId: unknown) {
                 ...(retry ? { welcomeDue: new Date(Date.now() + leaseMs * attempts) } : {}) },
             $unset: retry ? { welcomeClaim: '' } : { welcomeClaim: '', welcomeDue: '', welcomePrepared: '' },
         });
-        return { ...receipt, generationMs, deliveryMs };
+        return { ...receipt, ...outcome(welcomeState, true), generationMs, deliveryMs };
     } catch {
         throw safeError('welcome.process', 'WORKER_FAILED');
     }

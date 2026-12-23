@@ -2,6 +2,7 @@ import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { connectToDatabase } from '@/database/mongoose';
+import { independentSecret } from '@/lib/nodemailer/config';
 import { safeError } from '@/lib/safe-error';
 
 const categories = {
@@ -22,7 +23,7 @@ export function mailOrigin() {
 
 function sign(payload: string) {
     const secret = process.env.MAIL_UNSUBSCRIBE_SECRET;
-    if (!secret || secret.trim().length < 32) throw safeError('mail.config', 'INVALID_UNSUBSCRIBE_SECRET');
+    if (!secret || !independentSecret(process.env)) throw safeError('mail.config', 'INVALID_UNSUBSCRIBE_SECRET');
     return createHmac('sha256', secret).update(mailOrigin() + '/unsubscribe/' + payload).digest('base64url');
 }
 

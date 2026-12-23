@@ -368,6 +368,8 @@ const collection = {
 modules['@/database/mongoose'] = { connectToDatabase: async () => ({
     connection: { db: { collection: () => collection } },
 }) };
+modules['@/lib/nodemailer/outcomes'] = await load('lib/nodemailer/outcomes.ts');
+modules['@/lib/nodemailer/config'] = await load('lib/nodemailer/config.ts');
 modules['@/lib/notification-preferences'] = await load('lib/notification-preferences.ts');
 const recipients = modules['@/lib/inngest/recipients'] = await load('lib/inngest/recipients.ts');
 const dailyRecipients = await recipients.getAllUsersForNewsEmail();

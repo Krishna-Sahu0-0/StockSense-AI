@@ -21,6 +21,7 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
         preferenceId: id => id, mailOrigin: () => 'https://example.invalid',
         unsubscribeUrl: id => 'https://example.invalid/unsubscribe/' + id,
     };
+    load('lib/nodemailer/outcomes');
     load('lib/nodemailer/templates');
     const captured = new Map();
     let attempts = 0;
@@ -51,7 +52,7 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     assert.notEqual(a.id, b.id);
     assert.deepEqual(new Set(await dueAlerts(open + 1)), new Set([a.id, b.id]));
     await assert.rejects(dispatchAlert(a.id, open + 1), /fixture crash/);
-    await dispatchAlert(b.id, open + 1);
+    assert.equal((await dispatchAlert(b.id, open + 1)).failed, 1);
     assert.equal((await alertHistory('bob'))[0].status, 'permanent');
     assert.deepEqual(await dueAlerts(open + 120), []);
     await Promise.all([dispatchAlert(a.id, open + 121), dispatchAlert(a.id, open + 121)]);
@@ -64,7 +65,7 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     assert.equal(await apply(alice, 100, 300), null);
     const optedOut = await apply(alice, 103, 301);
     await db.collection('user').updateOne({ _id: 'alice' }, { $set: { alerts: false } });
-    await dispatchAlert(optedOut, open + 301);
+    assert.equal((await dispatchAlert(optedOut, open + 301)).skipped, 1);
     assert.equal((await alertHistory('alice'))[0].status, 'suppressed');
     await apply(bob, 100, 300);
     const changed = await apply(bob, 103, 301);
@@ -133,11 +134,13 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     assert.equal(attempts, 3);
     const [revised] = await earningsJobs(now + 86400000);
     await db.collection('user').updateOne({ _id: 'alice' }, { $set: { earnings: false } });
-    await remind(revised, now + 86400000);
+    assert.equal((await remind(revised, now + 86400000)).attempted, 0);
     assert.equal(attempts, 3);
     await db.collection('user').updateOne({ _id: 'alice' }, { $set: { earnings: true } });
-    await Promise.all([remind(revised, now + 86400000), remind(revised, now + 86400000)]);
-    await remind(revised, now + 86400000 + 18000000);
+    const results = await Promise.all([remind(revised, now + 86400000), remind(revised, now + 86400000)]);
+    assert.equal(results.filter(row => row.accepted === 1).length, 1);
+    assert.equal(results.filter(row => row.skipped === 1).length, 1);
+    assert.equal((await remind(revised, now + 86400000 + 18000000)).skipped, 1);
     assert.equal(attempts, 4);
     assert.equal(captured.size, 2);
     const lower = await Alert.create({ userId: 'alice', symbol, kind: 'percent', direction: 'below',

@@ -91,8 +91,9 @@ async function exerciseDashboard(page, calls) {
     await page.getByText('Market data is temporarily unavailable.').waitFor();
     const stories = page.getByRole('region', { name: 'Top Stories' });
     await stories.getByText('Market news is temporarily unavailable.').waitFor();
-    // Separate the 18 failed dashboard requests from the retry's 18 requests.
-    await delay(1100);
+    // Signup can render the failed dashboard more than once. Give the retry
+    // its own 55-request window so the mail fixtures run with predictable quotas.
+    await delay(61000);
     calls.delete('dashboard outage');
     await retry.click();
     const table = page.getByRole('table', { name: '', exact: true });

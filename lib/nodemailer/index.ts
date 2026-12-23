@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { channel } from 'node:diagnostics_channel';
+import { validSender } from '@/lib/nodemailer/config';
 import nodemailer from 'nodemailer';
 import type { Mail } from '@/lib/nodemailer/render';
 
@@ -26,7 +27,7 @@ async function resend(mail: Mail, key: string): Promise<MailResult> {
     const provider = 'resend';
     const from = process.env.MAIL_FROM?.trim();
     const token = process.env.RESEND_API_KEY?.trim();
-    if (!from || !mailbox.test(from) || from.toLowerCase().endsWith('@resend.dev')) {
+    if (!from || !validSender(from)) {
         return { provider, status: 'permanent', code: 'INVALID_SENDER',
             action: 'Set MAIL_FROM to a single address on a domain verified in Resend.' };
     }
@@ -94,7 +95,7 @@ export function mailTransport() {
     const testing = env.NODE_ENV === 'test' || env.CI || env.NODE_TEST_CONTEXT ||
         env.npm_lifecycle_event === 'test' || env.VITEST || env.JEST_WORKER_ID;
     const production = env.NODE_ENV === 'production' || env.RENDER === 'true';
-    const mode = testing ? 'capture' : env.MAIL_TRANSPORT || (production ? 'resend' : 'capture');
+    const mode = testing ? 'capture' : env.MAIL_TRANSPORT || (production ? 'unconfigured' : 'capture');
     return { production, testing, mode };
 }
 

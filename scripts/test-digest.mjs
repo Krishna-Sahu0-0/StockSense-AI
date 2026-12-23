@@ -100,6 +100,7 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
     assert.equal(mixed.fallbackAccepted, 1);
     assert.equal(mixed.accepted, 1);
     assert.equal(mixed.failed, 1);
+    assert.deepEqual([mixed.eligible, mixed.skipped, mixed.attempted, mixed.attempts], [2, 0, 2, 2]);
     assert.equal(prompts.length, 2);
     for (const body of prompts) {
         assert.equal(body.generationConfig.responseMimeType, 'application/json');
@@ -116,6 +117,7 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
     const replay = await run();
     assert.equal(replay.alreadyAccepted, 1);
     assert.equal(replay.accepted, 0);
+    assert.deepEqual([replay.skipped, replay.attempted, replay.failed, replay.previousFailure], [2, 0, 0, 1]);
     assert.equal(sends.length, 2);
     assert.ok(steps.every(id => !id.includes('@')));
     const reset = next => { records.clear(); sends.length = 0; scenario = next; };
@@ -139,7 +141,9 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
     await run();
     assert.equal(sends.length, 1);
     reset('transient');
-    assert.equal((await run()).failed, 1);
+    const retried = await run();
+    assert.equal(retried.failed, 1);
+    assert.deepEqual([retried.attempted, retried.attempts, retried.accepted], [1, 2, 0]);
     assert.equal(sends.length, 2);
     assert.equal(sends[0].key, sends[1].key);
     reset('transient');
@@ -166,7 +170,9 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
     assert.equal((await run()).alreadyAccepted, 1);
     assert.equal(sends.length, 2);
     reset('optOut');
-    assert.equal((await run()).optedOut, 1);
+    const revoked = await run();
+    assert.equal(revoked.optedOut, 1);
+    assert.deepEqual([revoked.attempts, revoked.accepted], [1, 0]);
     assert.equal(sends.length, 1);
     reset('deleted');
     accounts.set('s-A', audience[0].email);
