@@ -83,7 +83,7 @@ declare global {
     };
 
     type StockWithWatchlistStatus = Stock & {
-        isInWatchlist: boolean;
+        isInWatchlist: boolean | null;
     };
 
     type FinnhubSearchResult = {

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ComponentProps } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { CommandDialog, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Loader2, TrendingUp } from "lucide-react"
 import { searchStocks } from "@/lib/actions/finnhub.actions"
@@ -54,26 +55,43 @@ export default function SearchCommand() {
 
 function StockSearch({ close, restoreFocus }: { close: () => void; restoreFocus: () => void }) {
   const router = useRouter()
+  const input = useRef<HTMLInputElement>(null)
   const [term, setTerm] = useState("")
   const query = term.trim()
-  const stocks = useDebounce(query, searchStocks)
+  const { result, retry } = useDebounce(query, searchStocks)
+  const stocks = result && "stocks" in result ? result.stocks : []
+  const outage = result?.status === "outage"
 
   return (
     <CommandDialog open onOpenChange={open => { if (!open) close() }} title="Search stocks"
       description="Search by company name or ticker." className="search-dialog"
       onCloseAutoFocus={event => { event.preventDefault(); restoreFocus() }}>
       <div className="search-field">
-        <CommandInput value={term} onValueChange={setTerm} placeholder="Search stocks..." className="search-input" />
-        {stocks === undefined && <Loader2 className="search-loader" />}
+        <CommandInput ref={input} value={term} onValueChange={setTerm} placeholder="Search stocks..." className="search-input" />
+        {result === undefined && <Loader2 className="search-loader" />}
       </div>
+      {result?.status === "signed_out" && (
+        <div className="search-list-indicator" role="status">
+          Your session ended. <Link href="/sign-in" onClick={close} className="underline">Sign in</Link>
+        </div>
+      )}
+      {(outage || result === null || stocks.some(stock => stock.isInWatchlist === null)) && (
+        <div className="search-list-indicator" role="status">
+          {outage ? "Live search temporarily unavailable." : result === null
+            ? "Could not reach search." : "Watchlist status unavailable."}{" "}
+          <button type="button" className="underline"
+            onKeyDown={event => { if (event.key === "Enter") event.stopPropagation() }}
+            onClick={() => { input.current?.focus(); retry() }}>Retry search</button>
+        </div>
+      )}
       <CommandList className="search-list">
-        {!stocks?.length ? (
+        {result === undefined || (result?.status === "results" && !stocks.length) ? (
           <div role="status" className="search-list-indicator">
-            {stocks === undefined ? "Loading stocks..." : stocks === null ? "Search temporarily unavailable" : "No results found"}
+            {result === undefined ? "Loading stocks..." : "No results found"}
           </div>
-        ) : (
+        ) : stocks.length > 0 && (
           <>
-            <div className="search-count">{query ? "Search results" : "Popular stocks"} ({stocks.length})</div>
+            <div className="search-count">{outage ? "Known stock matches" : query ? "Search results" : "Popular stocks"} ({stocks.length})</div>
             {stocks.map(stock => (
               <CommandItem key={stock.symbol} value={stock.symbol} className="search-item search-item-link" onSelect={() => {
                 close()
@@ -87,6 +105,7 @@ function StockSearch({ close, restoreFocus }: { close: () => void; restoreFocus:
                   </div>
                 </div>
                 {stock.isInWatchlist && <span>Saved</span>}
+                {stock.isInWatchlist === null && <span>Saved status unknown</span>}
               </CommandItem>
             ))}
           </>

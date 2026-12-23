@@ -1,5 +1,59 @@
 import assert from 'node:assert/strict';
 
+async function testDashboard({ load, modules, fixture }, symbols) {
+    const now = Math.floor(Date.now() / 1000);
+    const mode = { directory: true, partial: false, missing: false };
+    const directory = [...symbols, 'NVDA', 'IBM'].map(symbol => ({ symbol, currency: 'USD' }));
+    fixture.fetch = async url => {
+        const request = new URL(url);
+        const symbol = request.searchParams.get('symbol');
+        const path = request.pathname.split('/').pop();
+        if (mode.missing || (path === 'symbol' && !mode.directory) ||
+            (mode.partial && ((symbol === 'IBM' && path === 'quote') || (symbol === 'NVDA' && path === 'profile2')))) {
+            return new Response(null, { status: 403 });
+        }
+        if (path === 'symbol') return Response.json(directory);
+        if (path === 'profile2') return Response.json({
+            ticker: symbol, currency: 'USD', finnhubIndustry: 'Banks', marketCapitalization: 125000,
+        });
+        return Response.json({ c: 100, dp: symbol === 'IBM' ? undefined : 0, t: now - 86400 });
+    };
+    async function freshClient() {
+        modules['@/lib/finnhub'] = await load('lib/finnhub.ts');
+        return (await load('lib/insights.ts')).marketRows;
+    }
+    const defaults = await (await freshClient())(symbols);
+    assert.deepEqual(Array.from(defaults, row => row.symbol), ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V']);
+    assert.ok(defaults.every(row => row.stale && row.quotedAt === now - 86400 && row.change === 0 && row.cap === 125e9));
+    mode.partial = true;
+    const custom = ['NVDA', 'IBM', 'JPM'];
+    const [nvda, ibm, jpm] = await (await freshClient())(custom);
+    assert.equal(nvda.industry, undefined);
+    assert.equal(nvda.change, 0);
+    assert.equal(ibm.cap, 125e9);
+    assert.equal(ibm.quotedAt, undefined);
+    assert.equal(jpm.industry, 'Banks');
+    mode.partial = false;
+    mode.directory = false;
+    const read = await freshClient();
+    const rows = await read(custom);
+    assert.ok(rows.every(row => row.cap === undefined && row.industry === 'Banks' && row.quotedAt));
+    assert.equal(rows[1].change, undefined);
+    mode.directory = true;
+    assert.ok((await read(custom)).every(row => row.cap === 125e9));
+    mode.missing = true;
+    const missing = await (await freshClient())(custom);
+    assert.deepEqual(Array.from(missing, row => row.symbol), custom);
+    assert.ok(missing.every(row => !row.industry && !row.quotedAt && row.cap === undefined && row.change === undefined));
+
+    const { directoryCurrencies, marketCapUsd } = modules['@/lib/watchlist'];
+    const profile = { ticker: 'IBM', currency: 'USD', marketCapitalization: 125000 };
+    assert.equal(marketCapUsd(profile, 'IBM', 'CAD'), undefined);
+    assert.equal(marketCapUsd({ ...profile, marketCapCurrency: 'CAD' }, 'IBM', 'USD'), undefined);
+    assert.equal(marketCapUsd({ ...profile, marketCapitalization: Number.MAX_VALUE }, 'IBM', 'USD'), undefined);
+    assert.equal(directoryCurrencies([...directory, { symbol: 'IBM', currency: 'CAD' }]).get('IBM'), undefined);
+}
+
 export async function testInsights({ load, modules, fixture }) {
     const { matchesMarket } = await load('lib/market-filter.ts');
     const row = { industry: 'Banks', change: 0, cap: 1e11 };
@@ -13,6 +67,7 @@ export async function testInsights({ load, modules, fixture }) {
     assert.equal(constants.SYMBOL_INFO_WIDGET_CONFIG('WMT').symbol, 'NASDAQ:WMT');
     const original = { fetch: fixture.fetch, process: fixture.process };
     const saved = { ...modules };
+    await testDashboard({ load, modules, fixture }, constants.MARKET_UNIVERSE);
     let calls = 0;
     let denied = true;
     const env = { FINNHUB_API_KEY: 'fixture' };

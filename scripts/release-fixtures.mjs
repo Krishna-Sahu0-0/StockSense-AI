@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export function installProviders(tomorrow) {
     const localFetch = globalThis.fetch;
@@ -11,12 +12,32 @@ export function installProviders(tomorrow) {
         if (url.hostname === 'finnhub.io') {
             const endpoint = url.pathname.split('/').at(-1);
             calls.add(endpoint);
+            if (calls.has('dashboard outage')) return new Response(null, { status: 403 });
             if (symbol === 'OUTAGE') return new Response(null, { status: 503 });
+            if (endpoint === 'search') {
+                const query = url.searchParams.get('q').toUpperCase();
+                if (query === 'NVIDIA') return new Response(null, { status: 403 });
+                if (query === 'NVDA' || query === 'APPLE') {
+                    calls.add('slow ' + query);
+                    await delay(800);
+                }
+                const stocks = [
+                    { symbol: 'NVDA', description: 'NVIDIA Corporation' },
+                    { symbol: 'AAPL', description: 'Apple Inc.' },
+                    { symbol: 'JPM.DE', description: 'Fixture Bank Europe' },
+                    { symbol: ' jpm ', description: 'Fixture Bank', exchange: 'NYSE' },
+                    { symbol: 'JPM', description: 'Duplicate' },
+                ];
+                return Response.json({ result: stocks.filter(stock =>
+                    stock.symbol.trim().startsWith(query) || stock.description.toUpperCase().startsWith(query)) });
+            }
             const data = {
-                search: { result: [{ symbol: 'JPM', description: 'Fixture Bank', exchange: 'NYSE' }] },
-                symbol: [{ symbol: 'JPM', currency: 'USD' }],
-                profile2: { ticker: symbol, name: 'Fixture Bank', currency: 'USD', marketCapitalization: 1000 },
-                quote: { c: 100, pc: 100, dp: 0, t: Math.floor(Date.now() / 1000) },
+                symbol: ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V'].map(symbol => ({ symbol, currency: 'USD' })),
+                profile2: { ticker: symbol, name: 'Fixture Bank', currency: 'USD',
+                    finnhubIndustry: ['JPM', 'BAC'].includes(symbol) ? 'Banks' : 'Other',
+                    marketCapitalization: symbol === 'JPM' ? 125000 : 1000 },
+                quote: { c: symbol === 'BAC' ? 99 : 100, pc: 100, dp: symbol === 'BAC' ? -1 : 0,
+                    t: Math.floor(Date.now() / 1000) - (symbol === 'AAPL' ? 86400 : 0) },
                 metric: { symbol, metric: { peTTM: 12 } },
                 'company-news': [{ headline, related: symbol, summary: 'New business for JPM.',
                     url: 'https://example.invalid/article', datetime: Math.floor(Date.now() / 1000) }],
@@ -42,7 +63,32 @@ export function installProviders(tomorrow) {
     return calls;
 }
 
-export async function account(browser, base, name, subscribe) {
+async function exerciseDashboard(page, calls) {
+    const retry = page.getByRole('button', { name: 'Retry market data' });
+    await retry.waitFor();
+    assert.equal(await retry.count(), 1);
+    await page.getByText('Market data is temporarily unavailable.').waitFor();
+    calls.delete('dashboard outage');
+    await retry.click();
+    const table = page.getByRole('table');
+    const jpm = table.getByRole('row', { name: /JPM/ });
+    await jpm.getByText('$125.00B', { exact: true }).waitFor();
+    await jpm.getByText('0.00%', { exact: true }).waitFor();
+    await table.getByRole('row', { name: /AAPL/ }).getByText(/UTC.*Stale/).waitFor();
+    assert.equal(await table.locator('tbody tr').count(), 8);
+    assert.equal(await table.getByText('Unavailable').count(), 0);
+    await page.getByLabel('Industry').selectOption({ label: 'Banks' });
+    await page.getByText('2 of 8').waitFor();
+    await page.getByLabel('Daily move').selectOption({ label: 'Flat' });
+    await page.getByText('1 of 8').waitFor();
+    await page.getByLabel('Market cap').selectOption({ label: 'Under $100B' });
+    await page.getByText('0 of 8').waitFor();
+    await page.getByLabel('Daily move').selectOption({ label: 'Down' });
+    await table.getByText('-1.00%', { exact: true }).waitFor();
+    console.log('Dashboard outage recovery, numeric cells, UTC freshness and filter counts passed');
+}
+
+export async function account(browser, base, name, subscribe, calls) {
     const page = await browser.newPage();
     await page.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.abort());
     page.setDefaultTimeout(15000);
@@ -56,6 +102,7 @@ export async function account(browser, base, name, subscribe) {
     }
     await page.getByRole('button', { name: 'Start Your Investing Journey' }).click();
     await page.waitForURL(base + '/');
+    if (calls) await exerciseDashboard(page, calls);
     await page.reload();
     await page.getByRole('heading', { name: 'Market dashboard' }).waitFor();
     await page.goto(base + '/admin');
@@ -64,12 +111,77 @@ export async function account(browser, base, name, subscribe) {
     return page;
 }
 
+export async function exerciseSearch(page, base, calls) {
+    await page.goto(base + '/');
+    await page.getByText('8 of 8').waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('menuitem', { name: 'Search' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Search stocks' });
+    const input = dialog.getByPlaceholder('Search stocks...');
+    await input.waitFor();
+    assert.equal(await page.getByRole('dialog').count(), 1);
+    await input.fill('NVDIA');
+    await dialog.getByText('No results found').waitFor();
+    assert.equal(await input.inputValue(), 'NVDIA');
+    await input.fill('NVIDIA');
+    await dialog.getByText(/Known stock matches/).waitFor();
+    await dialog.getByRole('option', { name: /NVDA/ }).waitFor();
+
+    await input.fill('NVDA');
+    for (let i = 0; !calls.has('slow NVDA') && i < 100; i++) await delay(20);
+    assert.ok(calls.has('slow NVDA'));
+    await input.fill('');
+    assert.equal(await dialog.getByRole('option', { name: /NVDA/ }).count(), 0);
+    await input.fill(' aapl ');
+    await dialog.getByRole('option', { name: /AAPL/ }).waitFor();
+    assert.equal(await dialog.getByRole('option', { name: /NVDA/ }).count(), 0);
+    await input.fill('Apple');
+    for (let i = 0; !calls.has('slow APPLE') && i < 100; i++) await delay(20);
+    assert.ok(calls.has('slow APPLE'));
+    await input.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+
+    await page.keyboard.press('Control+k');
+    await input.waitFor();
+    await page.keyboard.press('Meta+k');
+    await dialog.waitFor({ state: 'hidden' });
+    await page.keyboard.press('Meta+k');
+    await input.waitFor();
+    let offline = false;
+    const simulateOffline = async route => {
+        if (offline && route.request().method() === 'POST' && route.request().headers()['next-action']) {
+            offline = false;
+            await route.abort('internetdisconnected');
+        } else await route.fallback();
+    };
+    await page.route(base + '/', simulateOffline);
+    try {
+        await dialog.getByText(/Popular stocks/).waitFor();
+        offline = true;
+        await input.fill(' jpm ');
+        await dialog.getByText('Could not reach search.').waitFor();
+        await dialog.getByRole('button', { name: 'Retry search' }).click();
+        await dialog.getByText('Search results (2)').waitFor();
+        assert.match(await dialog.getByRole('option').first().innerText(), /\bJPM \|/);
+        assert.equal(await page.getByRole('dialog').count(), 1);
+        await input.press('ArrowDown');
+        await input.press('ArrowUp');
+        await input.press('Enter');
+        await page.waitForURL(base + '/stocks/JPM');
+        await dialog.waitFor({ state: 'hidden' });
+    } finally {
+        await page.unroute(base + '/', simulateOffline);
+        await page.setViewportSize({ width: 1280, height: 720 });
+    }
+}
+
 export async function exerciseWatchlist(alice, bob, base) {
     await alice.goto(base + '/');
     await alice.getByText('8 of 8').waitFor();
     await alice.getByRole('button', { name: 'Search', exact: true }).click();
     await alice.getByPlaceholder('Search stocks...').fill('JPM');
-    await alice.getByRole('option', { name: /JPM/ }).click();
+    await alice.getByRole('option').and(alice.locator('[data-value="JPM" i]')).click();
     await alice.waitForURL(base + '/stocks/JPM');
     await alice.getByText(/JPM · positive/).waitFor();
     const add = alice.getByRole('button', { name: 'Add to Watchlist', exact: true });
