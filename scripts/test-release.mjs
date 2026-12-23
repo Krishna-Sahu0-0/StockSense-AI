@@ -111,6 +111,9 @@ async function run() {
     console.log('Search keyboard, mobile, fallback, retry, navigation and ended session passed');
     await bob.context().addCookies(bobCookies);
     await exerciseMembership(alice, bob, base, db);
+    // Both removal controls now exercise reloads and lost-response recovery.
+    // Give the subsequent flows a fresh per-owner read window.
+    await delay(61000);
     await exerciseWatchlist(alice, bob, base);
     console.log('Two accounts, session reloads, admin denial, search, ownership, alerts, sentiment and quote outage passed');
     if (process.argv.includes('--search-only')) return;

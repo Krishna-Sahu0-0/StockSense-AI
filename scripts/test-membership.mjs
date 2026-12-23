@@ -46,6 +46,12 @@ export async function testMembership({ load, modules, mongoose, db }) {
     save = freshAction();
     owner = key.userId;
     const before = calls;
+    for (owner of ['', ' ', ' directory-owner ', { $ne: null }]) {
+      assert.equal((await save('AAPL', false)).code, 'SESSION_REQUIRED');
+    }
+    owner = key.userId;
+    assert.equal((await save('AAPL/', false)).code, 'INVALID_INPUT');
+    assert.equal(await rows.countDocuments(key), 1);
     assert.ok((await save('AAPL', true)).ok);
     for (let i = 0; i < 2; i++) assert.deepEqual(await save('AAPL', false), { ok: true, added: false });
     assert.equal(calls, before);

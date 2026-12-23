@@ -330,6 +330,16 @@ The checks never start a transaction or build an index. Use the disposable
 replica set for failure injection. Earlier generic failures alone cannot
 establish the stage. Keep the cause open until a matching diagnostic exists.
 
+### Operator check after deployment
+
+Confirm the deployed SHA before checking removal. Only the account owner should
+perform this check, and only if JPM is still the temporary test entry. Confirm
+AAPL is present, review JPM rules and remove JPM once from the watchlist.
+Reload and confirm AAPL remains, JPM shows Add to Watchlist on its stock page,
+and any linked JPM rules remain paused with their history intact. Stop if the
+entry is ambiguous. For a lost response or `watchlist.refresh` warning,
+reload before retrying. Record the UTC time and any reference on failure.
+
 ### Read-only watchlist check
 
 Supply `WATCHLIST_CHECK_URI` through the process environment with a database name

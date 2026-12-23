@@ -32,6 +32,7 @@ const WatchlistButton = ({
 }: WatchlistButtonProps) => {
   // The action revalidates both routes. Only the refreshed server props change membership.
   const added = isInWatchlist;
+  const router = useRouter();
   const [failed, setFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
   const busy = useRef(false);
@@ -50,14 +51,21 @@ const WatchlistButton = ({
         const saved = await setWatchlistMembership(symbol, next);
         if (!saved.ok) {
           setFailed(true);
+          if (saved.code === "DATABASE_ERROR") router.refresh();
           const reference = saved.code === "DATABASE_ERROR" ? " Reference " + saved.reference : "";
           toast.error(failureMessages[saved.code] + reference);
           return;
         }
-        toast.success(saved.added ? symbol + " added to watchlist" : symbol + " removed from watchlist");
+        if (saved.refreshRequired) {
+          router.refresh();
+          toast.info("Watchlist saved. Reload if the list still looks out of date.");
+        } else {
+          toast.success(saved.added ? symbol + " added to watchlist" : symbol + " removed from watchlist");
+        }
       } catch {
         setFailed(true);
-        toast.error("Could not update your watchlist. Please try again.");
+        router.refresh();
+        toast.error("Could not confirm the update. Check the refreshed watchlist before retrying.");
       } finally {
         busy.current = false;
       }

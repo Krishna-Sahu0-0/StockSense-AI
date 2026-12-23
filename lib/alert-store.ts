@@ -54,7 +54,8 @@ export class WriteTrace {
 export async function removeAndPauseAlerts(key: { userId: string; symbol: string }, trace: WriteTrace) {
   await trace.transaction(async session => {
     trace.stage = 'membership_delete';
-    await Watchlist.deleteOne(key, { session });
+    const removal = await Watchlist.deleteOne(key, { session });
+    if (removal.deletedCount === 0) return;
     trace.stage = 'rule_pause';
     await Alert.updateMany({ ...key, state: 'active' },
       { $set: { state: 'paused' }, $inc: { version: 1 } }, { session });

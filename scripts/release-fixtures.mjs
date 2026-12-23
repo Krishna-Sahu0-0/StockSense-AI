@@ -167,6 +167,15 @@ async function exerciseQuotes(page, calls) {
     const row = name => panel.getByRole('row', { name });
     const values = async name => (await row(name).getByRole('cell').allTextContents()).slice(0, 7);
     await panel.scrollIntoViewIfNeeded();
+    // Layout shifts can expose the lazy panel during the simulated dashboard
+    // outage. Its independent retry must still satisfy every request count.
+    const unavailable = panel.getByText('Quotes unavailable. Try again later.');
+    await table('Financial').or(unavailable).waitFor();
+    if (await unavailable.isVisible()) {
+        assert.equal(quoteRequests.length, 8);
+        await panel.getByRole('button', { name: 'Retry' }).click();
+        console.log('Retried independently unavailable Financial panel after dashboard recovery');
+    }
     await table('Financial').waitFor();
     assert.deepEqual(await values(/JPMorgan/), ['100.00', '0.00', '0.00%', '98.00', '101.00', '97.00', '100.00']);
     assert.deepEqual(await values(/Wells Fargo/), ['90.00', '-10.00', '-10.00%', '98.00', '101.00', '89.00', '100.00']);
@@ -548,6 +557,28 @@ export async function exerciseMembership(alice, bob, base, db) {
     await button('Add to Watchlist').waitFor();
     assert.equal(await rows.countDocuments(key), 0);
     assert.equal(await rules.countDocuments({ ...key, state: 'paused', threshold: 5 }), 1);
+    const paused = await rules.findOne(key);
+    await button('Add to Watchlist').click();
+    await button('Remove from Watchlist').waitFor();
+    assert.equal(await rows.countDocuments(key), 1);
+    await alice.goto(watchlist);
+    const remove = button('Remove AAPL from watchlist');
+    await remove.waitFor();
+    // Commit the table removal but lose its response. Refresh must reconcile
+    // membership without another click or another version increment.
+    lost = false;
+    await alice.route(watchlist, loseResponse);
+    try {
+        await remove.click();
+        await alice.getByText('Your watchlist is empty').waitFor();
+        assert.ok(lost);
+    } finally {
+        await alice.unroute(watchlist, loseResponse);
+    }
+    await alice.reload();
+    await alice.getByText('Your watchlist is empty').waitFor();
+    assert.equal(await rows.countDocuments(key), 0);
+    assert.deepEqual(await rules.findOne(key), paused);
     await alice.goto(base + '/watchlist');
     await alice.getByText('Your watchlist is empty').waitFor();
     await alice.getByText('Re-add this stock to edit or resume.').waitFor();

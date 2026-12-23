@@ -32,7 +32,7 @@ export async function testWriteDiagnostics({ load, modules, logs, outputs, rule 
         modules['@/database/models/watchlist.model'] = { Watchlist: {
             db,
             async updateOne() { inject('membership_lock'); return { matchedCount: 1 }; },
-            async deleteOne() { inject('membership_delete'); },
+            async deleteOne() { inject('membership_delete'); return { deletedCount: 1 }; },
         } };
         modules['@/lib/alert-store'] = await load('lib/alert-store.ts');
         const alerts = await load('lib/actions/alert.actions.ts');

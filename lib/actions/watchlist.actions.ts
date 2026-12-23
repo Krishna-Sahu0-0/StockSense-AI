@@ -6,12 +6,16 @@ import { getSession } from '@/lib/better-auth/auth';
 import { Watchlist } from '@/database/models/watchlist.model';
 import { removeAndPauseAlerts, WriteTrace } from '@/lib/alert-store';
 import { verifyListing } from '@/lib/watchlist';
+import { safeError } from '@/lib/safe-error';
 
 export async function setWatchlistMembership(input: string, added: boolean) {
   const session = await getSession().catch(() => undefined);
   if (session === undefined) return { ok: false, code: 'SESSION_UNAVAILABLE' } as const;
   if (!session) return { ok: false, code: 'SESSION_REQUIRED' } as const;
-  const userId = session.user.id;
+  const userId = session.user?.id;
+  if (typeof userId !== 'string' || !userId || userId !== userId.trim()) {
+    return { ok: false, code: 'SESSION_REQUIRED' } as const;
+  }
   try {
     limitRequests('membership', userId);
   } catch {
@@ -42,12 +46,22 @@ export async function setWatchlistMembership(input: string, added: boolean) {
     } else {
       await removeAndPauseAlerts(key, trace);
     }
-    trace.stage = 'refresh';
-    revalidatePath('/watchlist');
-    revalidatePath('/stocks/' + symbol);
   } catch (error) {
     return { ok: false, code: 'DATABASE_ERROR', reference: trace.failure('watchlist.set', error) } as const;
   }
 
+  // The write has committed. A stale view must never invite a second write.
+  let refreshRequired = false;
+  for (const path of ['/watchlist', '/stocks/' + symbol]) {
+    try {
+      revalidatePath(path);
+    } catch {
+      refreshRequired = true;
+    }
+  }
+  if (refreshRequired) {
+    safeError('watchlist.refresh', 'REVALIDATION_FAILED');
+    return { ok: true, added, refreshRequired } as const;
+  }
   return { ok: true, added } as const;
 }

@@ -209,6 +209,7 @@ modules['@/database/models/watchlist.model'] = { Watchlist: {
     deleteOne: async filter => {
         const row = match(filter)[0];
         if (row) rows.splice(rows.indexOf(row), 1);
+        return { deletedCount: row ? 1 : 0 };
     },
     updateOne: async (filter, update, options) => {
         assert.ok(options.upsert);

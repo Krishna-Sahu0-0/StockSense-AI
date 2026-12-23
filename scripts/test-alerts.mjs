@@ -174,24 +174,66 @@ try {
   assert.equal((await resumeAlert(first.id, 2)).code, 'CONFLICT');
   assert.ok((await deleteAlert(replacement.id, 1)).ok);
   assert.ok((await resumeAlert(first.id, 2)).ok);
+  const owned = { userId: owner, symbol: 'JPM' };
+  const snapshot = () => rows.find(owned).sort({ _id: 1 }).toArray();
+  const beforeRollback = await snapshot();
+  assert.equal(beforeRollback.length, 2);
+  const other = await rows.findOne({ ...owned, userId: 'B' });
+  const history = client.db().collection('alertOccurrences');
+  const occurrence = { ...owned, ruleId: first.id, status: 'captured' };
+  await history.insertOne(occurrence);
   const original = Alert.updateMany;
   try {
     Alert.updateMany = async () => { throw new Error('isolated pause failure'); };
     assert.equal((await save('JPM', false)).code, 'DATABASE_ERROR');
     assert.ok(await Watchlist.exists({ userId: owner, symbol: 'JPM' }));
+    assert.deepEqual(await snapshot(), beforeRollback);
     assert.ok((await listAlerts()).every(rule => rule.state === 'active'));
   } finally {
     Alert.updateMany = original;
   }
-  await save('JPM', false);
+  const alreadyPaused = (await createAlert('JPM', { ...up, threshold: 7 })).alert;
+  assert.ok((await pauseAlert(alreadyPaused.id, 1)).ok);
+  const beforeRemoval = await snapshot();
+  const invalidated = [];
+  const cache = modules['next/cache'];
+  cache.revalidatePath = path => {
+    invalidated.push(path);
+    if (path === '/watchlist') throw new Error('SENTINEL_REFRESH');
+  };
+  try {
+    assert.deepEqual(await save(' jpm ', false, 'B'), { ok: true, added: false, refreshRequired: true });
+  } finally {
+    cache.revalidatePath = () => {};
+  }
+  assert.deepEqual(invalidated, ['/watchlist', '/stocks/JPM']);
+  assert.equal(await Watchlist.exists(owned), null);
+  const afterRemoval = await snapshot();
+  assert.equal(afterRemoval.length, 3);
+  for (const [i, row] of afterRemoval.entries()) {
+    const previous = beforeRemoval[i];
+    assert.equal(row.state, 'paused');
+    assert.equal(row.version, previous.version + Number(previous.state === 'active'));
+    if (previous.state === 'paused') assert.deepEqual(row, previous);
+  }
+  assert.ok((await save('JPM', false)).ok);
+  assert.deepEqual(await snapshot(), afterRemoval);
+  assert.deepEqual(await history.findOne({ _id: occurrence._id }), occurrence);
+  assert.deepEqual(await rows.findOne({ ...owned, userId: 'B' }), other);
+  assert.ok(await Watchlist.exists({ ...owned, userId: 'B' }));
   assert.ok((await listAlerts()).every(rule => rule.state === 'paused'));
   assert.equal((await resumeAlert(first.id, 4)).code, 'NOT_WATCHED');
   await save('JPM', true);
+  assert.deepEqual(await snapshot(), afterRemoval);
   assert.ok((await listAlerts()).every(rule => rule.state === 'paused'));
   assert.ok((await resumeAlert(first.id, 4)).ok);
   const price = { kind: 'price', direction: 'above', threshold: 120 };
   assert.equal((await updateAlert(first.id, 5, price)).alert.kind, 'price');
-  await Promise.all([save('JPM', false), createAlert('JPM', { ...price, threshold: 121 })]);
+  const [removed, raced] = await Promise.all([save('JPM', false), createAlert('JPM', { ...price, threshold: 121 })]);
+  assert.ok(removed.ok);
+  assert.ok(raced.ok || raced.code === 'NOT_WATCHED');
+  assert.equal(await Watchlist.exists(owned), null);
+  assert.equal(await rows.countDocuments(owned), 3 + Number(raced.ok));
   assert.ok((await listAlerts()).every(rule => rule.state === 'paused'));
   owner = 'B';
   assert.equal((await listAlerts())[0].state, 'active');
