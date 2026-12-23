@@ -4,6 +4,7 @@ import { article, testNotifications } from './test-notifications.mjs';
 import { ObjectId } from 'mongodb';
 import { testMail } from './test-mail.mjs';
 import { testMarket } from './test-market.mjs';
+import { testFinnhub } from './test-finnhub.mjs';
 import { testInsights } from './test-insights.mjs';
 import { testSentiment } from './test-sentiment.mjs';
 import { testAlertEngine } from './test-alert-engine.mjs';
@@ -176,6 +177,9 @@ fixture.fetch = async (url, options) => {
         result: [{ symbol: 'ABC', extra: 'SENTINEL_EXTRA' }], c: 42, t: Math.floor(Date.now() / 1000),
     }) };
 };
+modules['@/lib/finnhub-transport'] = await load('lib/finnhub-transport.ts');
+await testFinnhub({ load, fixture, logs });
+process.stdout.write('Finnhub diagnostics, caching, header and staging probe mocks passed\n');
 modules['@/lib/finnhub'] = await load('lib/finnhub.ts');
 const news = modules['@/lib/news'] = await load('lib/news.ts');
 const rows = [{ symbol: 'ABC', userId: 'A', company: 'Alpha' }, { symbol: 'ABC', userId: 'B', company: 'Beta' }];
