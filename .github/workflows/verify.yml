@@ -21,6 +21,12 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: npm ci --include=dev
+      - name: Check release isolation
+        run: |
+          for file in .env .env.local .env.production .env.production.local; do
+            test ! -e "$file" || exit 1
+          done
+          echo "Testing $GITHUB_SHA"
       - run: npm run verify
         env:
           NODE_OPTIONS: --import=./scripts/loopback-only.mjs
@@ -45,4 +51,7 @@ jobs:
           echo "INNGEST_CLI=$RUNNER_TEMP/cli/node_modules/inngest-cli/bin/inngest" >> "$GITHUB_ENV"
           npx --no-install playwright install --with-deps chromium
       - run: npm run test:alerts
-      - run: npm run test:release
+      - name: Verify authenticated workflows, provider recovery and captured mail
+        run: npm run test:release
+      - name: Check offline sentiment metrics
+        run: npm run eval:sentiment
