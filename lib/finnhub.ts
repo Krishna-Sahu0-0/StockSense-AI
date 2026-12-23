@@ -6,13 +6,25 @@ import { fetchFinnhub, ttl, type Endpoint, type FinnhubResult } from '@/lib/finn
 export { isRecord, type FinnhubResult } from '@/lib/finnhub-transport';
 
 type CacheEntry = { expires: number; value: FinnhubResult };
-const cache = new Map<string, CacheEntry>();
-const pending = new Map<string, Promise<FinnhubResult>>();
-const attempts: number[] = [];
-const waiting: Array<() => void> = [];
-let active = 0;
-let blockedUntil = 0;
-const nextWarning = new Map<string, number>();
+type Job = {
+  priority: boolean;
+  expires: number;
+  run: () => Promise<FinnhubResult>;
+  finish: (result: FinnhubResult) => void;
+};
+
+// Different route bundles can load this module separately in the same Node process.
+// Only provider data and request accounting belong here. Never store sessions or saved flags.
+function marketState() {
+  return {
+    cache: new Map<string, CacheEntry>(), pending: new Map<string, Promise<FinnhubResult>>(),
+    attempts: [] as number[], waiting: [] as Job[], nextWarning: new Map<string, number>(),
+    active: 0, blockedUntil: 0, wake: undefined as ReturnType<typeof setTimeout> | undefined,
+  };
+}
+const runtime = globalThis as typeof globalThis & { stockSenseMarket?: ReturnType<typeof marketState> };
+const state = runtime.stockSenseMarket ??= marketState();
+const { cache, pending, attempts, waiting, nextWarning } = state;
 
 // Bounded by the fixed endpoint and status sets. Missing credentials affect every endpoint.
 function warnOnce(operation: string, code: string) {
@@ -22,33 +34,66 @@ function warnOnce(operation: string, code: string) {
   safeError(operation, code);
 }
 
-// All endpoints and retries share the same per-process budget.
+// One timer covers both capacity recovery and expiry, including when every slot is busy.
+function drain() {
+  clearTimeout(state.wake);
+  const now = Date.now();
+  while (attempts.length && attempts[0] <= now - 60000) attempts.shift();
+  for (const job of waiting.slice()) {
+    if (now >= job.expires || now < state.blockedUntil) {
+      waiting.splice(waiting.indexOf(job), 1);
+      // Queue expiry is local throttling. Only a transport timeout may retry.
+      job.finish({ status: 'local_throttle' });
+    }
+  }
+  while (waiting.length && state.active < 4) {
+    const next = Math.max((attempts.at(-25) ?? -Infinity) + 1000, (attempts.at(-55) ?? -Infinity) + 60000);
+    if (next > now) {
+      // Don't hold callers for a minute window that cannot open within their wait budget.
+      if (waiting.every(job => job.expires <= next)) {
+        for (const job of waiting.splice(0)) job.finish({ status: 'local_throttle' });
+        return;
+      }
+      state.wake = setTimeout(drain, Math.min(next, ...waiting.map(job => job.expires)) - now);
+      return;
+    }
+    const job = waiting.shift()!;
+    attempts.push(now);
+    state.active++;
+    job.run().then(job.finish, () => job.finish({ status: 'network_error' })).finally(() => {
+      state.active--;
+      drain();
+    });
+  }
+  if (waiting.length) state.wake = setTimeout(drain, Math.min(...waiting.map(job => job.expires)) - now);
+}
+
+function attempt(endpoint: Endpoint, params: Record<string, string>, token: string, deadline: number) {
+  return new Promise<FinnhubResult>(finish => {
+    const now = Date.now();
+    if (now >= deadline) return finish({ status: 'timeout' });
+    const priority = endpoint === 'quote' || endpoint === 'search';
+    if (now < state.blockedUntil || waiting.length >= (priority ? 60 : 56)) {
+      return finish({ status: 'local_throttle' });
+    }
+    waiting.push({
+      priority, finish, expires: Math.min(now + 2000, deadline),
+      run: async () => fetchFinnhub(endpoint, params, token,
+        AbortSignal.timeout(Math.min(3500, deadline - Date.now())), fetch,
+        delay => { state.blockedUntil = Math.max(state.blockedUntil, Date.now() + delay); }),
+    });
+    // Stable order within each class. Leave four queue positions for quotes and typed searches.
+    if (priority) waiting.sort((a, b) => Number(b.priority) - Number(a.priority));
+    drain();
+  });
+}
+
 async function download(endpoint: Endpoint, params: Record<string, string>, token: string): Promise<FinnhubResult> {
   const deadline = Date.now() + 8000;
-  if (active < 4) active++;
-  else if (waiting.length >= 60) return { status: 'local_throttle' };
-  else await new Promise<void>(resolve => waiting.push(resolve));
-
-  try {
-    let result: FinnhubResult = { status: 'local_throttle' };
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt) await new Promise(resolve => setTimeout(resolve, 200));
-      const now = Date.now();
-      while (attempts.length && attempts[0] <= now - 60000) attempts.shift();
-      if (now >= deadline) return { status: 'timeout' };
-      if (now < blockedUntil || attempts.length >= 55 ||
-          attempts.filter(time => time > now - 1000).length >= 25) return result;
-      attempts.push(now);
-      result = await fetchFinnhub(endpoint, params, token, AbortSignal.timeout(Math.min(3500, deadline - now)),
-        fetch, delay => { blockedUntil = Math.max(blockedUntil, Date.now() + delay); });
-      if (!['timeout', 'http_5xx', 'network_error'].includes(result.status)) break;
-    }
-    return result;
-  } finally {
-    const next = waiting.shift();
-    if (next) next();
-    else active--;
-  }
+  const result = await attempt(endpoint, params, token, deadline);
+  if (!['timeout', 'http_5xx', 'network_error'].includes(result.status) || Date.now() + 200 >= deadline) return result;
+  await new Promise(resolve => setTimeout(resolve, 200));
+  return attempt(endpoint, params, token, deadline);
 }
 
 async function request(endpoint: Endpoint, params: Record<string, string>): Promise<FinnhubResult> {

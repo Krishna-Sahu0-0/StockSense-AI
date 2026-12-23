@@ -79,6 +79,10 @@ Each finding lists the feature, missing names and corrective action. Blank requi
 
 ### Finnhub diagnostics
 
+The dashboard and the open search dialog share the US symbol directory. Opening an empty search after the dashboard needs no extra profile requests. Without the directory, popular suggestions are unavailable and typed search still uses its own endpoint. The session owner and saved flags are read separately on each search.
+
+Each Node runtime shares pending requests and the provider cache across routes. Up to 60 attempts can wait, with the last four places reserved for quotes and typed searches. Those requests take priority over queued bulk work. Each attempt waits at most two seconds within the original eight-second request deadline. A short burst can wait for the next rolling window. Longer waits and provider backoff return local throttling. Separate processes do not coordinate their budgets. Alert polling checks the quote timestamp and polling slot again after waiting.
+
 The server-only `finnhubResults` client distinguishes unavailable configuration, invalid symbols, disabled feeds, local limits, HTTP failures, timeouts, network errors, provider error envelopes, malformed data and empty results. Existing `finnhub` callers still receive raw data or `undefined`. Only validated, nonempty responses enter the cache. Server warnings group repeated failures for one minute per process, with one shared warning for a missing key. A provider 429 can cause subsequent local throttling.
 
 For an explicitly authorized staging check, inject a separate `FINNHUB_STAGING_API_KEY` into the shell and run `npm run probe:finnhub -- --staging`. This CLI makes up to three requests for NVDA search, AAPL profile and AAPL quote. It stops on 401 or 429 and prints only check names and statuses. It never loads environment files or falls back to the application key. A passing shape check does not establish quote freshness or access to optional feeds. Use `npm test` for offline coverage.

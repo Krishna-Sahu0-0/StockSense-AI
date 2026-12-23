@@ -31,7 +31,11 @@ const poll = inngest.createFunction({ id: 'poll-market-alerts', concurrency: 1, 
                 const now = seconds();
                 if (Math.floor(now / interval) !== event.data.slot || now >= session.closesAt) return null;
                 const { currentPrice, quotedAt, previousClose, quoteStatus } = parseQuote(await finnhub.quote(symbol));
-                if (quoteStatus !== 'available' || !currentPrice || !quotedAt) return null;
+                // Queuing and retries can carry the observation into another slot or session.
+                const received = seconds();
+                if (Math.floor(received / interval) !== event.data.slot || received >= session.closesAt ||
+                    quoteStatus !== 'available' || !currentPrice || !quotedAt ||
+                    quotedAt < session.opensAt || quotedAt > received) return null;
                 return { observation: { symbol, session, quote: { price: currentPrice, quotedAt, previousClose } },
                     rules: await activeRules(symbol).catch(workerFailure) };
             });

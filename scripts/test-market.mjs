@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fakeClock } from './test-quota.mjs';
 
 export async function testMarket({ load, modules, fixture }) {
     const utils = modules['@/lib/utils'];
@@ -99,28 +100,31 @@ export async function testMarket({ load, modules, fixture }) {
     assert.equal(calls, 2);
     fixture.AbortSignal = AbortSignal;
 
-    let clock = now * 1000;
-    fixture.Date = class extends Date { static now() { return clock; } };
+    const clock = fakeClock(fixture);
     let active = 0;
     let peak = 0;
     calls = 0;
     const bounded = await client(async () => {
         calls++;
         peak = Math.max(peak, ++active);
-        await new Promise(resolve => setTimeout(resolve, 5));
+        await Promise.resolve();
         active--;
         return ok({});
     });
-    await Promise.all(Array.from({ length: 40 }, (_, i) => bounded.quote('TEST' + i)));
+    const burst = offset => Promise.all(Array.from({ length: 40 }, (_, i) => bounded.quote('TEST' + (offset + i))));
+    const pending = [burst(0)];
+    await clock.tick(0);
     assert.equal(peak, 4);
     assert.equal(calls, 25);
     for (const offset of [40, 80]) {
-        clock += 1100;
-        await Promise.all(Array.from({ length: 40 }, (_, i) => bounded.quote('TEST' + (offset + i))));
+        await clock.tick(1100);
+        pending.push(burst(offset));
+        await clock.tick(0);
     }
+    await Promise.all(pending);
     assert.equal(calls, 55);
-    clock += 61000;
+    await clock.tick(61000);
     await bounded.quote('TEST0');
     assert.equal(calls, 56);
-    delete fixture.Date;
+    clock.restore();
 }
