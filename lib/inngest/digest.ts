@@ -13,9 +13,9 @@ import { deliverMail, type MailResult } from '@/lib/nodemailer';
 import { digestDate, renderNews } from '@/lib/nodemailer/render';
 
 type Step = GetStepTools<typeof inngest>;
-type Status = 'accepted' | 'alreadyAccepted' | 'captured' | 'unknown' | 'failed' |
+type Status = 'accepted' | 'alreadyAccepted' | 'previousFailure' | 'alreadyCaptured' | 'captured' | 'unknown' | 'failed' |
     'lookupError' | 'noNews' | 'optedOut' | 'retryable';
-type Result = { status: Status; fallback?: boolean; general?: boolean };
+type Result = { status: Status; attempts?: number; fallback?: boolean; general?: boolean };
 type Entry = {
     _id: string;
     state: 'sending' | 'retryable' | 'finished';
@@ -54,7 +54,12 @@ async function summarize(input: ReturnType<typeof digestArticles>) {
 
 function replay(row: Entry | null): Result {
     if (!row || row.state !== 'finished' || !row.result) return { status: 'unknown' };
-    return row.result.status === 'accepted' ? { status: 'alreadyAccepted' } : row.result;
+    switch (row.result.status) {
+        case 'accepted': return { status: 'alreadyAccepted' };
+        case 'captured': return { status: 'alreadyCaptured' };
+        case 'failed': return { status: 'previousFailure' };
+        default: return { status: row.result.status };
+    }
 }
 
 type Draft = { articles: MarketNewsArticle[]; general: boolean; response: string; sentiment: CompanySentiment[] };
@@ -118,11 +123,11 @@ async function send(user: DigestRecipient, key: string, issuedAt: number, draft:
         await records.updateOne({ _id: key, state: 'sending' }, {
             $set: { state: status === 'retryable' ? 'retryable' : 'finished', receipt, result },
         });
-        return result;
+        return { ...result, attempts: 1 };
     } catch {
         // After a claim the provider may have accepted the message. Never guess or resend.
         if (rendering) return { status: 'failed' };
-        return { status: claimed ? 'unknown' : 'lookupError' };
+        return claimed ? { status: 'unknown', attempts: 1 } : { status: 'lookupError' };
     }
 }
 
@@ -133,28 +138,35 @@ async function recipient(step: Step, user: DigestRecipient, issuedAt: number): P
     const first = await step.run('deliver-' + key, () => send(user, key, issuedAt, draft, false));
     if (first.status !== 'retryable') return first;
     await step.sleep('backoff-' + key, '1m');
-    return step.run('retry-' + key, () => send(user, key, issuedAt, draft, true));
+    const second = await step.run('retry-' + key, () => send(user, key, issuedAt, draft, true));
+    return { ...second, attempts: (first.attempts ?? 0) + (second.attempts ?? 0) };
 }
 
 export async function runDigest(step: Step) {
-    const counts = { accepted: 0, alreadyAccepted: 0, captured: 0, unknown: 0, failed: 0,
+    const counts = { eligible: 0, skipped: 0, attempted: 0, attempts: 0, previousFailure: 0, alreadyCaptured: 0,
+        accepted: 0, alreadyAccepted: 0, captured: 0, unknown: 0, failed: 0,
         lookupError: 0, noNews: 0, optedOut: 0, fallback: 0, fallbackAccepted: 0, general: 0 };
     const issuedAt = await step.run('digest-issued-at', () => Date.now());
     const date = digestDate(issuedAt);
     const users = await step.run('digest-audience', () => getAllUsersForNewsEmail().catch(() => null));
     if (!users) return { ...counts, date, status: 'lookupError', lookupError: 1 };
     if (!users.length) return { ...counts, date, status: 'noUsers' };
+    counts.eligible = users.length;
     for (let offset = 0; offset < users.length; offset += 3) {
         const results = await Promise.all(users.slice(offset, offset + 3).map(user => recipient(step, user, issuedAt)));
         for (const result of results) {
+            if (result.attempts) {
+                counts.attempted++;
+                counts.attempts += result.attempts;
+            } else counts.skipped++;
             counts[result.status === 'retryable' ? 'failed' : result.status]++;
             if (result.fallback) counts.fallback++;
             if (result.fallback && result.status === 'accepted') counts.fallbackAccepted++;
             if (result.general) counts.general++;
         }
     }
-    const problems = counts.failed + counts.unknown + counts.lookupError;
-    const successful = counts.accepted + counts.alreadyAccepted + counts.captured;
+    const problems = counts.failed + counts.previousFailure + counts.unknown + counts.lookupError;
+    const successful = counts.accepted + counts.alreadyAccepted + counts.alreadyCaptured + counts.captured;
     const status = problems ? (successful ? 'partial' : 'failed') :
         successful ? 'success' : counts.noNews ? 'noNews' : 'optedOut';
     return { ...counts, date, status };

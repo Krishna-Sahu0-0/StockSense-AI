@@ -1,4 +1,5 @@
 import 'server-only';
+import { outcome } from '@/lib/nodemailer/outcomes';
 import { createHash, randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { connectToDatabase } from '@/database/mongoose';
@@ -83,10 +84,10 @@ export async function dispatchAlert(key: string, now: number) {
     const row = await occurrences.findOneAndUpdate({
         _id: key, status: { $in: recoverable }, due: { $lte: now },
     }, { $set: { claim, status: 'sending', due: now + 120 }, $inc: { attempts: 1 } }, { returnDocument: 'after' });
-    if (!row) return 'not-due';
+    if (!row) return outcome('not-due');
     const finish = async (status: Status, receipt?: MailResult) => {
         await occurrences.updateOne({ _id: key, claim }, { $set: { status, ...(receipt && { receipt }) }, $unset: { claim: '' } });
-        return status;
+        return outcome(status, !!receipt);
     };
     if (row.attempts > 3 || now - row.quotedAt >= 23 * 3600) return finish(row.fingerprint ? 'unknown' : 'failed');
     const userId = /^[0-9a-f]{24}$/.test(row.userId) ? new ObjectId(row.userId) : row.userId;
@@ -107,7 +108,7 @@ export async function dispatchAlert(key: string, now: number) {
     const fingerprint = createHash('sha256').update(JSON.stringify([mode, process.env.MAIL_FROM, mail])).digest('hex');
     if (row.fingerprint && (row.fingerprint !== fingerprint || mode === 'gmail')) return finish('unknown');
     const prepared = await occurrences.updateOne({ _id: key, claim }, { $set: { fingerprint } });
-    if (!prepared.matchedCount) return;
+    if (!prepared.matchedCount) return outcome('skipped');
     const receipt = await deliverMail(mail, 'alert/' + key);
     return finish(receipt.status === 'retryable' && row.attempts >= 3 ? 'failed' : receipt.status, receipt);
 }

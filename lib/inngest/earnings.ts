@@ -1,4 +1,5 @@
 import 'server-only';
+import { outcome } from '@/lib/nodemailer/outcomes';
 import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { connectToDatabase } from '@/database/mongoose';
@@ -40,13 +41,13 @@ export async function earningsJobs(now: number) {
 
 export async function remind({ userId, event }: Job, now: number) {
     const { symbol, date, year, quarter } = event;
-    if (typeof userId !== 'string' || !userId || !validSymbol(symbol) || date !== marketDate(now, 1)) return;
+    if (typeof userId !== 'string' || !userId || !validSymbol(symbol) || date !== marketDate(now, 1)) return outcome('skipped');
     const current = await earningsCalendar(date, date, symbol);
-    if (!current.some(item => item.symbol === symbol && item.year === year && item.quarter === quarter)) return;
+    if (!current.some(item => item.symbol === symbol && item.year === year && item.quarter === quarter)) return outcome('skipped');
     const { users, deliveries } = await database();
     const _id = /^[0-9a-f]{24}$/.test(userId) ? new ObjectId(userId) : userId;
     const user = await users.findOne({ _id, earnings: true }, { projection: { email: 1 } });
-    if (!user?.email || !await Watchlist.exists({ userId, symbol })) return;
+    if (!user?.email || !await Watchlist.exists({ userId, symbol })) return outcome('skipped');
     const owner = preferenceId(user._id);
     const key = createHash('sha256').update(JSON.stringify([owner, symbol, year, quarter, date])).digest('hex');
     const subject = symbol + ' earnings expected on ' + date;
@@ -61,17 +62,17 @@ export async function remind({ userId, event }: Job, now: number) {
         { $setOnInsert: { fingerprint, attempts: 1, due: now + 120000 } }, { upsert: true });
     let attempt = 1;
     if (!inserted.upsertedCount) {
-        if (mode === 'gmail') return;
+        if (mode === 'gmail') return outcome('skipped');
         const leased = await deliveries.findOneAndUpdate({
             _id: key, fingerprint, due: { $lte: now }, attempts: { $lt: 3 },
             $or: [{ receipt: { $exists: false } }, { 'receipt.status': 'retryable' }],
         }, { $inc: { attempts: 1 }, $set: { due: now + 120000 } }, { returnDocument: 'after' });
-        if (!leased) return;
+        if (!leased) return outcome('skipped');
         attempt = leased.attempts;
     }
     const receipt = await deliverMail(mail, 'earnings/' + key);
     await deliveries.updateOne({ _id: key, attempts: attempt }, { $set: { receipt } });
-    return receipt.status;
+    return outcome(receipt.status === 'retryable' && attempt === 3 ? 'failed' : receipt.status, true);
 }
 
 function failed(): never {
@@ -89,7 +90,7 @@ const schedule = inngest.createFunction({ id: 'watchlist-earnings' }, { cron: '0
 
 const worker = inngest.createFunction({ id: 'deliver-earnings', concurrency: 3 }, { event: 'app/earnings.remind' },
     async ({ event, step }) => {
-        if (enabled()) await step.run('recheck-and-send', () => remind(event.data as Job, Date.now()).catch(failed));
+        if (enabled()) return step.run('recheck-and-send', () => remind(event.data as Job, Date.now()).catch(failed));
     });
 
 export const earningsWorkflows = enabled() ? [schedule, worker] : [];

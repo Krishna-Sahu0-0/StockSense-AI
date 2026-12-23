@@ -54,10 +54,15 @@ export async function testMail({ load, modules, fixture, outputs, address }) {
         outputs.push(receipt);
         return receipt;
     };
+    assert.equal((await send()).code, 'INVALID_TRANSPORT');
+    env.MAIL_TRANSPORT = 'resend';
     const missing = await send();
     assert.equal(missing.status, 'permanent');
     assert.match(missing.action, /MAIL_FROM.*verified/);
     env.MAIL_FROM = 'sender@example.invalid';
+    delete env.RESEND_API_KEY;
+    assert.equal((await send()).code, 'MISSING_API_KEY');
+    env.RESEND_API_KEY = 'SENTINEL_KEY';
     env.MAIL_TRANSPORT = 'gmail';
     assert.equal((await send()).code, 'INVALID_TRANSPORT');
     env.NODE_ENV = 'test';

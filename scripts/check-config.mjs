@@ -1,8 +1,8 @@
+import { validSender, independentSecret } from '../lib/nodemailer/config.ts';
 import { readCalendar, pollMinutes } from '../lib/alert-polling.ts';
 const legacy = 'NEXT_PUBLIC_FINNHUB_API_KEY';
 const origin = value => /^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value) && URL.canParse(value);
 const secure = value => origin(value) && /^https:/i.test(value);
-const mailbox = value => /^[a-z0-9_+.-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value);
 
 // Only static labels, variable names and instructions may cross this boundary.
 export function diagnose(env, production = false) {
@@ -72,10 +72,19 @@ export function diagnose(env, production = false) {
     if (production && (env.INNGEST_DEV || env.INNGEST_BASE_URL)) {
       report('Inngest scheduling', [], 'Unset INNGEST_DEV and INNGEST_BASE_URL in production.');
     }
+    if (production) {
+      report('Mail', ['MAIL_TRANSPORT'], 'Set MAIL_TRANSPORT=resend. Gmail credentials cannot authorize Resend.');
+      if (env.CI || env.NODE_TEST_CONTEXT || env.VITEST || env.JEST_WORKER_ID) {
+        report('Mail', [], 'Remove CI and test flags from the production runtime to prevent capture.');
+      }
+    }
     const transport = env.MAIL_TRANSPORT || (production ? 'resend' : 'capture');
-    if (transport === 'resend') {
+    if (production && present('MAIL_TRANSPORT') && transport !== 'resend') {
+      report('Mail', [], 'Use MAIL_TRANSPORT=resend in production.');
+    }
+    if (production || transport === 'resend') {
       report('Mail', ['MAIL_FROM', 'RESEND_API_KEY'], 'Configure Resend with a verified sender and sending key.');
-      if (present('MAIL_FROM') && (!mailbox(env.MAIL_FROM.trim()) || /@resend\.dev$/i.test(env.MAIL_FROM.trim()))) {
+      if (present('MAIL_FROM') && !validSender(env.MAIL_FROM.trim())) {
         report('Mail', [], 'Set MAIL_FROM to one address on your verified domain.');
       }
     } else if (!production && transport === 'gmail') {
@@ -88,8 +97,7 @@ export function diagnose(env, production = false) {
         (production && secure(env.BETTER_AUTH_URL) && new URL(env.MAIL_APP_URL).origin !== new URL(env.BETTER_AUTH_URL).origin))) {
       report('Mail links', [], 'Set MAIL_APP_URL to the HTTPS application origin.');
     }
-    if (present('MAIL_UNSUBSCRIBE_SECRET') && (env.MAIL_UNSUBSCRIBE_SECRET.trim().length < 32 ||
-        env.MAIL_UNSUBSCRIBE_SECRET === env.BETTER_AUTH_SECRET)) {
+    if (present('MAIL_UNSUBSCRIBE_SECRET') && !independentSecret(env)) {
       report('Mail links', [], 'Use an independent MAIL_UNSUBSCRIBE_SECRET of at least 32 characters.');
     }
     return { rows, failed };

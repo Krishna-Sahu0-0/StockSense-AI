@@ -93,13 +93,11 @@ async function run() {
     await once(server, 'listening');
     browser = await chromium.launch({ executablePath });
     calls.add('dashboard outage');
-    const dashboardStart = Date.now();
     const alice = await account(browser, base, 'alice', true, calls);
     const bob = await account(browser, base, 'bob', false);
     console.log('Both accounts signed up, persisted and denied admin access');
-    // The outage, retry and account reloads can consume most of the 55 calls/minute.
-    // Let the initial burst expire before exercising search and both watchlist flows.
-    await delay(Math.max(0, dashboardStart + 65000 - Date.now()));
+    // Measure from the last account reload, after the dashboard recovery window.
+    await delay(61000);
     await exerciseSearch(alice, base, calls);
     await bob.goto(base + '/');
     await bob.getByText('8 of 8').waitFor();
@@ -146,6 +144,8 @@ async function run() {
     assert.ok(mail.some(item => item.subject.includes('Welcome')));
     const digest = mail.find(item => item.subject.includes('Market news summary'));
     assert.ok(digest.text.includes('JPM wins a contract') && digest.html.includes('JPM · positive'));
+    assert.ok(digest.text.includes('https://example.invalid/article'));
+    assert.ok(digest.html.includes('href="https://example.invalid/article"'));
     assert.ok(calls.has('AI outage') && calls.has('sentiment') && !calls.has('unexpected'));
     const link = digest.text.split('\n').find(line => line.startsWith('https://example.invalid/unsubscribe?'));
     const local = base + '/unsubscribe' + new URL(link).search;

@@ -10,7 +10,7 @@ const core = {
   FINNHUB_API_KEY: secret,
 };
 const production = {
-  ...core, MAIL_FROM: secret + '@example.invalid', RESEND_API_KEY: secret,
+  ...core, MAIL_TRANSPORT: 'resend', MAIL_FROM: secret + '@example.invalid', RESEND_API_KEY: secret,
   MAIL_APP_URL: core.BETTER_AUTH_URL, MAIL_UNSUBSCRIBE_SECRET: secret + '_other',
   INNGEST_EVENT_KEY: secret, INNGEST_SIGNING_KEY: secret,
 };
@@ -47,6 +47,19 @@ for (const feature of ['Admin', 'AI', 'Alert schedule', 'Optional filings', 'Ear
 cli(core, 0);
 const required = missing(cli(core, 1, '--production'));
 for (const key of Object.keys(production)) if (!(key in core)) assert.ok(required.includes(key));
+for (const patch of [
+  { MAIL_TRANSPORT: '' }, { MAIL_TRANSPORT: 'gmail', NODEMAILER_EMAIL: secret, NODEMAILER_PASSWORD: secret },
+  { RESEND_API_KEY: ' ' }, { MAIL_APP_URL: 'http://app.example.invalid' },
+  { MAIL_APP_URL: 'https://other.example.invalid' }, { MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(31) },
+  { CI: 'true' }, { FINNHUB_EARNINGS: 'false' },
+]) cli({ ...complete, ...patch }, 1, '--production');
+for (const sender of ['a@resend.dev', 'a..b@domain.org', 'a@-domain.org', 'a@domain-.org', 'a@local', 'Name <a@domain.org>']) {
+  cli({ ...complete, MAIL_FROM: sender }, 1, '--production');
+}
+for (const key of ['BETTER_AUTH_SECRET', 'RESEND_API_KEY', 'INNGEST_SIGNING_KEY', 'INNGEST_EVENT_KEY']) {
+  cli({ ...complete, [key]: '  ' + complete.MAIL_UNSUBSCRIBE_SECRET }, 1, '--production');
+}
+cli({ ...complete, MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(32) }, 0, '--production');
 cli({ ...production, NODE_ENV: 'production', MAIL_TRANSPORT: 'capture' }, 1);
 cli({ ...production, RENDER: 'true', EARNINGS_REMINDERS_ENABLED: 'true' }, 1);
 cli({ ...complete, ALERT_POLL_MINUTES: '7' }, 1, '--production');

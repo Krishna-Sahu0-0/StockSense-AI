@@ -127,11 +127,36 @@ and provision a sending-only key scoped to that domain. Set these server variabl
   run in development with `MAIL_TRANSPORT=gmail`, `NODEMAILER_EMAIL` and a Gmail app password
   in `NODEMAILER_PASSWORD`. SMTP has no provider deduplication guarantee.
 
+Before a production sync, publish the DNS records Resend provides for the exact
+sending domain or subdomain and wait for verified status in Resend. Use the same
+domain in `MAIL_FROM`. A Gmail address and app password cannot replace these
+settings. Production refuses to send when `MAIL_TRANSPORT` is unset.
+Run `npm run check:config -- --production` against the proposed server environment.
+The check is offline. It validates sender syntax, key presence, the HTTPS origin
+against `BETTER_AUTH_URL` and the unsubscribe secret against configured credentials.
+It cannot confirm domain ownership, entropy or provider authorization.
+
+Use the production environment's `INNGEST_EVENT_KEY` for submitting events and
+`INNGEST_SIGNING_KEY` for authenticating incoming calls. Remove local overrides
+and test flags. After an approved deployment, follow the [Inngest sync guide](https://www.inngest.com/docs/platform-and-operations/apps-and-syncs)
+to sync the production HTTPS `/api/inngest` URL. Confirm a successful sync of
+`signalist` with `sign-up-email`, `reconcile-pending-welcomes` and
+`daily-news-summary`. Expect `watchlist-earnings` and `deliver-earnings` only
+with both `EARNINGS_REMINDERS_ENABLED=true` and `FINNHUB_EARNINGS=true`.
+Check feed access and consent separately before enabling reminders.
+
 Local development defaults to `capture`. Tests and CI force capture even with live transport settings.
 The in-memory capture holds up to 100 previews per process and disappears on restart.
 Run `npm test` for offline fixtures including a mocked lost acknowledgement.
 
-Inspect the Inngest delivery step for each attempt. A Resend acceptance ID means confirmation
+Inspect each Inngest delivery step. Welcome, alert and earnings workers report
+individual outcomes. The digest reports the initially opted-in audience as
+`eligible`, recipients with no transport call as `skipped`, recipients with a
+call as `attempted` and total calls including retries as `attempts`. Calls include
+local capture and transport validation failures. `accepted` counts new provider
+acceptances and `failed` counts terminal failures. Captured, unknown and prior
+outcomes are separate. A skipped retry after consent changes can still have
+one earlier attempt. Queueing an event does not count as sending mail. A Resend acceptance ID means confirmation
 is pending. Gmail records a hash of the SMTP Message-ID for correlation. Neither confirms
 inbox placement. No delivery webhook is configured. Daily results count each outcome separately.
 A retryable daily digest gets one further attempt after one minute. Permanent errors require correction.

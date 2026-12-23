@@ -77,6 +77,8 @@ export async function testWelcome({ load, modules, fixture, address, expectSafeF
         const [result, duplicate] = await Promise.all([run(mode), run(mode)]);
         assert.equal(result.status, 'accepted');
         assert.equal(duplicate.status, 'skipped');
+        assert.deepEqual([result.eligible, result.attempted, result.accepted, result.failed], [1, 1, 1, 0]);
+        assert.deepEqual([duplicate.skipped, duplicate.attempted, duplicate.accepted], [1, 0, 0]);
         assert.equal(generations, before + 1);
         assert.ok(result.generationMs >= 0 && result.deliveryMs >= 0);
         if (mode === 'slow') assert.ok(result.generationMs >= 80 && result.generationMs < 1000);
