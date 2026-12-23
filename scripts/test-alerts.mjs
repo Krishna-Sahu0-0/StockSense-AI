@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { testAlertWorkflows } from './test-alert-workflows.mjs';
 import { testAdmin } from './test-admin.mjs';
+import { testMembership } from './test-membership.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempDisposableSync, readFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ const modules = {
   mongoose, 'server-only': {}, 'next/cache': { revalidatePath() {} },
   'next/navigation': { redirect() { throw new Error('signed out'); } },
   '@/lib/better-auth/auth': { getSession: async () => ({ user: { id: owner } }) },
-  '@/lib/watchlist': { resolveCompany: async () => 'Fixture Co' },
+  '@/lib/watchlist': { verifyListing: async () => ({ ok: true, company: 'Fixture Co' }) },
   '@/lib/safe-error': { safeError: (_, code) => new Error(code) },
 };
 
@@ -108,7 +109,7 @@ try {
   const original = Alert.updateMany;
   try {
     Alert.updateMany = async () => { throw new Error('isolated pause failure'); };
-    await assert.rejects(save('JPM', false), /REQUEST_FAILED/);
+    assert.equal((await save('JPM', false)).code, 'DATABASE_ERROR');
     assert.ok(await Watchlist.exists({ userId: owner, symbol: 'JPM' }));
     assert.ok((await listAlerts()).every(rule => rule.state === 'active'));
   } finally {
@@ -132,6 +133,7 @@ try {
   console.log('Alert replica set checks passed');
   await testAlertWorkflows({ load, modules, mongoose, Alert });
   await testAdmin({ load, modules, mongoose });
+  await testMembership({ load, modules, mongoose, db: client.db() });
 } finally {
   await mongoose.disconnect();
   await client.close();

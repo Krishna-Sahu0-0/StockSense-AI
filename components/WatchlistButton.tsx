@@ -3,6 +3,16 @@ import { useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setWatchlistMembership } from "@/lib/actions/watchlist.actions";
 
+const failureMessages = {
+  SESSION_REQUIRED: "Sign in again to update your watchlist.",
+  SESSION_UNAVAILABLE: "Could not check your session. Please try again.",
+  INVALID_INPUT: "Check the stock symbol and try again.",
+  UNVERIFIED_SYMBOL: "This symbol could not be verified. Choose a listed stock.",
+  PROVIDER_UNAVAILABLE: "Stock verification is unavailable. Try again later.",
+  RATE_LIMITED: "Too many requests. Wait a minute and try again.",
+  DATABASE_ERROR: "Your watchlist is temporarily unavailable. Try again later.",
+};
+
 const WatchlistButton = ({
   symbol,
   isInWatchlist,
@@ -31,6 +41,10 @@ const WatchlistButton = ({
       if (!next) onRemove?.(symbol);
       try {
         const saved = await setWatchlistMembership(symbol, next);
+        if (!saved.ok) {
+          toast.error(failureMessages[saved.code]);
+          return;
+        }
         startTransition(() => setConfirmed(saved.added));
       } catch {
         toast.error("Could not update your watchlist. Please try again.");
