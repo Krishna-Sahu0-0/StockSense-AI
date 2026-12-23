@@ -1,17 +1,25 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { updateNotifications } from '@/lib/actions/auth.actions';
 import NotificationFields from './NotificationFields';
 
-export default function NotificationForm({ initial }: { initial: NotificationChoices }) {
+export default function NotificationForm({ initial, refreshAfterSave }: {
+    initial: NotificationChoices;
+    refreshAfterSave: boolean;
+}) {
     const [saving, setSaving] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const pending = useRef(false);
     const router = useRouter();
 
     async function save(data: FormData) {
+        if (pending.current) return;
+        pending.current = true;
         setSaving(true);
+        setFailed(false);
         try {
             const result = await updateNotifications({
                 dailyNews: data.has('dailyNews'),
@@ -20,10 +28,11 @@ export default function NotificationForm({ initial }: { initial: NotificationCho
             });
             if (!result.success) throw new Error();
             toast.success('Notification preferences saved');
-            router.refresh();
+            if (refreshAfterSave) router.refresh();
         } catch {
-            toast.error('Could not save preferences. Please try again.');
+            setFailed(true);
         } finally {
+            pending.current = false;
             setSaving(false);
         }
     }
@@ -36,9 +45,12 @@ export default function NotificationForm({ initial }: { initial: NotificationCho
             <fieldset disabled={saving}>
                 <NotificationFields initial={initial} />
                 <button type="submit" className="blue-btn mt-6 w-full">
-                    {saving ? 'Saving?' : 'Save preferences'}
+                    {saving ? 'Saving…' : failed ? 'Retry saving preferences' : 'Save preferences'}
                 </button>
             </fieldset>
+            {failed && <p role="alert" className="mt-2 text-sm text-red-400">
+                Could not save preferences. Please try again.
+            </p>}
         </form>
     );
 }

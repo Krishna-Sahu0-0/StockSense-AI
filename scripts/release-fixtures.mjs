@@ -176,6 +176,106 @@ export async function exerciseSearch(page, base, calls) {
     }
 }
 
+export async function exerciseNotifications(page, base, db) {
+    await page.setViewportSize({ width: 390, height: 600 });
+    const account = page.getByRole('button', { name: 'Account menu' });
+    const dialog = page.getByRole('dialog', { name: 'Notification preferences' });
+    const labels = ['Daily market news', 'Earnings reminders', 'Stock alerts'];
+    const keys = ['dailyNews', 'earnings', 'alerts'];
+    const checkbox = (index, scope = dialog) => scope.getByRole('checkbox', { name: labels[index] });
+    async function open(keyboard = false) {
+        if (keyboard) {
+            await account.focus();
+            await account.press('Enter');
+            await page.getByRole('menuitem', { name: 'Notification preferences' }).press('Enter');
+        } else {
+            await account.click();
+            await page.getByRole('menuitem', { name: 'Notification preferences' }).click();
+        }
+        await checkbox(0).waitFor();
+        assert.equal(await page.getByRole('dialog').count(), 1);
+    }
+    async function closed(url) {
+        await dialog.waitFor({ state: 'hidden' });
+        await page.waitForFunction(() => document.activeElement?.hasAttribute('data-account-trigger') &&
+            getComputedStyle(document.body).pointerEvents !== 'none' &&
+            !document.body.hasAttribute('data-scroll-locked'));
+        assert.equal(page.url(), url);
+    }
+
+    await page.goto(base + '/');
+    const filter = page.getByLabel('Daily move');
+    await filter.selectOption({ label: 'Down' });
+    await page.evaluate(() => window.scrollTo({ top: 120, behavior: 'instant' }));
+    const scroll = await page.evaluate(() => scrollY);
+    assert.ok(scroll > 0);
+    await open(true);
+    await dialog.getByText('Recent market alerts').waitFor();
+    for (let index = 0; index < 8; index++) {
+        await page.keyboard.press(index < 4 ? 'Tab' : 'Shift+Tab');
+        assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)));
+    }
+    const saved = await checkbox(0).isChecked();
+    await checkbox(0).setChecked(!saved);
+    await page.keyboard.press('Escape');
+    await closed(base + '/');
+    assert.equal(await filter.inputValue(), 'Down');
+    assert.equal(await page.evaluate(() => scrollY), scroll);
+    await open();
+    assert.equal(await checkbox(0).isChecked(), saved);
+    await page.mouse.click(3, 3);
+    await closed(base + '/');
+
+    for (const path of ['/stocks/JPM', '/watchlist']) {
+        await page.goto(base + path);
+        await open();
+        await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+        await closed(base + path);
+    }
+    await page.goto(base + '/watchlist');
+    await open();
+    await checkbox(0).setChecked(!saved);
+    const failSave = route => route.request().method() === 'POST' && route.request().headers()['next-action']
+        ? route.abort('internetdisconnected') : route.fallback();
+    await page.route(base + '/watchlist', failSave);
+    await dialog.getByRole('button', { name: 'Save preferences' }).click();
+    const retry = dialog.getByRole('button', { name: 'Retry saving preferences' });
+    await retry.waitFor();
+    assert.equal(await checkbox(0).isChecked(), !saved);
+    await page.unroute(base + '/watchlist', failSave);
+    await retry.click();
+    await page.getByText('Notification preferences saved', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await closed(base + '/watchlist');
+    await open();
+    assert.equal(await checkbox(0).isChecked(), !saved);
+
+    await page.goto(base + '/notifications');
+    await page.getByRole('link', { name: 'Close notification preferences' }).click();
+    await page.waitForURL(base + '/');
+    await page.goto(base + '/notifications');
+    const user = await db.collection('user').findOne({ email: 'alice@example.invalid' });
+    for (let mask = 0; mask < 8; mask++) {
+        const expected = keys.map((_, index) => Boolean(mask & (1 << index)));
+        const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save preferences', exact: true }) });
+        await page.waitForFunction(() => Array.from(document.forms).some(form =>
+            form.elements.namedItem('dailyNews') && Object.keys(form).some(key => key.startsWith('__reactProps'))));
+        for (let index = 0; index < 3; index++) {
+            await checkbox(index, page).setChecked(expected[index]);
+        }
+        await form.getByRole('button', { name: 'Save preferences', exact: true }).click();
+        await page.getByText('Notification preferences saved', { exact: true }).waitFor();
+        const updated = await db.collection('user').findOne({ _id: user._id });
+        assert.deepEqual(keys.map(key => updated[key]), expected);
+        await page.reload();
+        for (let index = 0; index < 3; index++) {
+            await checkbox(index, page).waitFor();
+            assert.equal(await checkbox(index, page).isChecked(), expected[index]);
+        }
+    }
+    console.log('Notification dialog focus, dismissal, scroll, retry, direct close and all eight persisted choices passed');
+}
+
 export async function exerciseMembership(alice, bob, base, db) {
     const user = await db.collection('user').findOne({ email: 'alice@example.invalid' });
     const key = { userId: String(user._id), symbol: 'AAPL' };

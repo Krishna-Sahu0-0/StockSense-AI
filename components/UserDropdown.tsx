@@ -9,7 +9,8 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import {useRouter} from "next/navigation";
+import {usePathname, useRouter} from "next/navigation";
+import { useRef, useState } from "react";
 import {Button} from "@/components/ui/button";
 import Link from "next/link";
 import {Bell, LogOut} from "lucide-react";
@@ -17,9 +18,14 @@ import { SearchTrigger } from "@/components/SearchCommand";
 import { NAV_ITEMS } from "@/lib/constants";
 import { toast } from "sonner";
 import {signOut} from "@/lib/actions/auth.actions";
+import NotificationDialog from "@/components/NotificationDialog";
 
 const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
     const router = useRouter();
+    const pathname = usePathname();
+    const [notificationsOpen, setNotificationsOpen] = useState(false);
+    const accountTrigger = useRef<HTMLButtonElement>(null);
+    const openingNotifications = useRef(false);
 
     const handleSignOut = async () => {
         const result = await signOut();
@@ -28,9 +34,10 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
     }
 
     return (
+        <>
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button data-account-trigger aria-label="Account menu" variant="ghost" className="flex items-center gap-3 text-gray-300 hover:text-blue-400">
+                <Button ref={accountTrigger} data-account-trigger aria-label="Account menu" variant="ghost" className="flex items-center gap-3 text-gray-300 hover:text-blue-400">
                     <Avatar className="h-8 w-8">
                         <AvatarFallback className="bg-teal-400 text-black text-sm font-bold">
                             {user.name[0]}
@@ -43,7 +50,13 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
                     </div>
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)] text-gray-300">
+            <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)] text-gray-300"
+                onCloseAutoFocus={event => {
+                    if (!openingNotifications.current) return;
+                    event.preventDefault();
+                    openingNotifications.current = false;
+                    setNotificationsOpen(true);
+                }}>
                 <DropdownMenuLabel>
                     <div className="flex relative items-center gap-3 py-2">
                         <Avatar className="h-10 w-10">
@@ -60,11 +73,11 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
                     </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="bg-gray-600"/>
-                <DropdownMenuItem asChild>
-                    <Link href="/notifications" className="flex items-center gap-2">
-                        <Bell className="size-4" /> Notification preferences
-                    </Link>
-                </DropdownMenuItem>
+                {pathname !== "/notifications" && <DropdownMenuItem onSelect={() => {
+                    openingNotifications.current = true;
+                }}>
+                    <Bell className="size-4" /> Notification preferences
+                </DropdownMenuItem>}
                 {admin && <DropdownMenuItem asChild><Link href="/admin">Administration</Link></DropdownMenuItem>}
                 <DropdownMenuItem onClick={handleSignOut} className="text-gray-100 text-md font-medium focus:bg-transparent focus:text-blue-500 transition-colors cursor-pointer">
                     <LogOut className="h-4 w-4 mr-2 hidden sm:block" />
@@ -80,6 +93,9 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
                 </nav>
             </DropdownMenuContent>
         </DropdownMenu>
+        <NotificationDialog open={notificationsOpen} onOpenChange={setNotificationsOpen}
+            restoreFocus={() => accountTrigger.current?.focus()} />
+        </>
     )
 }
 export default UserDropdown
