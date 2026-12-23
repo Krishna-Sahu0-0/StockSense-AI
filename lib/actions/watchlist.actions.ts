@@ -1,11 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { safeError } from '@/lib/safe-error';
 import { limitRequests, normalizeSymbol } from '@/lib/access';
 import { getSession } from '@/lib/better-auth/auth';
 import { Watchlist } from '@/database/models/watchlist.model';
-import { removeAndPauseAlerts } from '@/lib/alert-store';
+import { removeAndPauseAlerts, WriteTrace } from '@/lib/alert-store';
 import { verifyListing } from '@/lib/watchlist';
 
 export async function setWatchlistMembership(input: string, added: boolean) {
@@ -24,13 +23,16 @@ export async function setWatchlistMembership(input: string, added: boolean) {
   }
 
   const key = { userId, symbol };
+  const trace = new WriteTrace(Watchlist.db);
   try {
     if (added) {
+      trace.stage = 'membership_read';
       if (!await Watchlist.exists(key)) {
         const listing = await verifyListing(symbol).catch(() =>
           ({ ok: false, code: 'PROVIDER_UNAVAILABLE' } as const));
         if (!listing.ok) return listing;
         try {
+          trace.stage = 'membership_write';
           await Watchlist.updateOne(key, { $setOnInsert: { company: listing.company } }, { upsert: true, runValidators: true });
         } catch (error) {
           // A concurrent upsert may already have inserted this exact user/symbol.
@@ -38,14 +40,14 @@ export async function setWatchlistMembership(input: string, added: boolean) {
         }
       }
     } else {
-      await removeAndPauseAlerts(key);
+      await removeAndPauseAlerts(key, trace);
     }
-  } catch {
-    safeError('watchlist.set', 'DATABASE_ERROR');
-    return { ok: false, code: 'DATABASE_ERROR' } as const;
+    trace.stage = 'refresh';
+    revalidatePath('/watchlist');
+    revalidatePath('/stocks/' + symbol);
+  } catch (error) {
+    return { ok: false, code: 'DATABASE_ERROR', reference: trace.failure('watchlist.set', error) } as const;
   }
 
-  revalidatePath('/watchlist');
-  revalidatePath('/stocks/' + symbol);
   return { ok: true, added } as const;
 }

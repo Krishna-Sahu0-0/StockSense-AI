@@ -37,7 +37,9 @@ function useMutation() {
       try {
         const result = await action();
         if (!result.ok) {
-          setError(errors[result.code]);
+          setError(result.code === "WRITE_FAILED"
+            ? "Could not confirm the change. Refresh before retrying. Reference " + result.reference
+            : errors[result.code]);
           if (result.code === "STALE_OR_MISSING" || result.code === "NOT_WATCHED") router.refresh();
           return;
         }

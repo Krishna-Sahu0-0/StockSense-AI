@@ -1,3 +1,4 @@
+import { indexState, inspectStorage } from './check-storage.mjs';
 import { MongoClient } from 'mongodb';
 
 // Deliberately bypass Mongoose initialization. This diagnostic never creates an index.
@@ -6,22 +7,13 @@ async function check() {
   if (!uri) throw new Error();
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
   try {
-    const db = client.db();
-    if (!await db.listCollections({ name: 'alerts' }, { nameOnly: true }).hasNext()) {
-      console.log({ collectionExists: false, indexesReady: false });
-      process.exitCode = 1;
-      return;
-    }
-    const alerts = db.collection('alerts');
-    const indexes = await alerts.listIndexes().toArray();
-    const matches = (index, fields) => Object.keys(index.key).join(',') === fields &&
-      Object.values(index.key).every(value => value === 1) && !index.sparse && !index.hidden &&
-      (!index.collation || index.collation.locale === 'simple');
-    const uniqueActive = indexes.some(index => index.name === 'unique_active_rule' &&
-      matches(index, 'userId,symbol,kind,direction,threshold') && index.unique &&
-      index.partialFilterExpression?.state === 'active' && Object.keys(index.partialFilterExpression).length === 1);
-    const ownerLookup = indexes.some(index => index.name === 'owner_symbol_state' &&
-      matches(index, 'userId,symbol,state') && !index.unique && !index.partialFilterExpression);
+    const storage = await inspectStorage(client.db(), 'alerts');
+    if (!storage) return;
+    const { collection: alerts, indexes, capabilities } = storage;
+    const activeIndex = indexState(indexes, 'unique_active_rule', 'userId,symbol,kind,direction,threshold', true, true);
+    const lookupIndex = indexState(indexes, 'owner_symbol_state', 'userId,symbol,state', false);
+    const uniqueActive = activeIndex === 'ready';
+    const ownerLookup = lookupIndex === 'ready';
     const [result] = await alerts.aggregate([
       { $match: { state: 'active' } },
       { $group: { _id: {
@@ -32,7 +24,7 @@ async function check() {
       { $count: 'groups' },
     ], { allowDiskUse: false, maxTimeMS: 30000 }).toArray();
     const duplicateGroups = result?.groups ?? 0;
-    console.log({ uniqueActive, ownerLookup, duplicateGroups });
+    console.log({ ...capabilities, activeIndex, lookupIndex, uniqueActive, ownerLookup, duplicateGroups });
     if (!uniqueActive || !ownerLookup || duplicateGroups) process.exitCode = 1;
   } finally {
     await client.close();

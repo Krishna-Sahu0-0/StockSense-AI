@@ -1,3 +1,4 @@
+import { testWriteDiagnostics } from './test-write-diagnostics.mjs';
 import { testDigest } from './test-digest.mjs';
 import { testWelcome } from './test-welcome.mjs';
 import { article, testNotifications } from './test-notifications.mjs';
@@ -37,7 +38,13 @@ const logs = [];
 const outputs = [];
 const requests = [];
 const steps = [];
-const capture = (...args) => logs.push(args);
+const capture = (...args) => {
+    if (typeof args[0] === 'string' && args[0].startsWith('{"operation":')) {
+        assert.equal(args.length, 1);
+        assert.doesNotMatch(args[0], /[\r\n]|SENTINEL/);
+        logs.push([JSON.parse(args[0])]);
+    } else logs.push(args);
+};
 const modules = {
     'node:crypto': { randomUUID, createHmac, timingSafeEqual },
     'node:diagnostics_channel': { channel: () => ({ publish() {} }) },
@@ -90,7 +97,13 @@ for (const success of [true, false]) {
     fixture.global = {};
     const db = await load('database/mongoose.ts');
     if (success) await db.connectToDatabase();
-    else await expectSafeFailure(db.connectToDatabase());
+    else {
+        await expectSafeFailure(db.connectToDatabase());
+        const [failure] = logs.at(-1);
+        assert.equal(failure.stage, 'connection');
+        assert.equal(failure.ready, false);
+        assert.equal(failure.mongoCode, null);
+    }
 
     fixture.exitCode = 0;
     const before = logs.length;
@@ -190,7 +203,7 @@ const match = ({ userId, symbol }) => {
     return rows.filter(row => row.userId === userId && (!symbol || row.symbol === symbol || symbol.$in?.includes(row.symbol)));
 };
 modules['@/database/models/watchlist.model'] = { Watchlist: {
-    db: { transaction: fn => fn({}) },
+    db: { readyState: 1, transaction: fn => fn({}) },
     find: filter => ({ lean: async () => match(filter) }),
     exists: async filter => match(filter).length > 0,
     deleteOne: async filter => {
@@ -204,6 +217,7 @@ modules['@/database/models/watchlist.model'] = { Watchlist: {
 } };
 const pausedRules = [];
 modules['@/database/models/alert.model'] = { Alert: {
+    db: modules['@/database/models/watchlist.model'].Watchlist.db,
     init: async () => {},
     updateMany: async (filter, update, options) => {
         assert.ok(options.session);
@@ -239,6 +253,7 @@ for (const session of [null, sessionFor('A', -1000), { ...sessionFor('A'), user:
 assert.equal(queries, 0);
 api.getSession = async () => sessionFor('A');
 const [up, down] = rules.percentPreset;
+await testWriteDiagnostics({ load, modules, logs, outputs, rule: up });
 assert.equal(rules.parseRule(up).threshold, 3);
 assert.equal(rules.parseRule(down).direction, 'below');
 for (const threshold of [0, -1, Infinity, NaN, -Infinity, '3', null, 101]) {
@@ -510,7 +525,10 @@ assert.equal((await watch.setWatchlistMembership('XYZ', false)).added, false);
 
 for (const [entry] of logs) {
     if (typeof entry === 'string' && entry.startsWith('OK:')) continue;
-    assert.deepEqual(Object.keys(entry).sort(), ['code', 'correlationId', 'operation']);
+    const diagnostic = ['alert.write', 'watchlist.set', 'database.connect'].includes(entry.operation);
+    assert.deepEqual(Object.keys(entry).sort(), diagnostic
+        ? ['code', 'correlationId', 'mongoCode', 'operation', 'ready', 'stage']
+        : ['code', 'correlationId', 'operation']);
     assert.match(entry.correlationId, /^[a-f0-9-]{36}$/);
 }
 assert.doesNotMatch(inspect({ logs, outputs, requests, steps, config }, { depth: null }), /SENTINEL/);

@@ -29,7 +29,7 @@ Sentiment is a classification of source text. The bundled synthetic evaluation c
 Start from a clean checkout with no local environment files. Use a disposable checkout for these checks before setting up interactive development. Install Git, the pinned toolchain and MongoDB Community 8 with `mongod` on PATH. Each integration suite launches an isolated single-node replica set.
 
 ```sh
-git clone --branch fix/stocksense-reliability https://github.com/Krishna-Sahu0-0/StockSense-AI.git
+git clone --branch main https://github.com/Krishna-Sahu0-0/StockSense-AI.git
 cd StockSense-AI
 npm ci --include=dev
 npm run verify
@@ -293,6 +293,42 @@ action. SMTP crash recovery stops for manual review. Do not reset jobs blindly.
 - The [Profile 2 example](https://finnhub.io/docs/api/company-profile2) for AAPL gives marketCapitalization 1415993 and shareOutstanding about 4375.48. [Apple's quarterly filing](https://www.sec.gov/Archives/edgar/data/320193/000032019320000010/a10-qq1202012282019.htm) reports 4,375,480,000 shares. The schema omits the cap multiplier, so the fixture uses the sample's implied millions scale. 1415993 million USD becomes $1.42T. Caps are shown only with matching USD price and filing currencies.
 - Per process, up to four requests run concurrently with 25 attempts per second and 55 per minute. A transient failure gets one retry within an eight-second budget. HTTP 429 pauses requests using Retry-After or one minute. Successful responses are cached for one minute for quotes, five for news, 30 for searches, one hour for profiles and metrics, and one day for the symbol directory.
 - News uses a five-day window. A canonical HTTP(S) URL without fragments or common campaign tags identifies each story across tickers. General market news is labeled when company stories are missing. Run npm test for the offline fixtures.
+
+### Diagnose alert and watchlist writes on Render
+
+1. In Render, open StockSense-AI and confirm the live deploy's commit matches
+   the tested `main` SHA. Record the deployment time in UTC. In GitHub Actions
+   confirm Verify passed for that SHA.
+2. For an observed failure after that deploy, record the UTC time and the
+   reference shown in the alert form or watchlist notification. Search the
+   service's runtime logs for that reference. Without a reference, filter by
+   `alert.write`, `watchlist.set` or `database.connect` and narrow the time
+   window. Keep only the timestamp, deployment SHA and diagnostic fields below.
+   Avoid sharing full log lines, screenshots with account data or configuration.
+3. Match `correlationId` to the UI reference. `ready` records whether the
+   Mongoose connection was connected at action start. For a connection failure
+   it records the state at rejection. `mongoCode` is an allowlisted numeric
+   server code or null. A null code does not establish a network outage.
+
+| Last stage | Evidence to check |
+| --- | --- |
+| `connection` | Database connection failed before the action could run. Check service connectivity and authentication. |
+| `alert_init` | Alert model initialization failed. Compare index definitions and collection permissions. Codes 85 and 86 indicate index conflicts. Code 11000 here can indicate duplicates during index creation. |
+| `session_start`, `transaction` | Mongoose entered the transaction wrapper. Before the callback starts, session and transaction startup share the same stage. Check topology and session support. |
+| `membership_read`, `membership_write` | Existing membership lookup or upsert failed. |
+| `membership_lock`, `membership_delete` | The revision update or removal failed. Transaction restrictions can surface on the first database command. |
+| `rule_read`, `rule_write`, `rule_pause` | Rule lookup or count, save or delete, or pausing linked rules failed. |
+| `commit`, `refresh` | The callback returned or the transaction completed. Check persisted state before any retry. |
+
+Use `npm run check:alerts` and `npm run check:watchlist` on an isolated copy
+as described below. Both inspect `hello`, collection presence, expected indexes
+and normalized duplicate counts. `transactionCapable` estimates support from
+replica-set or router metadata, session support and wire version. It cannot
+verify write permissions or commit success. A missing collection, missing or
+conflicting index, duplicates or unsupported topology returns a nonzero exit.
+The checks never start a transaction or build an index. Use the disposable
+replica set for failure injection. Earlier generic failures alone cannot
+establish the stage. Keep the cause open until a matching diagnostic exists.
 
 ### Read-only watchlist check
 

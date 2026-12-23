@@ -1,4 +1,6 @@
 // Optional integration check. Requires a local mongod executable. Never reads a database URI.
+import { randomUUID } from 'node:crypto';
+import { topology } from './check-storage.mjs';
 import assert from 'node:assert/strict';
 import { testAlertWorkflows } from './test-alert-workflows.mjs';
 import { testAdmin } from './test-admin.mjs';
@@ -29,7 +31,7 @@ const modules = {
   'next/navigation': { redirect() { throw new Error('signed out'); } },
   '@/lib/better-auth/auth': { getSession: async () => ({ user: { id: owner } }) },
   '@/lib/watchlist': { verifyListing: async () => ({ ok: true, company: 'Fixture Co' }) },
-  '@/lib/safe-error': { safeError: (_, code) => new Error(code) },
+  'node:crypto': { randomUUID },
 };
 
 function load(file) {
@@ -45,9 +47,9 @@ function load(file) {
   return exports;
 }
 
-function checkIndexes(expected, target = uri) {
-  const result = spawnSync(process.execPath, ['scripts/check-alerts.mjs'], {
-    windowsHide: true, encoding: 'utf8', env: { ...process.env, ALERT_CHECK_URI: target },
+function checkIndexes(expected, target = uri, watchlist = false) {
+  const result = spawnSync(process.execPath, [watchlist ? 'scripts/check-watchlist.mjs' : 'scripts/check-alerts.mjs'], {
+    windowsHide: true, encoding: 'utf8', env: { ...process.env, ALERT_CHECK_URI: target, WATCHLIST_CHECK_URI: target },
   });
   assert.equal(result.status, expected, result.stderr);
   return result.stdout;
@@ -63,6 +65,9 @@ try {
   await mongoose.connect(uri + '?replicaSet=fixture');
   assert.match(checkIndexes(1), /collectionExists: false/);
 
+  assert.match(checkIndexes(1, uri, true), /collectionExists: false/);
+  assert.equal(topology({ maxWireVersion: 25, logicalSessionTimeoutMinutes: 30 }).transactionCapable, false);
+  assert.equal(topology({ msg: 'isdbgrid', maxWireVersion: 8, logicalSessionTimeoutMinutes: 30 }).transactionCapable, true);
   const legacy = client.db('legacy').collection('alerts');
   const sample = { userId: 'A', state: 'active', kind: 'price', direction: 'above', threshold: 45 };
   await legacy.insertMany([{ ...sample, symbol: 'JPM' }, { ...sample, symbol: ' jpm ' }]);
@@ -71,6 +76,14 @@ try {
   assert.deepEqual(await legacy.find().toArray(), before);
   assert.equal((await legacy.listIndexes().toArray()).length, 1);
 
+  await legacy.createIndex({ symbol: 1 }, { name: 'unique_active_rule' });
+  const conflict = checkIndexes(1, 'mongodb://' + host + '/legacy');
+  assert.match(conflict, /activeIndex: 'conflict'/);
+  assert.match(conflict, /lookupIndex: 'missing'/);
+  assert.equal((await legacy.listIndexes().toArray()).length, 2);
+  await client.db('legacy').collection('watchlists').createIndex({ userId: 1, symbol: 1 });
+  assert.match(checkIndexes(1, 'mongodb://' + host + '/legacy', true), /membershipIndex: 'conflict'/);
+  load('lib/safe-error');
   load('lib/access');
   const { percentPreset: [up, down] } = load('lib/alert-rules');
   const { Watchlist } = load('database/models/watchlist.model');
@@ -80,6 +93,7 @@ try {
   const { createAlert, listAlerts, updateAlert, pauseAlert, resumeAlert, deleteAlert } = load('lib/actions/alert.actions');
   await Promise.all([Watchlist.init(), Alert.init()]);
   assert.match(checkIndexes(0), /duplicateGroups: 0/);
+  assert.match(checkIndexes(0, uri, true), /transactionCapable: true/);
   assert.equal((await createAlert('JPM', up)).code, 'NOT_WATCHED');
   await save('JPM', true);
   const attempts = await Promise.all(Array.from({ length: 5 }, () => createAlert(' jpm ', up)));

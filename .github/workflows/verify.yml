@@ -2,7 +2,7 @@ name: Verify
 
 on:
   push:
-    branches: [feature/stocksense-completion, fix/stocksense-reliability]
+    branches: [main, feature/stocksense-completion, fix/stocksense-reliability]
   pull_request:
 
 permissions:

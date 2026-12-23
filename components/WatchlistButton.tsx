@@ -50,7 +50,8 @@ const WatchlistButton = ({
         const saved = await setWatchlistMembership(symbol, next);
         if (!saved.ok) {
           setFailed(true);
-          toast.error(failureMessages[saved.code]);
+          const reference = saved.code === "DATABASE_ERROR" ? " Reference " + saved.reference : "";
+          toast.error(failureMessages[saved.code] + reference);
           return;
         }
         toast.success(saved.added ? symbol + " added to watchlist" : symbol + " removed from watchlist");

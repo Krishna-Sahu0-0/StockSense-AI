@@ -5,6 +5,7 @@ import { Alert, type AlertRecord } from '@/database/models/alert.model';
 import { Watchlist } from '@/database/models/watchlist.model';
 import { normalizeSymbol, requireOwner } from '@/lib/access';
 import { parseRule, rulesPerSymbol, type RuleInput } from '@/lib/alert-rules';
+import { WriteTrace } from '@/lib/alert-store';
 import { safeError } from '@/lib/safe-error';
 
 function view(row: AlertRecord & { _id: unknown }) {
@@ -41,9 +42,10 @@ async function change(request: Change) {
   if (request.op !== 'create' && (typeof request.id !== 'string' || !/^[a-f0-9]{24}$/.test(request.id) ||
       !Number.isSafeInteger(request.version) || request.version < 1)) return failure('INVALID_INPUT');
 
+  const trace = new WriteTrace(Alert.db);
   try {
-    await Alert.init();
-    const result = await Alert.db.transaction(async session => {
+    const result = await trace.transaction(async session => {
+      trace.stage = 'rule_read';
       const current = request.op === 'create' ? null :
         await Alert.findOne({ _id: request.id, userId, version: request.version }).session(session);
       if (request.op !== 'create' && !current) return failure('STALE_OR_MISSING');
@@ -53,16 +55,20 @@ async function change(request: Change) {
 
       if (request.op !== 'pause' && request.op !== 'delete') {
         // A real write makes concurrent watchlist deletion conflict and retry.
+        trace.stage = 'membership_lock';
         const locked = await Watchlist.updateOne(key, { $inc: { alertRevision: 1 } }, { session });
         if (!locked.matchedCount) return failure('NOT_WATCHED');
       }
       if (!current) {
+        trace.stage = 'rule_read';
         if (await Alert.countDocuments(key).session(session) >= rulesPerSymbol) return failure('LIMIT');
+        trace.stage = 'rule_write';
         const created = new Alert({ ...key, ...rule });
         await created.save({ session });
         return { ok: true, alert: view(created), symbol } as const;
       }
 
+      trace.stage = 'rule_write';
       const filter = { ...key, _id: current._id, version: current.version };
       if (request.op === 'delete') {
         await Alert.deleteOne(filter, { session });
@@ -79,14 +85,15 @@ async function change(request: Change) {
       await current.save({ session });
       return { ok: true, alert: view(current), symbol } as const;
     });
+    trace.stage = 'refresh';
     if (result.ok) {
       revalidatePath('/watchlist');
       revalidatePath('/stocks/' + result.symbol);
     }
     return result;
   } catch (error) {
-    if ((error as { code?: number })?.code === 11000) return failure('CONFLICT');
-    throw safeError('alert.write', 'WRITE_FAILED');
+    if (trace.stage === 'rule_write' && (error as { code?: number })?.code === 11000) return failure('CONFLICT');
+    return { ok: false, code: 'WRITE_FAILED', reference: trace.failure('alert.write', error) } as const;
   }
 }
 

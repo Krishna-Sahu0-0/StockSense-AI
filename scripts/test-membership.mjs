@@ -60,7 +60,9 @@ export async function testMembership({ load, modules, mongoose, db }) {
     assert.equal((await save('AAPL', true)).code, 'RATE_LIMITED');
     assert.deepEqual(await rows.find().toArray(), snapshot);
     await mongoose.disconnect();
-    assert.deepEqual(await save('IBM', true), { ok: false, code: 'DATABASE_ERROR' });
+    const failure = await save('IBM', true);
+    assert.deepEqual(failure, { ok: false, code: 'DATABASE_ERROR', reference: failure.reference });
+    assert.match(failure.reference, /^[a-f0-9-]{36}$/);
     assert.deepEqual(await rows.find().toArray(), snapshot);
     console.log('Watchlist directory fallback, concurrency, ownership, outages, validation and disconnect passed');
   } finally {
