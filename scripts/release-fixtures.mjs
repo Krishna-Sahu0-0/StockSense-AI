@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
+const storyUrl = 'https://publisher.example.invalid/markets/story?edition=us&article=42&utm_source=fixture';
+
 export function installProviders(tomorrow) {
     const localFetch = globalThis.fetch;
     const calls = new Set();
@@ -41,7 +43,16 @@ export function installProviders(tomorrow) {
                 metric: { symbol, metric: { peTTM: 12 } },
                 'company-news': [{ headline, related: symbol, summary: 'New business for JPM.',
                     url: 'https://example.invalid/article', datetime: Math.floor(Date.now() / 1000) }],
-                news: [],
+                news: [
+                    { headline: 'Fixture market story', source: 'Fixture Publisher', summary: 'Market update',
+                        datetime: Math.floor(Date.now() / 1000), url: storyUrl },
+                    ...[
+                        ['Duplicate market story', 'https://publisher.example.invalid/markets/story?article=42&edition=us&gclid=duplicate'],
+                        ['Broken widget story', 'https://tradingview-widget.com/embed-widget/timeline/undefined/news/example'],
+                        ['Malformed market story', 'https:///publisher.example.invalid/markets/story-other'],
+                    ].map(([headline, url]) => ({ headline, url, summary: 'Market update',
+                        datetime: Math.floor(Date.now() / 1000) - 1 })),
+                ],
                 earnings: { earningsCalendar: [tomorrow] },
             };
             return Response.json(data[endpoint] ?? []);
@@ -68,6 +79,8 @@ async function exerciseDashboard(page, calls) {
     await retry.waitFor();
     assert.equal(await retry.count(), 1);
     await page.getByText('Market data is temporarily unavailable.').waitFor();
+    const stories = page.getByRole('region', { name: 'Top Stories' });
+    await stories.getByText('Market news is temporarily unavailable.').waitFor();
     calls.delete('dashboard outage');
     await retry.click();
     const table = page.getByRole('table');
@@ -86,6 +99,38 @@ async function exerciseDashboard(page, calls) {
     await page.getByLabel('Daily move').selectOption({ label: 'Down' });
     await table.getByText('-1.00%', { exact: true }).waitFor();
     console.log('Dashboard outage recovery, numeric cells, UTC freshness and filter counts passed');
+
+    const article = stories.getByRole('link', { name: 'Fixture market story', exact: true });
+    await article.waitFor();
+    assert.equal(await stories.getByRole('link').count(), 1);
+    assert.equal(await article.getAttribute('href'), storyUrl);
+    assert.equal(await article.getAttribute('target'), '_blank');
+    assert.equal(await article.getAttribute('rel'), 'noopener noreferrer');
+    assert.equal(await page.locator('script[src$="/timeline.js"]').count(), 0);
+    await stories.getByText('Market news via Finnhub').waitFor();
+    await stories.getByText(/Fixture Publisher/).waitFor();
+    assert.ok(Number.isFinite(Date.parse(await stories.locator('time').getAttribute('datetime'))));
+
+    const context = page.context();
+    const intercept = async route => {
+        if (route.request().url() === storyUrl) return route.fulfill({ body: 'Publisher fixture' });
+        return route.abort();
+    };
+    const external = url => url.origin !== new URL(page.url()).origin;
+    await context.route(external, intercept);
+    try {
+        const [tab] = await Promise.all([context.waitForEvent('page'), article.click()]);
+        try {
+            await tab.getByText('Publisher fixture').waitFor();
+            assert.equal(tab.url(), storyUrl);
+            assert.equal(await tab.evaluate(() => window.opener === null), true);
+        } finally {
+            await tab.close();
+        }
+    } finally {
+        await context.unroute(external, intercept);
+    }
+    console.log('Top Stories attribution, deduplication, rendered URL and intercepted publisher tab passed');
 }
 
 export async function account(browser, base, name, subscribe, calls) {

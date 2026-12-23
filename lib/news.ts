@@ -3,20 +3,30 @@ import { validSymbol } from '@/lib/access';
 import { finnhub, isRecord } from '@/lib/finnhub';
 
 function sourceUrl(raw: unknown) {
-  if (typeof raw !== 'string' || raw.length > 2048 || !/^https?:\/\//i.test(raw) ||
+  if (typeof raw !== 'string' || raw.length > 2048 || !/^https?:\/\/[^/?#]+/i.test(raw) ||
       /[\s<>"\\]/.test(raw)) return;
   try {
     const url = new URL(raw);
     if (url.username || url.password || !url.hostname.includes('.') ||
         /(?:\.local|\.localhost|\.internal|\.\d+)\.?$/i.test(url.hostname)) return;
-    url.hash = '';
     return url;
   } catch {
     return;
   }
 }
 
-function article(raw: unknown, symbol?: string): MarketNewsArticle | undefined {
+function isHttpsArticle(url: URL) {
+  if (url.protocol !== 'https:' || /%(?![\da-f]{2})/i.test(url.href)) return false;
+  try {
+    const segments = decodeURIComponent(url.pathname).split('/').filter(Boolean);
+    return segments.some(segment => segment.trim()) && !segments.some(segment =>
+      /^(?:undefined|null|placeholder|\{[^}]+\}|\[[^\]]+\])$/i.test(segment.trim()));
+  } catch {
+    return false;
+  }
+}
+
+function article(raw: unknown, httpsOnly: boolean, symbol?: string): MarketNewsArticle | undefined {
   if (!isRecord(raw) || typeof raw.headline !== 'string' || !raw.headline.trim() ||
       typeof raw.summary !== 'string' || !raw.summary.trim() ||
       typeof raw.datetime !== 'number' || !Number.isSafeInteger(raw.datetime) ||
@@ -24,7 +34,7 @@ function article(raw: unknown, symbol?: string): MarketNewsArticle | undefined {
   // Some company feeds also include articles explicitly tagged for other tickers.
   if (symbol && typeof raw.related === 'string' && raw.related.trim() &&
       !raw.related.split(',').some(ticker => ticker.trim().toUpperCase() === symbol)) return;
-  const source = articleSource(raw.url);
+  const source = articleSource(raw.url, httpsOnly);
   if (!source) return;
   return {
     id: source.id, url: source.url, headline: raw.headline.trim(), datetime: raw.datetime,
@@ -34,10 +44,12 @@ function article(raw: unknown, symbol?: string): MarketNewsArticle | undefined {
   };
 }
 
-export function articleSource(value: unknown) {
+export function articleSource(value: unknown, httpsOnly = false) {
   const link = sourceUrl(value);
-  if (!link) return;
-  const url = link.href;
+  if (!link || (httpsOnly && !isHttpsArticle(link))) return;
+  const original = link.href;
+  link.hash = '';
+  const url = httpsOnly ? original : link.href;
   for (const key of [...link.searchParams.keys()]) {
     if (/^(utm_|fbclid$|gclid$)/i.test(key)) link.searchParams.delete(key);
   }
@@ -45,14 +57,14 @@ export function articleSource(value: unknown) {
   return { id: link.href, url, hostname: link.hostname };
 }
 
-async function feed(symbol?: string) {
+async function feed(httpsOnly: boolean, symbol?: string) {
   const data = await finnhub.news(symbol);
   const articles: MarketNewsArticle[] = [];
   let stale = false;
   let failed = !Array.isArray(data);
   if (Array.isArray(data)) {
     for (const raw of data) {
-      const item = article(raw, symbol);
+      const item = article(raw, httpsOnly, symbol);
       if (!item) failed = true;
       else if (item.datetime < Date.now() / 1000 - 5 * 86400) stale = true;
       else articles.push(item);
@@ -61,11 +73,11 @@ async function feed(symbol?: string) {
   return { articles, stale, failed };
 }
 
-export async function getNews(symbols: string[] = []): Promise<NewsResult> {
+export async function getNews(symbols: string[] = [], { httpsOnly = false } = {}): Promise<NewsResult> {
   const unique = new Set(symbols.filter(validSymbol).map(s => s.toUpperCase()));
-  const companies = await Promise.all([...unique].map(feed));
+  const companies = await Promise.all([...unique].map(symbol => feed(httpsOnly, symbol)));
   const fallback = !companies.some(group => group.articles.length);
-  const groups = fallback ? [...companies, await feed()] : companies;
+  const groups = fallback ? [...companies, await feed(httpsOnly)] : companies;
   const companiesById = new Map<string, Set<string>>();
   for (const { articles } of companies) {
     for (const { id, related } of articles) {
