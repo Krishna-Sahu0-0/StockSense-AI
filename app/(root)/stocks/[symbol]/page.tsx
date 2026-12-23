@@ -71,7 +71,7 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
   const scriptUrl = `https://s3.tradingview.com/external-embedding/embed-widget-`;
 
   const isInWatchlist = await isSymbolInWatchlist(symbol);
-  const company = await resolveCompany(symbol);
+  const company = await resolveCompany(symbol).catch(() => undefined);
 
   return (
     <div className="flex min-h-screen p-4 md:p-6 lg:p-8">
@@ -101,9 +101,10 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
 
         {/* Right column */}
         <div className="flex flex-col gap-6">
-          <div className="flex items-center justify-between">
-            <h1>{company ?? symbol}</h1>
+          <div className="flex flex-col gap-3">
+            <h1 className="break-words">{company ?? symbol}</h1>
             <WatchlistButton
+              key={symbol + String(isInWatchlist)}
               symbol={symbol}
               isInWatchlist={isInWatchlist}
             />

@@ -214,7 +214,7 @@ function RuleRow({ rule, stock }: { rule: SavedRule; stock?: StockWithData }) {
       <p>{stock ? reference(stock) : "Re-add this stock to edit or resume."}</p>
       <div className="flex flex-wrap gap-2">
         {stock && <AlertEditor stock={stock} rule={rule} />}
-        {(active || stock) && <Button variant="outline" className="h-10 px-3" aria-disabled={pending}
+        {(active || stock) && <Button variant="outline" className="h-10 px-3" disabled={pending}
           onClick={() => run(() => (active ? pauseAlert : resumeAlert)(rule.id, rule.version),
             active ? "Alert paused" : "Alert resumed")}>
           {pending ? "Updating..." : active ? "Pause" : "Resume"}

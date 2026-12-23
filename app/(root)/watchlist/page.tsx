@@ -6,6 +6,14 @@ import { getNews } from "@/lib/news";
 
 import WatchlistTable from "@/components/WatchlistTable";
 import WatchlistNews from "@/components/WatchlistNews";
+import { WatchlistRetry } from "@/components/WatchlistButton";
+import { Suspense } from "react";
+
+async function News({ symbols }: { symbols: string[] }) {
+  const news = await getNews(symbols).catch(() => null);
+  if (!news || news.status === "unavailable") return <WatchlistRetry message="News is temporarily unavailable." />;
+  return <WatchlistNews news={news} />;
+}
 
 const WatchlistPage = async () => {
   const [watchlist, alerts] = await Promise.all([
@@ -13,7 +21,7 @@ const WatchlistPage = async () => {
     listAlerts().catch(() => null),
   ]);
 
-  if (!watchlist) return <p>Your watchlist is temporarily unavailable. Please try again later.</p>;
+  if (!watchlist) return <WatchlistRetry message="Your watchlist is temporarily unavailable." />;
   const symbols = watchlist.map((item) => item.symbol);
 
   const empty = (
@@ -47,10 +55,9 @@ const WatchlistPage = async () => {
       </div>
   );
 
-  const newsForWatchlist = symbols.length ? await getNews(symbols) : null;
   return (
     <WatchlistTable watchlist={watchlist} alerts={alerts} empty={empty}>
-      {newsForWatchlist && (
+      {symbols.length > 0 && (
         <div className="watchlist-card">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-lg font-semibold text-gray-100">Watchlist news</h2>
@@ -60,7 +67,7 @@ const WatchlistPage = async () => {
               </span>
             )}
           </div>
-          <WatchlistNews news={newsForWatchlist} />
+          <Suspense fallback={<p role="status">Loading news…</p>}><News symbols={symbols} /></Suspense>
         </div>
       )}
     </WatchlistTable>

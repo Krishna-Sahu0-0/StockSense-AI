@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MongoClient } from 'mongodb';
 import { chromium } from 'playwright';
-import { account, exerciseSearch, exerciseWatchlist, installProviders } from './release-fixtures.mjs';
+import { account, exerciseMembership, exerciseSearch, exerciseWatchlist, installProviders } from './release-fixtures.mjs';
 
 for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
     assert.ok(!existsSync(file), 'Run in a clean checkout without local environment files');
@@ -90,9 +90,13 @@ async function run() {
     await once(server, 'listening');
     browser = await chromium.launch({ executablePath });
     calls.add('dashboard outage');
+    const dashboardStart = Date.now();
     const alice = await account(browser, base, 'alice', true, calls);
     const bob = await account(browser, base, 'bob', false);
     console.log('Both accounts signed up, persisted and denied admin access');
+    // The outage, retry and account reloads can consume most of the 55 calls/minute.
+    // Let the initial burst expire before exercising search and both watchlist flows.
+    await delay(Math.max(0, dashboardStart + 65000 - Date.now()));
     await exerciseSearch(alice, base, calls);
     await bob.goto(base + '/');
     await bob.getByText('8 of 8').waitFor();
@@ -105,6 +109,7 @@ async function run() {
     assert.equal(denied.length, 0);
     console.log('Search keyboard, mobile, fallback, retry, navigation and ended session passed');
     await bob.context().addCookies(bobCookies);
+    await exerciseMembership(alice, bob, base, db);
     await exerciseWatchlist(alice, bob, base);
     console.log('Two accounts, session reloads, admin denial, search, ownership, alerts, sentiment and quote outage passed');
     if (process.argv.includes('--search-only')) return;

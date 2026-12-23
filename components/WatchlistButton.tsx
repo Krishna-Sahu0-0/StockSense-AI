@@ -1,5 +1,6 @@
 "use client";
-import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { setWatchlistMembership } from "@/lib/actions/watchlist.actions";
 
@@ -13,40 +14,48 @@ const failureMessages = {
   DATABASE_ERROR: "Your watchlist is temporarily unavailable. Try again later.",
 };
 
+export function WatchlistRetry({ message }: { message: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+    {message}
+    <button type="button" className="text-teal-400 underline" disabled={pending}
+      onClick={() => start(() => router.refresh())}>{pending ? "Refreshing…" : "Retry"}</button>
+  </div>;
+}
+
 const WatchlistButton = ({
   symbol,
   isInWatchlist,
   showTrashIcon = false,
   type = "button",
-  onRemove,
 }: WatchlistButtonProps) => {
-  // Keep the action's confirmed value until refreshed server props catch up.
-  const [confirmed, setConfirmed] = useState(isInWatchlist);
-  const [source, setSource] = useState({ symbol, isInWatchlist });
-  if (source.symbol !== symbol || source.isInWatchlist !== isInWatchlist) {
-    setSource({ symbol, isInWatchlist });
-    setConfirmed(isInWatchlist);
-  }
-  const [added, setAdded] = useOptimistic(confirmed);
+  // The action revalidates both routes. Only the refreshed server props change membership.
+  const added = isInWatchlist;
+  const [failed, setFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
   const busy = useRef(false);
-  const label = added ? "Remove from Watchlist" : "Add to Watchlist";
+  if (added === null) return <WatchlistRetry message="Could not load watchlist membership." />;
+  const label = isPending ? (added ? "Removing…" : "Adding…")
+    : failed ? (added ? "Retry removal" : "Retry adding")
+    : added ? "Remove from Watchlist" : "Add to Watchlist";
 
   const handleClick = () => {
     if (busy.current || isPending) return;
     busy.current = true;
     const next = !added;
     startTransition(async () => {
-      setAdded(next);
-      if (!next) onRemove?.(symbol);
+      setFailed(false);
       try {
         const saved = await setWatchlistMembership(symbol, next);
         if (!saved.ok) {
+          setFailed(true);
           toast.error(failureMessages[saved.code]);
           return;
         }
-        startTransition(() => setConfirmed(saved.added));
+        toast.success(saved.added ? symbol + " added to watchlist" : symbol + " removed from watchlist");
       } catch {
+        setFailed(true);
         toast.error("Could not update your watchlist. Please try again.");
       } finally {
         busy.current = false;
@@ -58,12 +67,13 @@ const WatchlistButton = ({
     return (
       <button
         title={added ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`}
-        aria-label={added ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`}
+        aria-label={failed || isPending ? label + " " + symbol : `Remove ${symbol} from watchlist`}
+        aria-busy={isPending}
         className={`watchlist-icon-btn ${added ? "watchlist-icon-added" : ""}`}
         onClick={handleClick}
         disabled={isPending}
       >
-        <svg
+        {isPending || failed ? <span className="text-sm">{label}</span> : <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 24 24"
           fill={added ? "#3B82F6" : "none"}
@@ -76,7 +86,7 @@ const WatchlistButton = ({
             strokeLinejoin="round"
             d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.385a.563.563 0 00-.182-.557L3.04 10.385a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345l2.125-5.111z"
           />
-        </svg>
+        </svg>}
       </button>
     );
   }
@@ -84,6 +94,7 @@ const WatchlistButton = ({
   return (
     <button
       className={`watchlist-btn ${added ? "watchlist-remove" : ""}`}
+      aria-busy={isPending}
       onClick={handleClick}
       disabled={isPending}
     >

@@ -1,16 +1,8 @@
 import 'server-only';
 import { validSymbol } from '@/lib/access';
 import { finnhub, isRecord } from '@/lib/finnhub';
-import { directoryCurrencies, marketCapUsd, parseQuote } from '@/lib/watchlist';
+import { directoryCurrencies, marketCapUsd, optionalData, parseQuote } from '@/lib/watchlist';
 import type { MarketRow } from '@/lib/market-filter';
-
-async function optionalData(read: () => Promise<unknown>) {
-    try {
-        return await read();
-    } catch {
-        return undefined;
-    }
-}
 
 export async function marketRows(symbols: string[]): Promise<MarketRow[]> {
     if (!symbols.length) return [];

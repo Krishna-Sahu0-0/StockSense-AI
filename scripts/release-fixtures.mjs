@@ -176,6 +176,86 @@ export async function exerciseSearch(page, base, calls) {
     }
 }
 
+export async function exerciseMembership(alice, bob, base, db) {
+    const user = await db.collection('user').findOne({ email: 'alice@example.invalid' });
+    const key = { userId: String(user._id), symbol: 'AAPL' };
+    const rows = db.collection('watchlists');
+    const rules = db.collection('alerts');
+    const button = name => alice.getByRole('button', { name, exact: true });
+    const detail = base + '/stocks/AAPL';
+    await alice.setViewportSize({ width: 390, height: 844 });
+    await alice.goto(detail);
+    await alice.waitForFunction(() => Array.from(document.querySelectorAll('button.watchlist-btn')).some(button =>
+        Object.keys(button).some(key => key.startsWith('__reactProps') && typeof button[key]?.onClick === 'function')));
+    let writes = 0;
+    const intercept = async route => {
+        if (route.request().method() !== 'POST' || !route.request().headers()['next-action']) return route.fallback();
+        writes++;
+        if (writes === 1) return route.abort('internetdisconnected');
+        return route.fallback();
+    };
+    await alice.route(detail, intercept);
+    try {
+        await button('Add to Watchlist').click();
+        await button('Retry adding').waitFor();
+        assert.equal(await rows.countDocuments(key), 0);
+        await button('Retry adding').evaluate(element => {
+            element.click();
+            element.click();
+        });
+        await button('Remove from Watchlist').waitFor();
+        assert.equal(writes, 2);
+        assert.equal(await rows.countDocuments(key), 1);
+    } finally {
+        await alice.unroute(detail, intercept);
+    }
+    await alice.reload();
+    await button('Remove from Watchlist').waitFor();
+    await alice.goto(base + '/watchlist');
+    const addAlert = button('Add alert for AAPL');
+    await addAlert.waitFor();
+    assert.ok(await addAlert.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+    await addAlert.click();
+    const dialog = alice.getByRole('dialog');
+    await dialog.getByLabel('Threshold').fill('4.5');
+    await dialog.getByLabel('Cooldown').fill('30');
+    await button('Save alert').click();
+    await button('Pause').waitFor();
+    assert.equal(await rules.countDocuments({ ...key, kind: 'percent', direction: 'above',
+        threshold: 4.5, cooldownMinutes: 30, state: 'active' }), 1);
+    await bob.goto(base + '/watchlist');
+    await bob.getByText('Your watchlist is empty').waitFor();
+    await bob.getByText(/No alerts yet/).waitFor();
+
+    await alice.setViewportSize({ width: 1440, height: 900 });
+    await button('Edit').click();
+    await dialog.getByLabel('Threshold').fill('5');
+    await button('Save alert').click();
+    await alice.getByText(/Up 5% from previous close/).waitFor();
+    await button('Pause').click();
+    await button('Resume').waitFor();
+    await alice.reload();
+    await button('Resume').click();
+    await button('Pause').waitFor();
+    assert.equal(await rules.countDocuments({ ...key, state: 'active', threshold: 5 }), 1);
+    await alice.getByRole('link', { name: 'AAPL', exact: true }).click();
+    await alice.waitForURL(detail);
+    await button('Remove from Watchlist').click();
+    await button('Add to Watchlist').waitFor();
+    await alice.reload();
+    await button('Add to Watchlist').waitFor();
+    assert.equal(await rows.countDocuments(key), 0);
+    assert.equal(await rules.countDocuments({ ...key, state: 'paused', threshold: 5 }), 1);
+    await alice.goto(base + '/watchlist');
+    await alice.getByText('Your watchlist is empty').waitFor();
+    await alice.getByText('Re-add this stock to edit or resume.').waitFor();
+    await button('Delete').click();
+    await button('Confirm delete').click();
+    await alice.getByText(/No alerts yet/).waitFor();
+    assert.equal(await rules.countDocuments(key), 0);
+    console.log('AAPL retry, double-click, persisted membership, alert lifecycle and removal passed at 390 and 1440px');
+}
+
 export async function exerciseWatchlist(alice, bob, base) {
     await alice.goto(base + '/');
     await alice.getByText('8 of 8').waitFor();
