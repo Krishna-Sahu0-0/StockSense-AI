@@ -22,7 +22,9 @@ const schema = new Schema<AlertRecord>({
   cooldownMinutes: { type: Number, required: true, min: 1, max: maxCooldown, validate: Number.isInteger },
   state: { type: String, required: true, enum: ['active', 'paused'], default: 'active' },
   version: { type: Number, required: true, min: 1, default: 1, validate: Number.isSafeInteger },
-}, { timestamps: true, versionKey: false });
+// This model can compile while the unbuffered connection is opening.
+// WriteTrace prepares the indexes after connection, before starting a session.
+}, { timestamps: true, versionKey: false, autoCreate: false, autoIndex: false });
 
 schema.index({ userId: 1, symbol: 1, kind: 1, direction: 1, threshold: 1 }, {
   name: 'unique_active_rule', unique: true, partialFilterExpression: { state: 'active' },

@@ -4,6 +4,25 @@ import { Watchlist } from '@/database/models/watchlist.model';
 import type { ClientSession, Connection } from 'mongoose';
 import { databaseFailure, type DatabaseStage } from '@/lib/safe-error';
 
+// createIndexes is additive. A failed attempt must not poison subsequent writes.
+const readiness = new WeakMap<object, Promise<void>>();
+
+async function prepareAlerts(connection: Connection) {
+  if (connection !== Alert.db || connection !== Watchlist.db || connection.readyState !== 1 || !connection.db) {
+    throw new Error('Alert storage unavailable');
+  }
+  const db = connection.db;
+  let pending = readiness.get(db);
+  if (!pending) {
+    pending = Alert.createIndexes().then(() => undefined).catch(error => {
+      readiness.delete(db);
+      throw error;
+    });
+    readiness.set(db, pending);
+  }
+  await pending;
+}
+
 // One instance per action. Mongoose can retry the callback on the same session.
 export class WriteTrace {
   stage: DatabaseStage = 'connection';
@@ -15,8 +34,9 @@ export class WriteTrace {
   }
 
   async transaction<T>(work: (session: ClientSession) => Promise<T>) {
+    if (!this.readyAtStart) throw new Error('Connection unavailable');
     this.stage = 'alert_init';
-    await Alert.init();
+    await prepareAlerts(this.connection);
     this.stage = 'session_start';
     return this.connection.transaction(async session => {
       this.stage = 'transaction';

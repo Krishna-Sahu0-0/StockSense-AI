@@ -203,7 +203,7 @@ const match = ({ userId, symbol }) => {
     return rows.filter(row => row.userId === userId && (!symbol || row.symbol === symbol || symbol.$in?.includes(row.symbol)));
 };
 modules['@/database/models/watchlist.model'] = { Watchlist: {
-    db: { readyState: 1, transaction: fn => fn({}) },
+    db: { db: {}, readyState: 1, transaction: fn => fn({}) },
     find: filter => ({ lean: async () => match(filter) }),
     exists: async filter => match(filter).length > 0,
     deleteOne: async filter => {
@@ -218,7 +218,7 @@ modules['@/database/models/watchlist.model'] = { Watchlist: {
 const pausedRules = [];
 modules['@/database/models/alert.model'] = { Alert: {
     db: modules['@/database/models/watchlist.model'].Watchlist.db,
-    init: async () => {},
+    createIndexes: async () => {},
     updateMany: async (filter, update, options) => {
         assert.ok(options.session);
         assert.equal(filter.state, 'active');

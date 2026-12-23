@@ -514,7 +514,25 @@ export async function exerciseMembership(alice, bob, base, db) {
     await alice.setViewportSize({ width: 1440, height: 900 });
     await button('Edit').click();
     await dialog.getByLabel('Threshold').fill('5');
-    await button('Save alert').click();
+    // Lose the response after MongoDB commits. The editor must read back the
+    // owner's state and close without submitting the edit a second time.
+    let lost = false;
+    const watchlist = base + '/watchlist';
+    const loseResponse = async route => {
+        if (lost || route.request().method() !== 'POST') return route.continue();
+        lost = true;
+        await route.fetch();
+        await route.abort('failed');
+    };
+    await alice.route(watchlist, loseResponse);
+    try {
+        await button('Save alert').click();
+        await dialog.waitFor({ state: 'hidden' });
+        assert.ok(lost);
+        assert.equal(await rules.countDocuments({ ...key, threshold: 5, version: 2 }), 1);
+    } finally {
+        await alice.unroute(watchlist, loseResponse);
+    }
     await alice.getByText(/Up 5% from previous close/).waitFor();
     await button('Pause').click();
     await button('Resume').waitFor();

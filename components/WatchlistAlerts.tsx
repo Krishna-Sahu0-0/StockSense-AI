@@ -10,7 +10,7 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { createAlert, deleteAlert, pauseAlert, resumeAlert, updateAlert } from "@/lib/actions/alert.actions";
+import { createAlert, deleteAlert, listAlerts, pauseAlert, resumeAlert, updateAlert } from "@/lib/actions/alert.actions";
 import { maxCooldown, maxThreshold, parseRule, percentPreset, rulesPerSymbol, type RuleInput } from "@/lib/alert-rules";
 import { formatPrice } from "@/lib/utils";
 
@@ -24,29 +24,52 @@ const errors = {
   INVALID_INPUT: "Check the rule, threshold and cooldown.",
 };
 
-function useMutation() {
+function useMutation(symbol: string) {
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   const busy = useRef(false);
+  const unresolved = useRef<(() => Promise<void>) | null>(null);
   const router = useRouter();
-  function run(action: Mutation, message: string, done?: () => void) {
+  function run(action: Mutation, message: string, matches: (rows: SavedRule[]) => boolean, done?: () => void) {
     if (busy.current || pending) return;
     busy.current = true;
     setError("");
     start(async () => {
+      async function reconcile(reference = "") {
+        try {
+          const rows = await listAlerts(symbol);
+          unresolved.current = null;
+          router.refresh();
+          if (matches(rows)) {
+            toast.success("Confirmed the saved alert state.");
+            done?.();
+          } else {
+            setError("Change not found. Review your alerts before retrying." + reference);
+          }
+        } catch {
+          unresolved.current = () => reconcile(reference);
+          setError("Could not check saved alerts. Retry to check again without resending." + reference);
+        }
+      }
       try {
+        if (unresolved.current) {
+          await unresolved.current();
+          return;
+        }
         const result = await action();
         if (!result.ok) {
-          setError(result.code === "WRITE_FAILED"
-            ? "Could not confirm the change. Refresh before retrying. Reference " + result.reference
-            : errors[result.code]);
+          if (result.code === "WRITE_FAILED") {
+            await reconcile(" Reference " + result.reference);
+            return;
+          }
+          setError(errors[result.code]);
           if (result.code === "STALE_OR_MISSING" || result.code === "NOT_WATCHED") router.refresh();
           return;
         }
         toast.success(message);
         done?.();
       } catch {
-        setError("Unable to confirm the change. Check your connection and try again.");
+        await reconcile();
       } finally {
         busy.current = false;
       }
@@ -77,7 +100,7 @@ const select = "h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 t
 
 export function AlertEditor({ stock, rule }: { stock: StockWithData; rule?: SavedRule }) {
   const [open, setOpen] = useState(false);
-  const mutation = useMutation();
+  const mutation = useMutation(stock.symbol);
   return (
     <Dialog open={open} onOpenChange={value => {
       if (!mutation.pending) {
@@ -117,7 +140,10 @@ function RuleForm({ stock, initial, mutation, close }: {
       return;
     }
     run(() => original ? updateAlert(original.id, original.version, rule) : createAlert(stock.symbol, rule),
-      stock.symbol + " alert saved", close);
+      stock.symbol + " alert saved", rows => rows.some(row =>
+        (original ? row.id === original.id && row.version > original.version : row.state === "active") &&
+        row.kind === rule.kind && row.direction === rule.direction &&
+        row.threshold === rule.threshold && row.cooldownMinutes === rule.cooldownMinutes), close);
   }
   return (
     <form className="grid min-w-0 gap-4" onSubmit={submit} onChange={() => setError("")}>
@@ -170,7 +196,7 @@ function RuleForm({ stock, initial, mutation, close }: {
 
 function DeleteRule({ rule, stock }: { rule: SavedRule; stock?: StockWithData }) {
   const [open, setOpen] = useState(false);
-  const { error, pending, run, setError } = useMutation();
+  const { error, pending, run, setError } = useMutation(rule.symbol);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <Dialog open={open} onOpenChange={value => {
@@ -193,7 +219,8 @@ function DeleteRule({ rule, stock }: { rule: SavedRule; stock?: StockWithData })
         <DialogFooter>
           <DialogClose asChild><Button variant="outline" disabled={pending}>Cancel</Button></DialogClose>
           <Button variant="destructive" disabled={pending} onClick={() =>
-            run(() => deleteAlert(rule.id, rule.version), "Alert deleted", () => setOpen(false))}>
+            run(() => deleteAlert(rule.id, rule.version), "Alert deleted",
+              rows => !rows.some(row => row.id === rule.id), () => setOpen(false))}>
             {pending ? "Deleting..." : "Confirm delete"}
           </Button>
         </DialogFooter>
@@ -203,7 +230,7 @@ function DeleteRule({ rule, stock }: { rule: SavedRule; stock?: StockWithData })
 }
 
 function RuleRow({ rule, stock }: { rule: SavedRule; stock?: StockWithData }) {
-  const { pending, error, run } = useMutation();
+  const { pending, error, run } = useMutation(rule.symbol);
   const active = rule.state === "active";
   return (
     <li className="grid gap-2 border-t border-gray-600 py-4 text-sm break-words">
@@ -218,7 +245,8 @@ function RuleRow({ rule, stock }: { rule: SavedRule; stock?: StockWithData }) {
         {stock && <AlertEditor stock={stock} rule={rule} />}
         {(active || stock) && <Button variant="outline" className="h-10 px-3" disabled={pending}
           onClick={() => run(() => (active ? pauseAlert : resumeAlert)(rule.id, rule.version),
-            active ? "Alert paused" : "Alert resumed")}>
+            active ? "Alert paused" : "Alert resumed",
+            rows => rows.some(row => row.id === rule.id && row.state !== rule.state && row.version > rule.version))}>
           {pending ? "Updating..." : active ? "Pause" : "Resume"}
         </Button>}
         <DeleteRule rule={rule} stock={stock} />

@@ -62,7 +62,12 @@ try {
   assert.equal((await admin.command({ serverStatus: 1 })).pid, child.pid);
   await admin.command({ replSetInitiate: { _id: 'fixture', members: [{ _id: 0, host }] } });
   for (let i = 0; i < 100 && !(await admin.command({ hello: 1 })).isWritablePrimary; i++) await delay(100);
-  await mongoose.connect(uri + '?replicaSet=fixture');
+  const connecting = mongoose.connect(uri + '?replicaSet=fixture', { bufferCommands: false });
+  load('lib/safe-error');
+  load('lib/access');
+  const { percentPreset: [up, down] } = load('lib/alert-rules');
+  const { Alert } = load('database/models/alert.model');
+  await connecting;
   assert.match(checkIndexes(1), /collectionExists: false/);
 
   assert.match(checkIndexes(1, uri, true), /collectionExists: false/);
@@ -83,22 +88,70 @@ try {
   assert.equal((await legacy.listIndexes().toArray()).length, 2);
   await client.db('legacy').collection('watchlists').createIndex({ userId: 1, symbol: 1 });
   assert.match(checkIndexes(1, 'mongodb://' + host + '/legacy', true), /membershipIndex: 'conflict'/);
-  load('lib/safe-error');
-  load('lib/access');
-  const { percentPreset: [up, down] } = load('lib/alert-rules');
   const { Watchlist } = load('database/models/watchlist.model');
-  const { Alert } = load('database/models/alert.model');
   load('lib/alert-store');
   const { setWatchlistMembership: save } = load('lib/actions/watchlist.actions');
   const { createAlert, listAlerts, updateAlert, pauseAlert, resumeAlert, deleteAlert } = load('lib/actions/alert.actions');
-  await Promise.all([Watchlist.init(), Alert.init()]);
-  assert.match(checkIndexes(0), /duplicateGroups: 0/);
+  await Watchlist.init();
   assert.match(checkIndexes(0, uri, true), /transactionCapable: true/);
+  owner = 'startup';
+  const key = { userId: owner, symbol: 'JPM' };
+  const rows = client.db().collection('alerts');
+  const rule = { ...up, cooldownMinutes: 60 };
+  assert.ok((await save('JPM', true)).ok);
+  const createIndexes = Alert.createIndexes;
+  try {
+    Alert.createIndexes = async () => { throw Object.assign(new Error('fixture'), { code: 13 }); };
+    assert.equal((await createAlert('JPM', rule)).code, 'WRITE_FAILED');
+    assert.equal(await rows.countDocuments(key), 0);
+  } finally {
+    Alert.createIndexes = createIndexes;
+  }
+  const created = await createAlert('JPM', rule);
+  assert.ok(created.ok);
+  assert.match(checkIndexes(0), /duplicateGroups: 0/);
+  const persisted = async (version, state, threshold) => {
+    assert.equal(await rows.countDocuments(key), 1);
+    assert.equal(await rows.countDocuments({ ...key, ...rule, version, state, threshold }), 1);
+  };
+  await persisted(1, 'active', 3);
+  assert.equal((await createAlert('JPM', rule)).code, 'CONFLICT');
+  await persisted(1, 'active', 3);
+  const id = created.alert.id;
+  await mongoose.disconnect();
+  await mongoose.connect(uri + '?replicaSet=fixture', { bufferCommands: false });
+  assert.equal((await listAlerts('JPM'))[0].id, id);
+  const revision = async () => (await client.db().collection('watchlists').findOne(key)).alertRevision;
+  const beforeWrite = await revision();
+  const originalSave = Alert.prototype.save;
+  try {
+    Alert.prototype.save = async function(options) {
+      await originalSave.call(this, options);
+      throw new Error('abort after write');
+    };
+    assert.equal((await updateAlert(id, 1, { ...rule, threshold: 4 })).code, 'WRITE_FAILED');
+    await persisted(1, 'active', 3);
+    assert.equal(await revision(), beforeWrite);
+  } finally {
+    Alert.prototype.save = originalSave;
+  }
+  assert.ok((await updateAlert(id, 1, { ...rule, threshold: 4 })).ok);
+  await persisted(2, 'active', 4);
+  assert.equal((await pauseAlert(id, 1)).code, 'STALE_OR_MISSING');
+  await persisted(2, 'active', 4);
+  assert.ok((await pauseAlert(id, 2)).ok);
+  await persisted(3, 'paused', 4);
+  assert.ok((await resumeAlert(id, 3)).ok);
+  await persisted(4, 'active', 4);
+  assert.ok((await deleteAlert(id, 4)).ok);
+  assert.equal(await rows.countDocuments(key), 0);
+  owner = 'A';
   assert.equal((await createAlert('JPM', up)).code, 'NOT_WATCHED');
   await save('JPM', true);
   const attempts = await Promise.all(Array.from({ length: 5 }, () => createAlert(' jpm ', up)));
   assert.equal(attempts.filter(result => result.ok).length, 1);
   assert.equal(attempts.filter(result => result.code === 'CONFLICT').length, 4);
+  assert.equal(await rows.countDocuments({ ...key, userId: 'A' }), 1);
   const [first] = await listAlerts();
   assert.equal(first.symbol, 'JPM');
   assert.equal(first.version, 1);
@@ -112,6 +165,7 @@ try {
   assert.ok((await createAlert('JPM', up)).ok);
   for (const action of [updateAlert, pauseAlert, resumeAlert, deleteAlert]) {
     assert.equal((await action(first.id, 1, down)).code, 'STALE_OR_MISSING');
+    assert.equal(await rows.countDocuments({ ...key, userId: 'A', ...rule, version: 1, state: 'active' }), 1);
   }
   owner = 'A';
   assert.equal((await pauseAlert(first.id, 1)).alert.version, 2);

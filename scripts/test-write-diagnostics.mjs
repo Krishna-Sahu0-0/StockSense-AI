@@ -11,6 +11,7 @@ export async function testWriteDiagnostics({ load, modules, logs, outputs, rule 
         });
     }
     const db = {
+        db: {},
         readyState: 1,
         async transaction(work) {
             inject('session_start');
@@ -21,7 +22,7 @@ export async function testWriteDiagnostics({ load, modules, logs, outputs, rule 
     };
     class Alert {
         static db = db;
-        static async init() { inject('alert_init'); }
+        static async createIndexes() { inject('alert_init'); }
         static countDocuments() { return { session: () => 0 }; }
         static async updateMany() { inject('rule_pause'); }
         async save() { inject('rule_write'); }
@@ -43,6 +44,7 @@ export async function testWriteDiagnostics({ load, modules, logs, outputs, rule 
             const cases = removal ? [['membership_delete', 13], ['rule_pause', 112], ['commit', 251]]
                 : [['membership_lock', 20], ['rule_write', 121], ['rule_write', 999999]];
             for ([target, code] of [...common, ...cases]) {
+                db.db = {};
                 const before = logs.length;
                 const result = removal ? await watch.setWatchlistMembership('JPM', false)
                     : await alerts.createAlert('JPM', rule);
