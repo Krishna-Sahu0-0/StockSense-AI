@@ -15,6 +15,20 @@ export function installProviders(tomorrow) {
         if (url.hostname === 'finnhub.io') {
             const endpoint = url.pathname.split('/').at(-1);
             calls.add(endpoint);
+            if (symbol === 'KO' || symbol === 'PEP') {
+                calls.add('catalog request');
+                if (new Headers(options?.headers ?? input.headers).get('X-Finnhub-Token') === 'invalid-fixture') {
+                    calls.add('unauthorized');
+                    return new Response(null, { status: 401 });
+                }
+                if (calls.has('quota exhausted')) {
+                    calls.add('rate limited');
+                    return new Response(null, { status: 429, headers: { 'Retry-After': '1' } });
+                }
+                if (calls.has('partial data') && symbol === 'PEP' && endpoint === 'quote') {
+                    return new Response(null, { status: 403 });
+                }
+            }
             if (calls.has('dashboard outage')) return new Response(null, { status: 403 });
             if (symbol === 'OUTAGE') return new Response(null, { status: 503 });
             if (endpoint === 'quote') {
@@ -42,7 +56,7 @@ export function installProviders(tomorrow) {
                     stock.symbol.trim().startsWith(query) || stock.description.toUpperCase().startsWith(query)) });
             }
             const data = {
-                symbol: ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V'].map(symbol => ({ symbol, currency: 'USD' })),
+                symbol: ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V', 'KO', 'PEP'].map(symbol => ({ symbol, currency: 'USD' })),
                 profile2: { ticker: symbol, name: 'Fixture Bank', currency: 'USD',
                     finnhubIndustry: ['JPM', 'BAC'].includes(symbol) ? 'Banks' : 'Other',
                     marketCapitalization: symbol === 'JPM' ? 125000 : 1000 },
@@ -575,4 +589,132 @@ export async function exerciseWatchlist(alice, bob, base) {
     await bob.getByText(/Insufficient evidence · 0 company articles/).waitFor();
     await bob.getByText('General market news · fallback').waitFor();
     await bob.getByRole('link', { name: 'Fixture market story' }).waitFor();
+}
+
+// Keep the cookie in place while expiring the corresponding server record.
+export async function exerciseSessions(page, base, db) {
+    const email = 'bob@example.invalid';
+    const user = await db.collection('user').findOne({ email });
+    const sessions = db.collection('session');
+    const active = () => ({ userId: { $in: [user._id, String(user._id)] }, expiresAt: { $gt: new Date() } });
+    const signIn = async () => {
+        await page.waitForURL(base + '/sign-in');
+        await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
+        await page.fill('#email', email);
+        await page.fill('#password', 'fixture-only-password');
+        await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+        await page.waitForURL(base + '/');
+        await page.reload();
+        await page.getByRole('heading', { name: 'Market dashboard' }).waitFor();
+        assert.equal(await sessions.countDocuments(active()), 1);
+    };
+    const expired = await sessions.updateOne(active(), { $set: { expiresAt: new Date(0) } });
+    assert.equal(expired.modifiedCount, 1);
+    await page.goto(base + '/watchlist');
+    await signIn();
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('menuitem', { name: 'Logout' }).click();
+    await page.waitForURL(base + '/sign-in');
+    assert.equal(await sessions.countDocuments(active()), 0);
+    await page.goto(base + '/notifications');
+    await signIn();
+    console.log('Server-side expiry, sign-in, session persistence and logout passed');
+}
+
+export async function exerciseAdministration(editor, reader, base, db, calls) {
+    const owner = await db.collection('user').findOne({ email: 'alice@example.invalid' });
+    const news = db.collection('editorialNews');
+    const title = 'Release fixture bulletin';
+    const body = 'Verified by the fixture team.';
+    const button = name => editor.getByRole('button', { name, exact: true });
+    const dashboard = async () => {
+        await reader.goto(base + '/');
+        await reader.getByText('2 of 2', { exact: true }).waitFor();
+    };
+    process.env.STOCKSENSE_ADMIN_IDS = String(owner._id);
+    try {
+        await reader.goto(base + '/admin');
+        await reader.getByText(/could not be found/i).waitFor();
+        await editor.goto(base + '/admin');
+        await editor.getByRole('heading', { name: 'Administration', exact: true }).waitFor();
+        assert.doesNotMatch(await editor.locator('main').innerText(), /@example\.invalid/);
+        const catalog = editor.getByLabel('US symbols in display order');
+        await catalog.fill('ko, pep');
+        await button('Save catalog').click();
+        await catalog.locator('xpath=ancestor::form').getByText('Saved.').waitFor();
+        await editor.reload();
+        assert.equal(await catalog.inputValue(), 'KO, PEP');
+        assert.deepEqual((await db.collection('dashboardCatalog').findOne({ _id: 'dashboard' })).symbols, ['KO', 'PEP']);
+        await editor.getByLabel('Headline').fill(title);
+        await editor.getByLabel('Update (plain text)').fill(body);
+        await button('Save draft').click();
+        await button('Publish').waitFor();
+        assert.equal(await news.countDocuments({ title, body, published: false }), 1);
+        await exerciseProviderRecovery(reader, dashboard, calls);
+        assert.equal(await reader.getByText(title).count(), 0);
+        await button('Publish').click();
+        await button('Unpublish').waitFor();
+        await reader.reload();
+        await reader.getByText('StockSense AI editorial updates').waitFor();
+        await reader.getByText(title).waitFor();
+        await reader.getByText(body).waitFor();
+        assert.equal(await news.countDocuments({ title, published: true, version: 2 }), 1);
+        await button('Unpublish').click();
+        await button('Publish').waitFor();
+        await reader.reload();
+        await reader.getByText('2 of 2', { exact: true }).waitFor();
+        assert.equal(await reader.getByText(title).count(), 0);
+        assert.equal(await news.countDocuments({ title, published: false, version: 3 }), 1);
+        const audit = await db.collection('adminAudit').find().sort({ updated: 1 }).toArray();
+        assert.deepEqual(audit.map(row => row.operation), ['catalog', 'draft', 'publish', 'unpublish']);
+        assert.ok(audit.every(row => /^[a-f0-9]{64}$/.test(row.actor)));
+    } finally {
+        delete process.env.STOCKSENSE_ADMIN_IDS;
+    }
+    await editor.reload();
+    await editor.getByText(/could not be found/i).waitFor();
+    console.log('Admin allowlist, denial, catalog, draft, publish, unpublish, audit and revocation passed');
+}
+
+async function exerciseProviderRecovery(page, dashboard, calls) {
+    const unavailable = page.getByText('Market data is temporarily unavailable.');
+    const row = symbol => page.getByRole('row', { name: new RegExp('^' + symbol + ' ') });
+    try {
+        delete process.env.FINNHUB_API_KEY;
+        // Assign dynamically so Next cannot inline this synthetic legacy setting.
+        process.env['NEXT_PUBLIC_' + 'FINNHUB_API_KEY'] = 'legacy-fixture';
+        await dashboard();
+        await unavailable.waitFor();
+        assert.ok(!calls.has('catalog request'));
+        delete process.env['NEXT_PUBLIC_' + 'FINNHUB_API_KEY'];
+        process.env.FINNHUB_API_KEY = 'invalid-fixture';
+        await dashboard();
+        await unavailable.waitFor();
+        assert.ok(calls.has('unauthorized'));
+        process.env.FINNHUB_API_KEY = 'fixture';
+        calls.add('quota exhausted');
+        await dashboard();
+        await unavailable.waitFor();
+        assert.ok(calls.has('rate limited'));
+        calls.delete('quota exhausted');
+        await delay(1200);
+        calls.add('partial data');
+        await dashboard();
+        await page.getByText('Some market data is unavailable.').waitFor();
+        await row('KO').getByText('0.00%').waitFor();
+        await row('PEP').getByText('Other').waitFor();
+        assert.equal(await row('PEP').getByText('Unavailable').count(), 2);
+        calls.delete('partial data');
+        await page.getByRole('button', { name: 'Retry market data' }).click();
+        await row('PEP').getByText('0.00%').waitFor();
+        await page.reload();
+        await row('PEP').getByText('0.00%').waitFor();
+        assert.equal(await row('PEP').getByText('Unavailable').count(), 0);
+    } finally {
+        process.env.FINNHUB_API_KEY = 'fixture';
+        delete process.env['NEXT_PUBLIC_' + 'FINNHUB_API_KEY'];
+        calls.delete('quota exhausted');
+        calls.delete('partial data');
+    }
+    console.log('Legacy-only key, HTTP 401, quota exhaustion, partial quote denial and recovery passed');
 }

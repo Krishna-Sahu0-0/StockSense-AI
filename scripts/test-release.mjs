@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MongoClient } from 'mongodb';
 import { chromium } from 'playwright';
-import { account, exerciseMembership, exerciseNotifications, exerciseSearch, exerciseWatchlist, exerciseWidgets, installProviders } from './release-fixtures.mjs';
+import { account, exerciseAdministration, exerciseSessions, exerciseMembership, exerciseNotifications, exerciseSearch, exerciseWatchlist, exerciseWidgets, installProviders } from './release-fixtures.mjs';
 
 for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
     assert.ok(!existsSync(file), 'Run in a clean checkout without local environment files');
@@ -160,6 +160,15 @@ async function run() {
     console.log('Local Inngest sync, captured welcome, alert, earnings, fallback digest and confirmed unsubscribe passed');
     await exerciseNotifications(alice, base, db);
     await exerciseWidgets(alice, base);
+    // Start the explicit HTTP 429 scenario outside the search and widget quota window.
+    await delay(61000);
+    await exerciseSessions(bob, base, db);
+    await exerciseAdministration(alice, bob, base, db, calls);
+    assert.equal(await db.collection('alertOccurrences').countDocuments({ userId, status: 'captured' }), 1);
+    assert.equal(await db.collection('earningsDeliveries').countDocuments({ 'receipt.status': 'captured' }), 1);
+    assert.equal(await db.collection('digestDeliveries').countDocuments({ 'result.status': 'captured' }), 1);
+    assert.equal(captured.filter(item => item.to === user.email).length, 4);
+    assert.ok(!calls.has('unexpected'));
     assert.equal(denied.length, 0);
 }
 

@@ -29,7 +29,7 @@ Sentiment is a classification of source text. The bundled synthetic evaluation c
 Start from a clean checkout with no local environment files. Use a disposable checkout for these checks before setting up interactive development. Install Git, the pinned toolchain and MongoDB Community 8 with `mongod` on PATH. Each integration suite launches an isolated single-node replica set.
 
 ```sh
-git clone --branch feature/stocksense-completion https://github.com/Krishna-Sahu0-0/StockSense-AI.git
+git clone --branch fix/stocksense-reliability https://github.com/Krishna-Sahu0-0/StockSense-AI.git
 cd StockSense-AI
 npm ci --include=dev
 npm run verify
@@ -39,9 +39,10 @@ npm install --prefix ../stocksense-tools --no-save --ignore-scripts=false innges
 export INNGEST_CLI="$(cd ../stocksense-tools && pwd)/node_modules/inngest-cli/bin/inngest"
 npm run test:release
 npm run eval:sentiment
+npm audit
 ```
 
-On Windows set `$env:INNGEST_CLI` to the absolute path of the downloaded `bin\inngest.exe`. Set `RELEASE_CHROME` to a local Chromium-compatible executable to use an installed browser instead of the Playwright download. On Linux use `npx --no-install playwright install --with-deps chromium` if browser libraries are missing.
+If the CLI installer stalls, use the matching platform archive from [Inngest CLI 1.58.0](https://github.com/inngest/inngest/releases/tag/v1.58.0), verify its published SHA-256 digest and point `INNGEST_CLI` at the extracted executable. On Windows set `$env:INNGEST_CLI` to the absolute path of the downloaded `bin\inngest.exe`. Set `RELEASE_CHROME` to a local Chromium-compatible executable to use an installed browser instead of the Playwright download. On Linux use `npx --no-install playwright install --with-deps chromium` if browser libraries are missing.
 
 `verify` runs type checking, zero-warning lint, offline fixtures and a production build. CI preloads `scripts/loopback-only.mjs` for that command and supplies dummy variables. Installation downloads the pinned dependencies, browser, MongoDB and Inngest CLI. The application build requires no Atlas connection.
 
@@ -87,6 +88,52 @@ The server-only `finnhubResults` client distinguishes unavailable configuration,
 
 For an explicitly authorized staging check, inject a separate `FINNHUB_STAGING_API_KEY` into the shell and run `npm run probe:finnhub -- --staging`. This CLI makes up to three requests for NVDA search, AAPL profile and AAPL quote. It stops on 401 or 429 and prints only check names and statuses. It never loads environment files or falls back to the application key. A passing shape check does not establish quote freshness or access to optional feeds. Use `npm test` for offline coverage.
 
+## Repair series release matrix
+
+These are the local evidence requirements for the repair candidate. Record the
+exact SHA and Verify run with each decision. A pass here uses synthetic inputs,
+a disposable replica set and intercepted requests. Staging starts **untested**.
+
+| Step | Local result | Evidence to reproduce |
+| --- | --- | --- |
+| 01 Configuration and CI | Pass | `verify` exercises missing, blank and legacy settings with redaction. Check the push run for the final SHA. |
+| 02 Finnhub errors | Pass | Transport mocks plus authenticated dashboard requests with a legacy-only key and a rejected token. |
+| 03 Quota and cache | Pass | Fake-clock priority, sharing, expiry, backoff and recovery. Browser fixture returns 429 before recovery. |
+| 04 Search | Pass | Mobile menu, keyboard, NVDIA empty, NVIDIA fallback, rapid replacement, retry, JPM selection and ended session. |
+| 05 Dashboard | Pass | Eight default rows, flat move, UTC stale label, filters and two custom rows with one denied quote. |
+| 06 Watchlist writes | Pass | Replica-set checks cover concurrent adds, ownership, evidence, outages and disconnects. |
+| 07 Watchlist and alerts | Pass | Reloaded membership and rule state, retry, pause on removal and owner isolation at 390 and 1440 pixels. |
+| 08 Preferences | Pass | Focus and dismissal, direct link, save failure, eight combinations checked against MongoDB and reloads. |
+| 09 Top Stories | Pass | Exact original href and intercepted new tab, rejected broken paths and duplicate filtering. |
+| 10 Grouped quotes | Pass | Formatted positive prices, negative and flat moves, missing fields, mobile scrolling and request counts. |
+| 11 Stock widgets | Pass | Mocked blocked, delayed and opaque frames with retries and AAPL/JPM/NVDA navigation. |
+| 12 Insights | Pass | Disabled and denied feeds, missing values, fallback news and synthetic sentiment metrics. |
+| 13 Scheduled alerts | Pass | Calendar boundaries, duplicate reservations, recovery and one captured crossing. Local worker events are injected. |
+| 14 Mail and Inngest | Pass | Local sync, four captured message types, ledger checks, replay fixtures and signed opt-out confirmation. |
+| 15 Authenticated release | Pass | Signup, real server-session expiry, sign-in, logout, admin grant and revocation, catalog and audited editorial changes across accounts. |
+
+The release suite waits for separate minute windows so simulated outages do
+not consume the quota needed by later scenarios. Run `npm audit` separately
+and inspect the dependency chain before approving a release. A green Verify
+run alone does not establish dependency safety or production readiness.
+
+### External staging checklist
+
+Use only a separately authorized staging environment. Record pass, fail or
+untested for each item, together with UTC time, revision and redacted evidence.
+
+- [ ] Check the private Finnhub key with the staging probe, compare a timestamped
+  quote and company profile with the provider, check optional feed permissions,
+  and open a real article. Verify the configured Gemini model separately.
+- [ ] Complete the [manual TradingView check](#manual-tradingview-check).
+  Inspect the actual contents on phone and desktop, including provider errors.
+- [ ] Confirm the intended Inngest environment and successful sync of
+  `signalist`. Compare the registered functions and schedules to the flags,
+  check verified exchange coverage and observe an authorized scheduled run.
+- [ ] Verify the exact Resend domain, sender and sending permissions, HTTPS
+  origin and unsubscribe secret. With separate approval use controlled recipients
+  and record provider acceptance, inbox receipt and category suppression separately.
+
 ## Staging and release runbook
 
 1. Record the candidate SHA, the previous known-good SHA, its configuration and synchronized functions. Require a passing Verify workflow and review dependency findings. Check the rotation checklist below and confirm the data and source permissions needed for the intended use.
@@ -95,6 +142,10 @@ For an explicitly authorized staging check, inject a separate `FINNHUB_STAGING_A
 4. Check sign-in, sign-out, owner isolation, empty states, mobile navigation, optional feed denial and admin denial with test accounts. Verify that logs contain only safe errors. For approved mail testing, confirm the sender, controlled audience, quotas and unsubscribe origin before syncing. Syncing registers scheduled work including the daily digest and welcome reconciliation.
 5. In the intended [Inngest environment](https://www.inngest.com/docs/platform-and-operations/apps-and-syncs), open Apps and sync the service's HTTPS `/api/inngest` URL. Preserve app ID `signalist`, `app/user.created` and `app/send.daily.news`. Verify the welcome, reconciliation and digest functions. Enable alerts or earnings separately after prerequisites pass, resync and compare the function list. Review failed, unknown and accepted receipts and confirm deduplication on retry.
 6. Record staging results, unresolved dependencies and approval before any production rollout. These instructions do not trigger a deployment.
+
+### Render rollout
+
+After separate approval, promote only the reviewed SHA with matching server configuration. Keep optional schedules off until the corresponding staging checks pass. Compare the running revision and public origin with the approved values, check startup logs for safe diagnostics and repeat the authorized smoke checks. Pause rollout on sign-in or ownership failures, unexpected dispatches or missing data across the catalog.
 
 ### Rollback
 
