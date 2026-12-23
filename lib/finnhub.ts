@@ -110,6 +110,7 @@ async function request(endpoint: Endpoint, params: Record<string, string>): Prom
   if (current) return current;
 
   const task = download(endpoint, params, token).then(result => {
+    if ('data' in result) result.fetchedAt = Date.now();
     if (result.status === 'ok') {
       if (cache.size >= 256) cache.delete(cache.keys().next().value!);
       cache.set(key, { value: result, expires: Date.now() + ttl[endpoint] * 1000 });

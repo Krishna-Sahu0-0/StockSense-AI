@@ -11,6 +11,7 @@
     "test": "node scripts/test-config.mjs && node scripts/test-redaction.mjs",
     "check:config": "node scripts/check-config.mjs",
     "probe:finnhub": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/probe-finnhub.mjs",
+    "probe:gemini": "node scripts/probe-gemini.mjs",
     "eval:sentiment": "node scripts/eval-sentiment.mjs",
     "verify": "npm run typecheck && npm run lint && npm test && npm run build",
     "test:alerts": "node scripts/test-alerts.mjs",

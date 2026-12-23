@@ -6,7 +6,7 @@ export const ttl = {
 } as const;
 export type Endpoint = keyof typeof ttl;
 export type FinnhubResult =
-  | { status: 'ok' | 'empty'; data: unknown }
+  | { status: 'ok' | 'empty'; data: unknown; fetchedAt?: number }
   | { status: 'missing_config' | 'invalid_symbol' | 'disabled' | 'local_throttle' |
       'http_401' | 'http_403' | 'http_429' | 'http_5xx' | 'http_error' |
       'timeout' | 'network_error' | 'malformed' | 'provider_error' };

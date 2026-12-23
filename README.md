@@ -355,6 +355,18 @@ local mongod for reminder concurrency and opt-out tests.
 
 ### Company news sentiment
 
+For an authorized staging check, set a separate `GEMINI_STAGING_API_KEY`
+and the intended `GEMINI_SENTIMENT_MODEL` in the shell. Run
+`npm run probe:gemini -- --staging` outside CI. The probe checks model
+metadata and requests one synthetic JSON response. It prints only a check
+name and status. It does not load local environment files. Access depends
+on the project and model. The default remains `gemini-2.5-flash-lite`.
+
+The stock page displays the original metrics retrieval time across cache hits.
+Reporting dates, analyst periods and news publication times come from the
+provider when available. The earnings window includes today and the next
+29 US Eastern calendar dates. General headlines are excluded from sentiment.
+
 Stock details and the daily digest use the same server-side Gemini analysis.
 Set `GEMINI_API_KEY` and optionally `GEMINI_SENTIMENT_MODEL` (default
 `gemini-2.5-flash-lite`). Use a pinned model ID when comparing runs. The

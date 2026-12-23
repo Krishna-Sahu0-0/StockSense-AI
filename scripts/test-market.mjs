@@ -81,6 +81,9 @@ export async function testMarket({ load, modules, fixture }) {
     assert.equal((await getNews(['FAIL'])).status, 'unavailable');
     const fallback = await (await news([story]))(['EMPTY']);
     assert.equal(fallback.source, 'fallback');
+    assert.equal(fallback.companyStatus, 'empty');
+    assert.equal(fallback.articles[0].category, 'general');
+    assert.equal(fallback.articles[0].url, story.url);
     assert.equal(fallback.articles.length, 1);
     const invalid = ['javascript:alert(1)', 'file:///test', 'https://user:pw@example.org', 'http://127.0.0.1'];
     assert.equal((await (await news(invalid.map(url => ({ ...story, url }))))()).articles.length, 0);

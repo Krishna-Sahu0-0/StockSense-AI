@@ -152,6 +152,7 @@ declare global {
     };
 
     type NewsResult = {
+        companyStatus?: 'available' | 'empty' | 'unavailable' | 'stale';
         status: 'available' | 'empty' | 'unavailable' | 'stale';
         source: 'company' | 'general' | 'fallback';
         partial: boolean;

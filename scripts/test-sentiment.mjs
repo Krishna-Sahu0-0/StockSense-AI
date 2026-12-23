@@ -1,8 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { evaluate } from './eval-sentiment.mjs';
+import { probeGemini } from './probe-gemini.mjs';
 
 export async function testSentiment({ load, modules, fixture }) {
+    const probe = send => probeGemini('SENTINEL_KEY', 'gemini-fixture', send);
+    assert.equal(await probe(async () => { throw new Error('SENTINEL_KEY'); }), 'unavailable');
+    for (const [status, expected] of [[403, 'access_denied'], [404, 'model_unavailable'], [503, 'unavailable']]) {
+        assert.equal(await probe(async () => ({ ok: false, status })), expected);
+    }
+    assert.equal(await probe(async (url, options) => {
+        assert.ok(!url.includes('SENTINEL_KEY'));
+        if (!options.body) return Response.json({ name: 'models/gemini-fixture', supportedGenerationMethods: ['generateContent'] });
+        assert.match(options.body, /Synthetic headline/);
+        return Response.json({ candidates: [{ content: { parts: [{ text: '{"id":"fixture","label":"neutral"}' }] } }] });
+    }), 'ok');
     const rows = JSON.parse(readFileSync('scripts/sentiment-fixture.json', 'utf8'));
     const metrics = evaluate(rows);
     assert.equal(metrics.accuracy, 3 / 5);
@@ -19,7 +31,7 @@ export async function testSentiment({ load, modules, fixture }) {
     let sent;
     fixture.fetch = async (url, options) => {
         calls++;
-        if (scenario === '503') return { ok: false, status: 503 };
+        if (['403', '404', '503'].includes(scenario)) return { ok: false, status: Number(scenario) };
         const prompt = JSON.parse(options.body).contents[0].parts[0].text;
         sent = JSON.parse(prompt.split('\n').at(-1));
         const items = sent.map(({ id, symbol }) => ({
@@ -56,6 +68,10 @@ export async function testSentiment({ load, modules, fixture }) {
         assert.equal(calls, 1);
         assert.equal((await analyzeSentiment([article], ['OTHER'])).length, 0);
         assert.equal((await analyzeSentiment([{ ...article, category: 'general' }], ['AAA'])).length, 0);
+        const originalUrl = url + '?utm_source=fixture#evidence';
+        const [linked] = await analyzeSentiment([{ ...article, url: originalUrl }], ['AAA']);
+        assert.equal(linked.samples[0].url, originalUrl);
+        assert.equal((await analyzeSentiment([], ['AAA'])).length, 0);
         const mail = modules['@/lib/nodemailer/render'].renderNews({ email: 'test@example.invalid', preferenceId: 's-A',
             issuedAt: Date.now(), articles: [article], sentiment: [a, b] });
         for (const format of [mail.html, mail.text]) {
@@ -75,10 +91,11 @@ export async function testSentiment({ load, modules, fixture }) {
         ], ['AAA']);
         assert.match(combined.summary, /neutral \(0\.00\).*2\/3 scored/);
         assert.equal(combined.samples[2].score, null);
-        for (scenario of ['id', 'symbol', 'label', 'evidence', 'malformed', '503']) {
+        for (scenario of ['id', 'symbol', 'label', 'evidence', 'malformed', '403', '404', '503']) {
             env.GEMINI_SENTIMENT_MODEL = 'gemini-' + scenario;
             const [result] = await run();
             assert.equal(result.samples[0].score, null);
+            assert.equal(result.samples[0].url, url);
             assert.match(result.summary, /unavailable.*0\/1/);
         }
     } finally {

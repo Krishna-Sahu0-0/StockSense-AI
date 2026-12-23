@@ -16,7 +16,7 @@ export type CompanySentiment = { symbol: string; summary: string; samples: Sampl
 const cache = new Map<string, { expires: number; result: Promise<Score | null> }>();
 
 async function classify(model: string, inputs: Input[]): Promise<(Score | null)[]> {
-    const key = process.env.GEMINI_API_KEY;
+    const key = process.env.GEMINI_API_KEY?.trim();
     if (!key || !/^gemini-[a-z0-9.-]{1,80}$/.test(model)) return [];
     try {
         const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
