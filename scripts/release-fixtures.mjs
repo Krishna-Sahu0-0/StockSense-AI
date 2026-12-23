@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const storyUrl = 'https://publisher.example.invalid/markets/story?edition=us&article=42&utm_source=fixture';
+const quoteRequests = [];
 
 export function installProviders(tomorrow) {
     const localFetch = globalThis.fetch;
@@ -16,6 +17,13 @@ export function installProviders(tomorrow) {
             calls.add(endpoint);
             if (calls.has('dashboard outage')) return new Response(null, { status: 403 });
             if (symbol === 'OUTAGE') return new Response(null, { status: 503 });
+            if (endpoint === 'quote') {
+                quoteRequests.push(symbol);
+                const t = Math.floor(Date.now() / 1000);
+                if (symbol === 'WFC') return Response.json({ c: 90, pc: 100, o: 98, h: 101, l: 89, t: t - 3600 });
+                if (symbol === 'HSBC') return Response.json({ c: 42, o: 40, h: 44, l: 39, pc: 0, t });
+                if (symbol === 'C' && !calls.has('retry quotes')) return Response.json({ c: 0, t: 0 });
+            }
             if (endpoint === 'search') {
                 const query = url.searchParams.get('q').toUpperCase();
                 if (query === 'NVIDIA') return new Response(null, { status: 403 });
@@ -39,6 +47,7 @@ export function installProviders(tomorrow) {
                     finnhubIndustry: ['JPM', 'BAC'].includes(symbol) ? 'Banks' : 'Other',
                     marketCapitalization: symbol === 'JPM' ? 125000 : 1000 },
                 quote: { c: symbol === 'BAC' ? 99 : 100, pc: 100, dp: symbol === 'BAC' ? -1 : 0,
+                    d: symbol === 'BAC' ? -1 : 0, o: 98, h: 101, l: 97,
                     t: Math.floor(Date.now() / 1000) - (symbol === 'AAPL' ? 86400 : 0) },
                 metric: { symbol, metric: { peTTM: 12 } },
                 'company-news': [{ headline, related: symbol, summary: 'New business for JPM.',
@@ -83,7 +92,7 @@ async function exerciseDashboard(page, calls) {
     await stories.getByText('Market news is temporarily unavailable.').waitFor();
     calls.delete('dashboard outage');
     await retry.click();
-    const table = page.getByRole('table');
+    const table = page.getByRole('table', { name: '', exact: true });
     const jpm = table.getByRole('row', { name: /JPM/ });
     await jpm.getByText('$125.00B', { exact: true }).waitFor();
     await jpm.getByText('0.00%', { exact: true }).waitFor();
@@ -131,6 +140,58 @@ async function exerciseDashboard(page, calls) {
         await context.unroute(external, intercept);
     }
     console.log('Top Stories attribution, deduplication, rendered URL and intercepted publisher tab passed');
+    await exerciseQuotes(page, calls);
+}
+
+async function exerciseQuotes(page, calls) {
+    const panel = page.getByRole('region', { name: 'Market quotes', exact: true });
+    const table = name => panel.getByRole('table', { name: name + ' quotes' });
+    const row = name => panel.getByRole('row', { name });
+    const values = async name => (await row(name).getByRole('cell').allTextContents()).slice(0, 7);
+    await panel.scrollIntoViewIfNeeded();
+    await table('Financial').waitFor();
+    assert.deepEqual(await values(/JPMorgan/), ['100.00', '0.00', '0.00%', '98.00', '101.00', '97.00', '100.00']);
+    assert.deepEqual(await values(/Wells Fargo/), ['90.00', '-10.00', '-10.00%', '98.00', '101.00', '89.00', '100.00']);
+    assert.deepEqual(await values(/Hsbc/), ['42.00', '—', '—', '40.00', '44.00', '39.00', '—']);
+    await row(/Wells Fargo/).getByText('Stale').waitFor();
+    await row(/Citigroup/).getByText('Quote unavailable').waitFor();
+    await panel.getByText('Some values are unavailable.').waitFor();
+    assert.deepEqual(quoteRequests.slice(8).sort(), ['C', 'HSBC', 'MA', 'WFC']);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const scroll = panel.getByRole('region', { name: 'Scrollable market quotes' });
+    assert.ok(await scroll.evaluate(el => el.scrollWidth > el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+    await scroll.focus();
+    await page.keyboard.press('End');
+    for (let i = 0; i < 3; i++) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await panel.scrollIntoViewIfNeeded();
+    }
+    assert.equal(quoteRequests.length, 12);
+    calls.add('retry quotes');
+    await panel.getByRole('button', { name: 'Retry' }).click();
+    await row(/Citigroup/).getByText('100.00', { exact: true }).first().waitFor();
+    assert.equal(quoteRequests.length, 13);
+    const dashboard = page.url();
+    const offline = route => route.request().headers()['next-action']
+        ? route.abort('internetdisconnected') : route.fallback();
+    await page.route(dashboard, offline);
+    try {
+        await panel.getByRole('button', { name: 'Technology' }).press('Enter');
+        await panel.getByText('Quotes unavailable. Try again later.').waitFor();
+        assert.equal(await panel.getByRole('table').count(), 0);
+    } finally {
+        await page.unroute(dashboard, offline);
+    }
+    await panel.getByRole('button', { name: 'Retry' }).click();
+    await table('Technology').waitFor();
+    assert.equal(quoteRequests.length, 16);
+    for (const [group, count] of [['Services', 18], ['Financial', 18]]) {
+        await panel.getByRole('button', { name: group }).press('Enter');
+        await table(group).waitFor();
+        assert.equal(quoteRequests.length, count);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    console.log('Grouped quotes passed. Extra fetches: Financial 4, scroll 0, retry 1, Technology 3, Services 2, revisit 0');
 }
 
 export async function account(browser, base, name, subscribe, calls) {

@@ -86,7 +86,15 @@ export async function testInsights({ load, modules, fixture }) {
     };
     modules['@/lib/finnhub'] = await load('lib/finnhub.ts');
     modules['@/lib/watchlist'] = await load('lib/watchlist.ts');
-    const { insights, marketDate, marketRows } = await load('lib/insights.ts');
+    const { insights, marketDate, marketRows, quoteDetails } = await load('lib/insights.ts');
+    const t = Math.floor(Date.now() / 1000);
+    assert.equal(quoteDetails({ c: 0, d: 0, dp: 0, o: 0, h: 0, l: 0, pc: 0, t: 0 }), null);
+    const missing = quoteDetails({ c: 42, t, pc: 0, o: -1, l: null, h: Infinity });
+    assert.ok([missing.change, missing.changePercent, missing.open, missing.low, missing.high].every(value => value === undefined));
+    assert.equal(quoteDetails({ c: 90, pc: 100, t }).changePercent, -10);
+    assert.equal(quoteDetails({ c: 42, pc: 42, t }).change, 0);
+    assert.equal(quoteDetails({ c: 42, d: 2, dp: 5, t }).changePercent, 5);
+    assert.equal(quoteDetails({ c: 42, d: 2, dp: 5, t }).change, 2);
     const now = Date.parse('2026-01-14T13:00:00Z');
     assert.equal(marketDate(Date.parse('2026-03-08T04:59:00Z'), 1), '2026-03-08');
     assert.equal(marketDate(Date.parse('2026-03-09T04:00:00Z')), '2026-03-09');

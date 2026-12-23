@@ -4,6 +4,31 @@ import { finnhub, isRecord } from '@/lib/finnhub';
 import { directoryCurrencies, marketCapUsd, optionalData, parseQuote } from '@/lib/watchlist';
 import type { MarketRow } from '@/lib/market-filter';
 
+function finite(value: unknown) {
+    return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function price(value: unknown) {
+    const number = finite(value);
+    return number !== undefined && number > 0 ? number : undefined;
+}
+
+export function quoteDetails(raw: unknown) {
+    const quote = parseQuote(raw);
+    if (!isRecord(raw) || quote.currentPrice === undefined) return null;
+    const previous = quote.previousClose;
+    const delta = previous === undefined ? undefined : quote.currentPrice - previous;
+    const percent = previous !== undefined && delta !== undefined ? finite(delta / previous * 100) : undefined;
+    return {
+        ...quote,
+        change: finite(raw.d) ?? delta,
+        changePercent: quote.changePercent ?? percent,
+        open: price(raw.o),
+        high: price(raw.h),
+        low: price(raw.l),
+    };
+}
+
 export async function marketRows(symbols: string[]): Promise<MarketRow[]> {
     if (!symbols.length) return [];
     const currencies = optionalData(() => finnhub.symbols()).then(directoryCurrencies);
