@@ -1,6 +1,7 @@
 import TradingViewWidget from "@/components/TradingViewWidget";
 import WatchlistButton from "@/components/WatchlistButton";
 import {
+  chartSymbol,
   SYMBOL_INFO_WIDGET_CONFIG,
   CANDLE_CHART_WIDGET_CONFIG,
   BASELINE_WIDGET_CONFIG,
@@ -15,6 +16,7 @@ import { Suspense } from "react";
 import { getNews } from "@/lib/news";
 import { analyzeSentiment } from "@/lib/sentiment";
 import { insights } from "@/lib/insights";
+import { finnhub } from "@/lib/finnhub";
 
 async function Fundamentals({ symbol }: { symbol: string }) {
   const data = await insights(symbol, Date.now());
@@ -72,35 +74,39 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
 
   const isInWatchlist = await isSymbolInWatchlist(symbol);
   const company = await resolveCompany(symbol).catch(() => undefined);
+  const listing = chartSymbol(symbol) ?? chartSymbol(symbol, await finnhub.symbols().catch(() => undefined));
 
   return (
     <div className="flex min-h-screen p-4 md:p-6 lg:p-8">
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full">
+      <section key={symbol} className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full min-w-0">
         {/* Left column */}
-        <div className="flex flex-col gap-6">
-            <TradingViewWidget
+        <div className="flex min-w-0 flex-col gap-6">
+          <TradingViewWidget
+            title="Symbol info" stock={symbol}
             scriptUrl={`${scriptUrl}symbol-info.js`}
-            config={SYMBOL_INFO_WIDGET_CONFIG(symbol)}
+            config={SYMBOL_INFO_WIDGET_CONFIG(listing)}
             height={170}
           />
 
           <TradingViewWidget
+            title="Candlestick chart" stock={symbol}
             scriptUrl={`${scriptUrl}advanced-chart.js`}
-            config={CANDLE_CHART_WIDGET_CONFIG(symbol)}
+            config={CANDLE_CHART_WIDGET_CONFIG(listing)}
             className="custom-chart"
             height={600}
           />
 
           <TradingViewWidget
+            title="Baseline chart" stock={symbol}
             scriptUrl={`${scriptUrl}advanced-chart.js`}
-            config={BASELINE_WIDGET_CONFIG(symbol)}
+            config={BASELINE_WIDGET_CONFIG(listing)}
             className="custom-chart"
             height={600}
           />
         </div>
 
         {/* Right column */}
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           <div className="flex flex-col gap-3">
             <h1 className="break-words">{company ?? symbol}</h1>
             <WatchlistButton
@@ -115,20 +121,23 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
             <CompanyNews symbol={symbol} />
           </Suspense>
           <TradingViewWidget
+            title="Technical analysis" stock={symbol}
             scriptUrl={`${scriptUrl}technical-analysis.js`}
-            config={TECHNICAL_ANALYSIS_WIDGET_CONFIG(symbol)}
+            config={TECHNICAL_ANALYSIS_WIDGET_CONFIG(listing)}
             height={400}
           />
 
           <TradingViewWidget
-            scriptUrl={`${scriptUrl}company-profile.js`}
-            config={COMPANY_PROFILE_WIDGET_CONFIG(symbol)}
+            title="Company profile" stock={symbol}
+            scriptUrl={`${scriptUrl}symbol-profile.js`}
+            config={COMPANY_PROFILE_WIDGET_CONFIG(listing)}
             height={440}
           />
 
           <TradingViewWidget
+            title="Financials" stock={symbol}
             scriptUrl={`${scriptUrl}financials.js`}
-            config={COMPANY_FINANCIALS_WIDGET_CONFIG(symbol)}
+            config={COMPANY_FINANCIALS_WIDGET_CONFIG(listing)}
             height={464}
           />
         </div>
