@@ -37,11 +37,11 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     };
     load('lib/alert-engine');
     const { reserveAlert, dispatchAlert, dueAlerts, alertHistory } = load('lib/inngest/alert-delivery');
-    const { openSymbols } = load('lib/alert-polling');
+    const { openSymbols, readCalendar } = load('lib/alert-polling');
     const calendar = JSON.stringify([{ ...observations(100, 0).session, symbols: [symbol] }]);
-    assert.equal(openSymbols([symbol, symbol], open, calendar).length, 1);
-    assert.deepEqual(openSymbols([symbol], open - 1, calendar), []);
-    const apply = (row, price, t) => reserveAlert(String(row._id), 1, observations(price, t), open + t);
+    assert.equal(openSymbols([symbol, symbol], open, readCalendar(calendar, open).sessions, 15).length, 1);
+    assert.deepEqual(openSymbols([symbol], open - 1, readCalendar(calendar, open).sessions, 15), []);
+    const apply = (row, price, t) => reserveAlert(String(row._id), 1, observations(price, t), open + t).then(result => result.key);
     for (const row of rules) assert.equal(await apply(row, 100, 0), null);
     const [alice, bob] = rules;
     const keys = await Promise.all([apply(alice, 103, 1), apply(alice, 103, 1), apply(bob, 103, 1)]);
@@ -73,6 +73,9 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     assert.equal((await alertHistory('bob'))[0].status, 'suppressed');
     assert.equal(attempts, 3);
 
+    assert.equal(await db.collection('alertOccurrences').countDocuments({ userId: 'alice', quotedAt: open + 1 }), 1);
+    assert.equal(captured.has('alert/' + a.id), true);
+
     const handlers = {};
     modules['@/lib/inngest/client'] = { inngest: { createFunction(config, trigger, fn) {
         handlers[config.id] = fn; return config.id;
@@ -90,8 +93,21 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
         process.env.ALERT_POLL_MINUTES = '15';
         process.env.ALERT_SESSION_WINDOWS = calendar;
         assert.equal(load('lib/inngest/alerts').alertWorkflows.length, 4);
-        await handlers['poll-market-alerts']({ event: { data: { slot: Math.floor(open / 900) } },
+        const run = () => handlers['poll-market-alerts']({ event: { data: { slot: Math.floor(open / 900) } },
             step: { run: (_, fn) => fn(), sendEvent: (_, batch) => events.push(...batch) } });
+        assert.equal((await run()).evaluations, 2);
+        const evaluate = observation => handlers['evaluate-market-rule']({
+            event: { data: { id: String(alice._id), version: 1, observation } },
+            step: { run: (_, fn) => fn() },
+        });
+        Date.now = () => (open + 1300) * 1000;
+        assert.equal(await evaluate(observations(100, 302)), 'stale-quote');
+        assert.equal(await evaluate(observations(100, 1300)), 'no-crossing');
+        assert.equal(await evaluate(observations(100, 1300)), 'out-of-order');
+        assert.equal(await evaluate({ ...observations(103, 1301), session: {} }), 'session-mismatch');
+        delete process.env.ALERT_SESSION_WINDOWS;
+        assert.equal((await run()).status, 'missing-calendar');
+        assert.equal(await evaluate(observations(103, 1301)), 'missing-calendar');
     } finally {
         Date.now = originalNow;
         delete process.env.ALERT_SCHEDULE_ENABLED;
@@ -124,6 +140,21 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     await remind(revised, now + 86400000 + 18000000);
     assert.equal(attempts, 4);
     assert.equal(captured.size, 2);
+    const lower = await Alert.create({ userId: 'alice', symbol, kind: 'percent', direction: 'below',
+        threshold: 3, cooldownMinutes: 5 });
+    await db.collection('user').updateOne({ _id: 'alice' }, { $set: { alerts: true } });
+    for (const t of [1400, 1700]) {
+        assert.equal(await apply(lower, 100, t), null);
+        const key = await apply(lower, 97, t + 1);
+        assert.ok(key);
+        assert.equal(await apply(lower, 97, t + 1), null);
+        await Promise.all([dispatchAlert(key, open + t + 1), dispatchAlert(key, open + t + 1)]);
+        assert.equal(await db.collection('alertOccurrences').countDocuments({ ruleId: lower._id,
+            quotedAt: open + t + 1, status: 'accepted', attempts: 1 }), 1);
+        assert.ok(captured.has('alert/' + key));
+    }
+    assert.equal(captured.size, 4);
+    assert.equal(attempts, 6);
     console.log('Earnings reschedule, opt-out and concurrent deduplication passed');
     console.log('Alert workflow checks passed with two owners, one quote, concurrent reservations, cooldown, crash recovery, rejection, consent and version changes');
 }

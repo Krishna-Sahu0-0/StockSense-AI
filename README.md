@@ -401,14 +401,44 @@ model runs separate, recording the dataset, date, model and prompt for each run.
 
 ### Scheduled market alerts
 
-The four Inngest alert functions register only with `ALERT_SCHEDULE_ENABLED=true`.
-For an intentional rollout, configure the existing Finnhub, signed Inngest,
-unsubscribe and verified Resend settings, then sync the functions. Set
-`ALERT_POLL_MINUTES` to 5, 10, 15 (default) or 30. Supply verified exchange
-sessions in `ALERT_SESSION_WINDOWS`, a JSON array of objects with `symbols`
-(canonical instrument strings), `opensAt` and `closesAt` (UTC Unix seconds).
-Maintain dated regular sessions for each instrument, including early closes,
-and omit closed days. An empty or expired calendar skips quote polling.
+Leave `ALERT_SCHEDULE_ENABLED=false` until an authorized rollout. The four
+functions register only for exactly `true` and a supported `ALERT_POLL_MINUTES`
+(5, 10, 15 or 30, default 15 when omitted). An opt-in alone cannot start polling.
+
+1. Verify each canonical instrument against its listing venue. Use the dated
+   regular sessions published by that venue, for example [NYSE](https://www.nyse.com/markets/hours-calendars)
+   or [Nasdaq](https://www.nasdaq.com/market-activity/stock-market-holiday-schedule).
+   Convert each date's local times using the exchange time zone (America/New_York
+   for these US listings), including daylight saving and early closes. Omit
+   holidays and verify exceptional closures. Never extrapolate weekday hours.
+2. Supply `ALERT_SESSION_WINDOWS` as a JSON array of objects with `symbols`
+   (nonempty array of uppercase instrument IDs), `opensAt` (inclusive) and
+   `closesAt` (exclusive). Use ten-digit integer UTC Unix seconds, never
+   milliseconds. Group only identical windows. Overlap for the same symbol,
+   malformed entries or windows longer than 24 hours invalidate the calendar.
+3. In an isolated shell supply just the three proposed variables and run
+   `npm run check:alert-schedule -- AAPL JPM` with the actual expected symbols.
+   This offline dry run reads the process environment only. It never contacts
+   a service or changes registration. Without arguments it checks only listed
+   symbols. Exit 1 means disabled, invalid, missing or expired coverage. Closed
+   with future coverage is valid. Review remaining counts, next open and final
+   close in UTC. Renew before the seven-day warning. A valid shape cannot prove
+   exchange accuracy, intervening date coverage or Inngest sync.
+4. Verify Finnhub, signed Inngest, unsubscribe links and the Resend sender
+   before enabling. After an approved deployment sync the intended HTTPS
+   `/api/inngest` endpoint under `signalist` as described above. Confirm the
+   latest sync succeeded and compare `schedule-market-alerts` (cron cadence),
+   `poll-market-alerts`, `evaluate-market-rule` and `deliver-market-alert`
+   against the intended registration. Expect all four absent when disabled.
+   Recheck after each change. Inspect a scheduled run without manually replaying
+   deliveries.
+
+Poll results distinguish calendar errors, closed sessions, absent rules or
+coverage, and stale, unavailable or elapsed samples. Evaluation reports baseline,
+no crossing, cooldown or trigger separately. Check delivery results and recent
+history for rejection, suppression, retry or unknown outcomes. Missing, invalid
+or expired calendars stop new evaluations while previously reserved deliveries
+can still recover.
 
 Each interval rotates through up to 20 eligible symbols and shares each quote
 across its active rules. The Finnhub client enforces its shared request limits.

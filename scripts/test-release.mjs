@@ -42,7 +42,10 @@ for (const key of Object.keys(process.env)) {
         delete process.env[key];
     }
 }
+const epoch = Math.floor(Date.now() / 1000);
+const session = { opensAt: epoch - 3600, closesAt: epoch + 3600 };
 Object.assign(process.env, {
+    ALERT_SESSION_WINDOWS: JSON.stringify([{ ...session, symbols: ['JPM'] }]),
     NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', CI: 'true', MAIL_TRANSPORT: 'capture',
     MONGODB_URI: uri + '?replicaSet=release', BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: secret(),
     MAIL_APP_URL: 'https://example.invalid', MAIL_UNSUBSCRIBE_SECRET: secret(),
@@ -126,7 +129,7 @@ async function run() {
     const now = Math.floor(Date.now() / 1000);
     const evaluate = (price, quotedAt) => emit('app/alerts.evaluate', {
         id: String(rule._id), version: rule.version,
-        observation: { symbol: 'JPM', session: { opensAt: now - 3600, closesAt: now + 3600 },
+        observation: { symbol: 'JPM', session,
             quote: { price, quotedAt, previousClose: 100 } },
     });
     await evaluate(100, now - 1);

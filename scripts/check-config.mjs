@@ -1,20 +1,8 @@
+import { readCalendar, pollMinutes } from '../lib/alert-polling.ts';
 const legacy = 'NEXT_PUBLIC_FINNHUB_API_KEY';
 const origin = value => /^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value) && URL.canParse(value);
 const secure = value => origin(value) && /^https:/i.test(value);
 const mailbox = value => /^[a-z0-9_+.-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value);
-
-function hasSessions(value) {
-  try {
-    const sessions = JSON.parse(value);
-    return Array.isArray(sessions) && sessions.every(({ opensAt, closesAt, symbols }) =>
-      Number.isSafeInteger(opensAt) && Number.isSafeInteger(closesAt) &&
-      opensAt < closesAt && closesAt - opensAt <= 86400 &&
-      Array.isArray(symbols) && symbols.length && symbols.every(s => typeof s === 'string' && s.trim())
-    ) && sessions.some(session => session.closesAt > Date.now() / 1000);
-  } catch {
-    return false;
-  }
-}
 
 // Only static labels, variable names and instructions may cross this boundary.
 export function diagnose(env, production = false) {
@@ -55,10 +43,10 @@ export function diagnose(env, production = false) {
     const alerts = enabled('Alert schedule', 'ALERT_SCHEDULE_ENABLED');
     if (alerts) {
       report('Alert schedule', ['ALERT_SESSION_WINDOWS'], 'Supply verified exchange sessions.');
-      if (present('ALERT_SESSION_WINDOWS') && !hasSessions(env.ALERT_SESSION_WINDOWS)) {
+      if (present('ALERT_SESSION_WINDOWS') && !['active', 'no-active-session'].includes(readCalendar(env.ALERT_SESSION_WINDOWS, Date.now() / 1000).status)) {
         report('Alert schedule', [], 'Correct ALERT_SESSION_WINDOWS and include current or future sessions.');
       }
-      if (env.ALERT_POLL_MINUTES && ![5, 10, 15, 30].includes(Number(env.ALERT_POLL_MINUTES))) {
+      if (!pollMinutes(env.ALERT_POLL_MINUTES)) {
         report('Alert schedule', [], 'Set ALERT_POLL_MINUTES to 5, 10, 15 or 30.');
       }
     }

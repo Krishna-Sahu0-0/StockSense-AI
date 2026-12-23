@@ -53,20 +53,20 @@ export async function reserveAlert(id: string, version: number, observation: Obs
     const filter = { _id: new ObjectId(id), state: 'active' as const, version, symbol: observation.symbol };
     return connection.transaction(async session => {
         const rule = await rules.findOne(filter, { session });
-        if (!rule) return null;
+        if (!rule) return { key: null, status: 'inactive-rule' };
         const { kind, direction, threshold, cooldownMinutes } = rule;
         const state = rule.evaluationVersion === version ? rule.evaluation : undefined;
         const decision = evaluateAlert({ rule: { kind, direction, threshold, cooldownMinutes },
             session: observation.session, quote: observation.quote, now, state });
-        if (!decision.state || decision.state === state) return null;
+        if (!decision.state || decision.state === state) return { key: null, status: decision.status };
         await rules.updateOne(filter, { $set: { evaluation: decision.state, evaluationVersion: version } }, { session });
-        if (decision.status !== 'triggered') return null;
+        if (decision.status !== 'triggered') return { key: null, status: decision.status };
         const { price, quotedAt } = observation.quote;
         const key = [id, version, quotedAt].join('/');
         await occurrences.insertOne({ _id: key, ruleId: rule._id, version, symbol: rule.symbol,
             userId: rule.userId, kind, direction, threshold, price, quotedAt,
             status: 'pending', due: now, attempts: 0 }, { session });
-        return key;
+        return { key, status: decision.status };
     });
 }
 
@@ -83,9 +83,10 @@ export async function dispatchAlert(key: string, now: number) {
     const row = await occurrences.findOneAndUpdate({
         _id: key, status: { $in: recoverable }, due: { $lte: now },
     }, { $set: { claim, status: 'sending', due: now + 120 }, $inc: { attempts: 1 } }, { returnDocument: 'after' });
-    if (!row) return;
+    if (!row) return 'not-due';
     const finish = async (status: Status, receipt?: MailResult) => {
         await occurrences.updateOne({ _id: key, claim }, { $set: { status, ...(receipt && { receipt }) }, $unset: { claim: '' } });
+        return status;
     };
     if (row.attempts > 3 || now - row.quotedAt >= 23 * 3600) return finish(row.fingerprint ? 'unknown' : 'failed');
     const userId = /^[0-9a-f]{24}$/.test(row.userId) ? new ObjectId(row.userId) : row.userId;
@@ -108,7 +109,7 @@ export async function dispatchAlert(key: string, now: number) {
     const prepared = await occurrences.updateOne({ _id: key, claim }, { $set: { fingerprint } });
     if (!prepared.matchedCount) return;
     const receipt = await deliverMail(mail, 'alert/' + key);
-    await finish(receipt.status === 'retryable' && row.attempts >= 3 ? 'failed' : receipt.status, receipt);
+    return finish(receipt.status === 'retryable' && row.attempts >= 3 ? 'failed' : receipt.status, receipt);
 }
 
 export async function alertHistory(userId: string) {

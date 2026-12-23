@@ -22,7 +22,7 @@ const complete = {
 };
 
 function cli(env, status, ...args) {
-  const result = spawnSync(process.execPath, ['--import=./scripts/loopback-only.mjs', 'scripts/check-config.mjs', ...args],
+  const result = spawnSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--import=./scripts/loopback-only.mjs', 'scripts/check-config.mjs', ...args],
     { env, encoding: 'utf8' });
   assert.ok(!(result.stdout + result.stderr).includes(secret));
   assert.equal(result.status, status);
@@ -49,6 +49,8 @@ const required = missing(cli(core, 1, '--production'));
 for (const key of Object.keys(production)) if (!(key in core)) assert.ok(required.includes(key));
 cli({ ...production, NODE_ENV: 'production', MAIL_TRANSPORT: 'capture' }, 1);
 cli({ ...production, RENDER: 'true', EARNINGS_REMINDERS_ENABLED: 'true' }, 1);
+cli({ ...complete, ALERT_POLL_MINUTES: '7' }, 1, '--production');
+cli({ ...complete, ALERT_SESSION_WINDOWS: JSON.stringify(Array(2).fill(JSON.parse(complete.ALERT_SESSION_WINDOWS)[0])) }, 1, '--production');
 cli({ ...complete, ALERT_SESSION_WINDOWS: secret }, 1, '--production');
 cli({ ...complete, GEMINI_SENTIMENT_MODEL: secret, WELCOME_AI_TIMEOUT_MS: secret }, 1, '--production');
 cli({ ...complete, MAIL_APP_URL: 'https://example.invalid/' + secret }, 1, '--production');
