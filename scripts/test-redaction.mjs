@@ -57,7 +57,7 @@ const modules = {
     clsx: {}, 'tailwind-merge': {},
 };
 const fixture = {
-    Buffer, Response, URL, URLSearchParams, AbortSignal, setTimeout, clearTimeout,
+    Buffer, Response, TextDecoder, URL, URLSearchParams, AbortSignal, setTimeout, clearTimeout,
     process: { env: process.env, exit: code => { fixture.exitCode = code; } },
     console: { log: capture, error: capture, warn: capture, info: capture, debug: capture },
     global: {},

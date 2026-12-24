@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
+import { fakeClock } from './test-quota.mjs';
 
 async function testDashboard({ load, modules, fixture }, symbols) {
     const now = Math.floor(Date.now() / 1000);
-    const mode = { directory: true, partial: false, missing: false };
+    const mode = { directory: true, partial: false, missing: false, fallback: false };
+    let directoryRequests = 0;
     const directory = [...symbols, 'NVDA', 'IBM'].map(symbol => ({ symbol, currency: 'USD' }));
     fixture.fetch = async url => {
         const request = new URL(url);
         const symbol = request.searchParams.get('symbol');
         const path = request.pathname.split('/').pop();
+        if (path === 'symbol') directoryRequests++;
         if (mode.missing || (path === 'symbol' && !mode.directory) ||
             (mode.partial && ((symbol === 'IBM' && path === 'quote') || (symbol === 'NVDA' && path === 'profile2')))) {
             return new Response(null, { status: 403 });
@@ -15,11 +18,13 @@ async function testDashboard({ load, modules, fixture }, symbols) {
         if (path === 'symbol') return Response.json(directory);
         if (path === 'profile2') return Response.json({
             ticker: symbol, currency: 'USD', finnhubIndustry: 'Banks', marketCapitalization: 125000,
+            exchange: mode.fallback ? (['JPM', 'V', 'BAC'].includes(symbol) ? 'NEW YORK STOCK EXCHANGE, INC.' : 'NASDAQ NMS - GLOBAL MARKET') : undefined,
         });
         return Response.json({ c: 100, dp: symbol === 'IBM' ? undefined : 0, t: now - 86400 });
     };
     async function freshClient() {
         modules['@/lib/finnhub'] = await load('lib/finnhub.ts');
+        modules['@/lib/watchlist'] = await load('lib/watchlist.ts');
         return (await load('lib/insights.ts')).marketRows;
     }
     const defaults = await (await freshClient())(symbols);
@@ -39,19 +44,84 @@ async function testDashboard({ load, modules, fixture }, symbols) {
     const rows = await read(custom);
     assert.ok(rows.every(row => row.cap === undefined && row.industry === 'Banks' && row.quotedAt));
     assert.equal(rows[1].change, undefined);
+    const afterFailure = directoryRequests;
     mode.directory = true;
-    assert.ok((await read(custom)).every(row => row.cap === 125e9));
+    assert.ok((await read(custom)).every(row => row.cap === undefined));
+    assert.equal(directoryRequests, afterFailure);
+    assert.ok((await (await freshClient())(custom)).every(row => row.cap === 125e9));
+
+    mode.directory = false;
+    mode.fallback = true;
+    const coldRows = await (await freshClient())(symbols);
+    assert.ok(coldRows.every(row => row.cap === 125e9 && row.change === 0 && row.quotedAt === now - 86400));
+    const savedModel = modules['@/database/models/watchlist.model'];
+    modules['@/database/models/watchlist.model'] = { Watchlist: { find: () => ({ lean: async () => [{ symbol: 'JPM' }] }) } };
+    const [watch] = await (await load('lib/watchlist.ts')).getWatchlist();
+    modules['@/database/models/watchlist.model'] = savedModel;
+    assert.equal(watch.currency, 'USD');
+    assert.equal(watch.marketCap, modules['@/lib/utils'].formatMarketCapValue(coldRows.find(row => row.symbol === 'JPM').cap));
+    assert.equal(watch.quotedAt, now - 86400);
     mode.missing = true;
     const missing = await (await freshClient())(custom);
     assert.deepEqual(Array.from(missing, row => row.symbol), custom);
     assert.ok(missing.every(row => !row.industry && !row.quotedAt && row.cap === undefined && row.change === undefined));
 
-    const { directoryCurrencies, marketCapUsd } = modules['@/lib/watchlist'];
+    const { directoryCurrencies, marketCapUsd, listingCurrency } = modules['@/lib/watchlist'];
     const profile = { ticker: 'IBM', currency: 'USD', marketCapitalization: 125000 };
     assert.equal(marketCapUsd(profile, 'IBM', 'CAD'), undefined);
     assert.equal(marketCapUsd({ ...profile, marketCapCurrency: 'CAD' }, 'IBM', 'USD'), undefined);
     assert.equal(marketCapUsd({ ...profile, marketCapitalization: Number.MAX_VALUE }, 'IBM', 'USD'), undefined);
     assert.equal(directoryCurrencies([...directory, { symbol: 'IBM', currency: 'CAD' }]).get('IBM'), undefined);
+    const apple = { ticker: 'AAPL', exchange: 'NASDAQ NMS - GLOBAL MARKET', currency: 'USD', marketCapitalization: 8000000 };
+    const conflict = directoryCurrencies([...directory, { symbol: 'AAPL', currency: 'CAD' }, directory[0]]);
+    assert.equal(listingCurrency(conflict, 'AAPL', apple), undefined);
+    assert.equal(listingCurrency(directoryCurrencies([{ symbol: 'AAPL', currency: 'CAD' }]), 'AAPL', apple), 'CAD');
+    for (const wrong of [{ ...apple, ticker: 'OTHER' }, { ...apple, currency: 'CAD' },
+        { ...apple, exchange: 'NYSE' }, { ...apple, marketCapCurrency: 'CAD' }, profile]) {
+        assert.equal(listingCurrency(new Map(), 'AAPL', wrong), undefined);
+    }
+    assert.equal(marketCapUsd(apple, 'AAPL', listingCurrency(new Map(), 'AAPL', apple)), 8e12);
+
+    // A slow directory cannot keep the rows waiting after their display budget.
+    mode.missing = false;
+    const beforeSlow = fixture.fetch;
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    fixture.fetch = async url => new URL(url).pathname.endsWith('/symbol') ? held : beforeSlow(url);
+    const clock = fakeClock(fixture);
+    const slowRead = await freshClient();
+    const loading = slowRead(['AAPL']);
+    await clock.tick(650);
+    assert.equal((await loading)[0].cap, 125e9);
+    release(Response.json(directory));
+    await clock.tick(0);
+    clock.restore();
+
+    const expiryClock = fakeClock(fixture);
+    let status = 'ok';
+    let directoryCalls = 0;
+    fixture.fetch = async () => {
+        directoryCalls++;
+        return status === 'ok' ? Response.json(directory) : new Response(null, { status: 503 });
+    };
+    const { finnhubResults: cached } = await load('lib/finnhub.ts');
+    const original = await cached.symbols();
+    await expiryClock.tick(86_400_001);
+    status = 'unavailable';
+    const outage = await Promise.all(Array.from({ length: 18 }, () => cached.symbols()));
+    assert.equal(directoryCalls, 2, 'Only one attempt on an expired directory, even with concurrent readers');
+    assert.ok(outage.every(result => result.stale && result.fetchedAt === original.fetchedAt));
+    assert.equal((await cached.symbols()).fetchedAt, original.fetchedAt);
+    assert.equal(directoryCalls, 2);
+    await expiryClock.tick(60_000);
+    status = 'ok';
+    const recovered = await cached.symbols();
+    assert.equal(directoryCalls, 3);
+    assert.ok(recovered.fetchedAt > original.fetchedAt && !recovered.stale);
+    await expiryClock.tick(7 * 86_400_000);
+    status = 'unavailable';
+    assert.equal((await cached.symbols()).status, 'http_5xx', 'Do not reuse expired evidence');
+    expiryClock.restore();
 }
 
 export async function testInsights({ load, modules, fixture }) {

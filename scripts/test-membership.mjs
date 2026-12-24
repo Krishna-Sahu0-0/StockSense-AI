@@ -60,6 +60,10 @@ export async function testMembership({ load, modules, mongoose, db }) {
     const snapshot = await rows.find().toArray();
     assert.deepEqual(await save('AAPL', true, 'Forged'), { ok: false, code: 'PROVIDER_UNAVAILABLE' });
     mode = 'unknown';
+    // In the same process an unavailable directory stays unavailable during
+    // its cooldown. A fresh directory can distinguish an unlisted symbol.
+    assert.equal((await save('UNKNOWN', true, 'AAPL')).code, 'PROVIDER_UNAVAILABLE');
+    save = freshAction();
     assert.equal((await save('UNKNOWN', true, 'AAPL')).code, 'UNVERIFIED_SYMBOL');
     mode = 'limited';
     save = freshAction();

@@ -15,7 +15,7 @@ export async function testMarket({ load, modules, fixture }) {
         const { pathname, searchParams } = new URL(url);
         paths.push(pathname);
         const symbol = searchParams.get('symbol');
-        if (pathname.endsWith('/symbol')) return ok([{ symbol: 'AAPL', currency: 'USD' }]);
+        if (pathname.endsWith('/symbol')) return Response.json([{ symbol: 'AAPL', currency: 'USD' }]);
         // Finnhub Company Profile 2 example, in millions. See README.
         if (pathname.endsWith('/profile2')) return ok({ ticker: symbol, currency: 'USD', marketCapitalization: 1415993 });
         if (pathname.endsWith('/metric')) return ok({ symbol, metric: { peTTM: symbol === 'AAPL' ? null : 15.25 } });

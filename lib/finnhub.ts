@@ -5,6 +5,9 @@ import { safeError } from '@/lib/safe-error';
 import { fetchFinnhub, ttl, type Endpoint, type FinnhubResult } from '@/lib/finnhub-transport';
 export { isRecord, type FinnhubResult } from '@/lib/finnhub-transport';
 
+const directoryCooldownMs = 60_000;
+const directoryRetentionMs = 7 * 86_400_000;
+
 type CacheEntry = { expires: number; value: FinnhubResult };
 type Job = {
   priority: boolean;
@@ -19,6 +22,7 @@ function marketState() {
   return {
     cache: new Map<string, CacheEntry>(), pending: new Map<string, Promise<FinnhubResult>>(),
     attempts: [] as number[], waiting: [] as Job[], nextWarning: new Map<string, number>(),
+    directory: undefined as { value?: FinnhubResult; failure?: FinnhubResult; retryAt: number } | undefined,
     active: 0, blockedUntil: 0, wake: undefined as ReturnType<typeof setTimeout> | undefined,
   };
 }
@@ -91,7 +95,7 @@ function attempt(endpoint: Endpoint, params: Record<string, string>, token: stri
 async function download(endpoint: Endpoint, params: Record<string, string>, token: string): Promise<FinnhubResult> {
   const deadline = Date.now() + 8000;
   const result = await attempt(endpoint, params, token, deadline);
-  if (!['timeout', 'http_5xx', 'network_error'].includes(result.status) || Date.now() + 200 >= deadline) return result;
+  if (endpoint === 'stock/symbol' || !['timeout', 'http_5xx', 'network_error'].includes(result.status) || Date.now() + 200 >= deadline) return result;
   await new Promise(resolve => setTimeout(resolve, 200));
   return attempt(endpoint, params, token, deadline);
 }
@@ -104,6 +108,17 @@ async function request(endpoint: Endpoint, params: Record<string, string>): Prom
     return { status: 'missing_config' };
   }
   const key = endpoint + '?' + new URLSearchParams(params);
+  const directory = endpoint === 'stock/symbol';
+  const previous = directory ? state.directory?.value : undefined;
+  const previousAt = previous && 'data' in previous ? previous.fetchedAt ?? 0 : 0;
+  function staleDirectory(): FinnhubResult | undefined {
+    if (previous && 'data' in previous && Date.now() - previousAt < directoryRetentionMs) {
+      return { ...previous, stale: true };
+    }
+  }
+  if (directory && previous && Date.now() - previousAt < ttl['stock/symbol'] * 1000) return previous;
+  const failed = directory ? state.directory : undefined;
+  if (failed?.failure && failed.retryAt > Date.now()) return staleDirectory() ?? failed.failure;
   const hit = cache.get(key);
   if (hit && hit.expires > Date.now()) return hit.value;
   const current = pending.get(key);
@@ -111,6 +126,16 @@ async function request(endpoint: Endpoint, params: Record<string, string>): Prom
 
   const task = download(endpoint, params, token).then(result => {
     if ('data' in result) result.fetchedAt = Date.now();
+    if (directory) {
+      if (result.status === 'ok') {
+        state.directory = { value: result, retryAt: 0 };
+        return result;
+      }
+      const stale = staleDirectory();
+      state.directory = { value: stale ? previous : undefined, failure: result, retryAt: Date.now() + directoryCooldownMs };
+      if (result.status !== 'empty') warnOnce('finnhub.' + endpoint, result.status.toUpperCase());
+      return stale ?? result;
+    }
     if (result.status === 'ok') {
       if (cache.size >= 256) cache.delete(cache.keys().next().value!);
       cache.set(key, { value: result, expires: Date.now() + ttl[endpoint] * 1000 });

@@ -11,13 +11,52 @@ export function directoryCurrencies(directory: unknown) {
   const currencies = new Map<string, string | undefined>();
   if (!Array.isArray(directory)) return currencies;
   for (const row of directory) {
-    if (!isRecord(row) || !validSymbol(row.symbol) || typeof row.currency !== 'string' ||
+    if (!isRecord(row) || 'error' in row || !validSymbol(row.symbol) || typeof row.currency !== 'string' ||
         !knownCurrencies.has(row.currency)) continue;
     const symbol = row.symbol.toUpperCase();
     const conflict = currencies.has(symbol) && currencies.get(symbol) !== row.currency;
     currencies.set(symbol, conflict ? undefined : row.currency);
   }
   return currencies;
+}
+
+// Verified US primary listings, not a ticker-pattern rule. A Finnhub profile
+// must confirm the same symbol, exchange and filing currency on fallback.
+const verifiedListings = new Map([
+  ['AAPL', 'NASDAQ'], ['MSFT', 'NASDAQ'], ['META', 'NASDAQ'], ['AMZN', 'NASDAQ'],
+  ['WMT', 'NASDAQ'], ['JPM', 'NYSE'], ['BAC', 'NYSE'], ['V', 'NYSE'],
+]);
+const exchangeNames = new Map([
+  ['NASDAQ', 'NASDAQ'], ['NASDAQ NMS - GLOBAL MARKET', 'NASDAQ'],
+  ['NASDAQ GLOBAL SELECT MARKET', 'NASDAQ'], ['THE NASDAQ GLOBAL SELECT MARKET', 'NASDAQ'],
+  ['NYSE', 'NYSE'], ['NEW YORK STOCK EXCHANGE', 'NYSE'], ['NEW YORK STOCK EXCHANGE, INC.', 'NYSE'],
+]);
+
+export function listingCurrency(currencies: ReturnType<typeof directoryCurrencies>, symbol: string, profile?: unknown) {
+  // has() distinguishes a directory conflict from missing evidence.
+  if (currencies.has(symbol)) return currencies.get(symbol);
+  const listing = verifiedListings.get(symbol);
+  if (listing && isRecord(profile) && profile.ticker === symbol && profile.currency === 'USD' &&
+      typeof profile.exchange === 'string' && exchangeNames.get(profile.exchange.trim().toUpperCase()) === listing &&
+      (profile.marketCapCurrency === undefined || profile.marketCapCurrency === 'USD')) return 'USD';
+}
+
+export async function readDirectoryCurrencies() {
+  let cancel = () => {};
+  try {
+    // Rendering has a shorter budget than the transport. Allow the single
+    // pending refresh to finish for subsequent requests without delaying quotes.
+    const directory = await Promise.race([
+      optionalData(() => finnhub.symbols()),
+      new Promise<undefined>(resolve => {
+        const timer = setTimeout(resolve, 650);
+        cancel = () => clearTimeout(timer);
+      }),
+    ]);
+    return directoryCurrencies(directory);
+  } finally {
+    cancel();
+  }
 }
 
 export function marketCapUsd(profile: unknown, symbol: string, currency?: string) {
@@ -123,16 +162,17 @@ export async function getWatchlist(): Promise<StockWithData[] | null> {
       const symbol = normalizeSymbol(doc.symbol);
       if (symbol) unique.set(symbol, doc);
     }
-    const directory = unique.size ? await optionalData(() => finnhub.symbols()) : [];
-    const currencies = directoryCurrencies(directory);
+    if (!unique.size) return [];
+    const directory = readDirectoryCurrencies();
 
     return await Promise.all(Array.from(unique, async ([symbol, doc]) => {
-      const [quote, profile, data] = await Promise.all([
+      const [quote, profile, data, currencies] = await Promise.all([
         optionalData(() => finnhub.quote(symbol)),
         optionalData(() => finnhub.profile(symbol)),
         optionalData(() => finnhub.metrics(symbol)),
+        directory,
       ]);
-      const currency = currencies.get(symbol);
+      const currency = listingCurrency(currencies, symbol, profile);
       const metric = isRecord(data) && (data.symbol === undefined || data.symbol === symbol) &&
         (data.metricType === undefined || data.metricType === 'all') &&
         isRecord(data.metric) ? data.metric : {};

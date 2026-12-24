@@ -1,7 +1,7 @@
 import 'server-only';
 import { validSymbol } from '@/lib/access';
 import { finnhub, finnhubResults, isRecord, type FinnhubResult } from '@/lib/finnhub';
-import { directoryCurrencies, marketCapUsd, optionalData, parseQuote } from '@/lib/watchlist';
+import { listingCurrency, marketCapUsd, optionalData, parseQuote, readDirectoryCurrencies } from '@/lib/watchlist';
 import type { MarketRow } from '@/lib/market-filter';
 
 function finite(value: unknown) {
@@ -31,7 +31,7 @@ export function quoteDetails(raw: unknown) {
 
 export async function marketRows(symbols: string[]): Promise<MarketRow[]> {
     if (!symbols.length) return [];
-    const currencies = optionalData(() => finnhub.symbols()).then(directoryCurrencies);
+    const currencies = readDirectoryCurrencies();
     return Promise.all(symbols.map(async symbol => {
         const [profile, quote, directory] = await Promise.all([
             optionalData(() => finnhub.profile(symbol)),
@@ -40,7 +40,7 @@ export async function marketRows(symbols: string[]): Promise<MarketRow[]> {
         ]);
         const { changePercent, quotedAt, quoteStatus } = parseQuote(quote);
         const company = isRecord(profile) && profile.ticker === symbol ? profile : {};
-        const cap = marketCapUsd(company, symbol, directory.get(symbol));
+        const cap = marketCapUsd(company, symbol, listingCurrency(directory, symbol, company));
         const industry = typeof company.finnhubIndustry === 'string' ? company.finnhubIndustry.trim().slice(0, 100) : '';
         return { symbol, cap, industry: industry || undefined, change: changePercent, quotedAt, stale: quoteStatus === 'stale' };
     }));

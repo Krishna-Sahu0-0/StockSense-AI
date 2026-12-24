@@ -6,7 +6,7 @@ export const ttl = {
 } as const;
 export type Endpoint = keyof typeof ttl;
 export type FinnhubResult =
-  | { status: 'ok' | 'empty'; data: unknown; fetchedAt?: number }
+  | { status: 'ok' | 'empty'; data: unknown; fetchedAt?: number; stale?: boolean }
   | { status: 'missing_config' | 'invalid_symbol' | 'disabled' | 'local_throttle' |
       'http_401' | 'http_403' | 'http_429' | 'http_5xx' | 'http_error' |
       'timeout' | 'network_error' | 'malformed' | 'provider_error' };
@@ -64,9 +64,56 @@ function classify(endpoint: Endpoint, symbol: string, data: unknown): FinnhubRes
   return usable ? ok : malformed;
 }
 
+// The directory is the only bulk payload. Bound decoded response bytes before JSON parsing.
+const directoryBytes = 8 * 1024 * 1024;
+type DirectoryTiming = { readMs: number; parseMs?: number };
+
+async function readDirectory(response: Response, signal: AbortSignal, measure?: (timing: DirectoryTiming) => void) {
+  const started = Date.now();
+  const reader = response.body?.getReader();
+  if (!reader) return;
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const chunks: string[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      signal.throwIfAborted();
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > directoryBytes) {
+        void reader.cancel().catch(() => {});
+        measure?.({ readMs: Date.now() - started });
+        return;
+      }
+      try { chunks.push(decoder.decode(value, { stream: true })); } catch {
+        void reader.cancel().catch(() => {});
+        measure?.({ readMs: Date.now() - started });
+        return;
+      }
+    }
+    signal.throwIfAborted();
+    const parsing = Date.now();
+    try {
+      chunks.push(decoder.decode());
+      return JSON.parse(chunks.join('')) as unknown;
+    } catch {
+      return undefined;
+    } finally {
+      measure?.({ readMs: parsing - started, parseMs: Date.now() - parsing });
+    }
+  } catch (error) {
+    measure?.({ readMs: Date.now() - started });
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 // One attempt. Never forward response text, request details or caught exceptions.
 export async function fetchFinnhub(endpoint: Endpoint, params: Record<string, string>, token: string,
-  signal: AbortSignal, send: typeof fetch, throttle: (delay: number) => void): Promise<FinnhubResult> {
+  signal: AbortSignal, send: typeof fetch, throttle: (delay: number) => void,
+  measureDirectory?: (timing: DirectoryTiming) => void): Promise<FinnhubResult> {
   if (!Object.hasOwn(ttl, endpoint)) return { status: 'malformed' };
   if (!token.trim()) return { status: 'missing_config' };
   try {
@@ -88,6 +135,9 @@ export async function fetchFinnhub(endpoint: Endpoint, params: Record<string, st
       if (status === 408) return { status: 'timeout' };
       return { status: status >= 500 && status < 600 ? 'http_5xx' : 'http_error' };
     }
+    if (endpoint === 'stock/symbol') {
+      return classify(endpoint, params.symbol, await readDirectory(response, signal, measureDirectory));
+    }
     try {
       return classify(endpoint, params.symbol, await response.json());
     } catch (error) {
@@ -96,7 +146,7 @@ export async function fetchFinnhub(endpoint: Endpoint, params: Record<string, st
     }
   } catch (error) {
     const name = isRecord(error) ? error.name : undefined;
-    if (name === 'TimeoutError' || name === 'AbortError') return { status: 'timeout' };
+    if (signal.aborted || name === 'TimeoutError' || name === 'AbortError') return { status: 'timeout' };
     return { status: 'network_error' };
   }
 }

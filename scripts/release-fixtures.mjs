@@ -30,6 +30,7 @@ export function installProviders(tomorrow) {
                 }
             }
             if (calls.has('dashboard outage')) return new Response(null, { status: 403 });
+            if (endpoint === 'symbol' && calls.has('directory outage')) return new Response(null, { status: 503 });
             if (symbol === 'OUTAGE') return new Response(null, { status: 503 });
             if (endpoint === 'quote') {
                 quoteRequests.push(symbol);
@@ -58,6 +59,7 @@ export function installProviders(tomorrow) {
             const data = {
                 symbol: ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V', 'KO', 'PEP'].map(symbol => ({ symbol, currency: 'USD' })),
                 profile2: { ticker: symbol, name: 'Fixture Bank', currency: 'USD',
+                    exchange: ['JPM', 'BAC', 'V'].includes(symbol) ? 'NEW YORK STOCK EXCHANGE, INC.' : 'NASDAQ NMS - GLOBAL MARKET',
                     finnhubIndustry: ['JPM', 'BAC'].includes(symbol) ? 'Banks' : 'Other',
                     marketCapitalization: symbol === 'JPM' ? 125000 : 1000 },
                 quote: { c: symbol === 'BAC' ? 99 : 100, pc: 100, dp: symbol === 'BAC' ? -1 : 0,
@@ -109,6 +111,7 @@ async function exerciseDashboard(page, calls) {
     // its own 55-request window so the mail fixtures run with predictable quotas.
     await delay(61000);
     calls.delete('dashboard outage');
+    calls.add('directory outage');
     await retry.click();
     const table = page.getByRole('table', { name: '', exact: true });
     const jpm = table.getByRole('row', { name: /JPM/ });
@@ -159,6 +162,7 @@ async function exerciseDashboard(page, calls) {
     }
     console.log('Top Stories attribution, deduplication, rendered URL and intercepted publisher tab passed');
     await exerciseQuotes(page, calls);
+    calls.delete('directory outage');
 }
 
 async function exerciseQuotes(page, calls) {
@@ -177,6 +181,7 @@ async function exerciseQuotes(page, calls) {
         console.log('Retried independently unavailable Financial panel after dashboard recovery');
     }
     await table('Financial').waitFor();
+    await row(/JPMorgan/).getByText('Currency unavailable').waitFor();
     assert.deepEqual(await values(/JPMorgan/), ['100.00', '0.00', '0.00%', '98.00', '101.00', '97.00', '100.00']);
     assert.deepEqual(await values(/Wells Fargo/), ['90.00', '-10.00', '-10.00%', '98.00', '101.00', '89.00', '100.00']);
     assert.deepEqual(await values(/Hsbc/), ['42.00', '—', '—', '40.00', '44.00', '39.00', '—']);

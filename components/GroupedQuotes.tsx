@@ -37,7 +37,7 @@ function QuoteTable({ name }: { name: string }) {
     return <>
         <div className="my-4 flex items-center justify-between gap-3 text-sm">
             <p role="status">{pending ? 'Loading quotes…' : failed ? 'Quotes unavailable. Try again later.'
-                : partial ? 'Some values are unavailable.' : 'Finnhub · USD'}</p>
+                : partial ? 'Some values are unavailable.' : 'Finnhub'}</p>
             <button className="text-teal-400 underline disabled:opacity-50" disabled={pending}
                 onClick={() => { setPending(true); setAttempt(value => value + 1); }}>
                 {failed || partial ? 'Retry' : 'Refresh'}
@@ -46,9 +46,9 @@ function QuoteTable({ name }: { name: string }) {
         {rows.length > 0 && <div role="region" aria-label="Scrollable market quotes" tabIndex={0} className="overflow-x-auto">
             <table aria-label={name + ' quotes'} className="w-full whitespace-nowrap text-right text-sm tabular-nums text-gray-200">
                 <thead><tr>{columns.map(column => <th key={column} className="px-3 py-3 first:text-left">{column}</th>)}</tr></thead>
-                <tbody>{rows.map(({ symbol, displayName, quote }) => (
+                <tbody>{rows.map(({ symbol, displayName, quote, currency }) => (
                     <tr key={symbol} className="border-t border-gray-600">
-                        <th scope="row" className="px-3 py-4 text-left font-medium">{displayName}</th>
+                        <th scope="row" className="px-3 py-4 text-left font-medium">{displayName}{quote && <span className="block text-xs">{currency ?? 'Currency unavailable'}</span>}</th>
                         {quote && quote.quotedAt ? <>
                             <td className="px-3">{numberCell(quote.currentPrice)}</td>
                             <td className={'px-3 ' + getChangeColorClass(quote.change)}>

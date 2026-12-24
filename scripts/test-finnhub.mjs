@@ -65,6 +65,43 @@ export async function testFinnhub({ load, fixture, logs }) {
     response = () => Response.json([]);
     assert.equal((await client.news()).status, 'empty');
 
+    const { fetchFinnhub } = await load('lib/finnhub-transport.ts');
+    const directory = [{ symbol: 'AAPL', currency: 'USD' }];
+    const timings = [];
+    let stage = 'ready';
+    const controller = new AbortController();
+    const runDirectory = (body, signal = new AbortController().signal) =>
+      fetchFinnhub('stock/symbol', { exchange: 'US' }, token, signal, async () => body,
+        () => {}, timing => timings.push(timing));
+    const bytes = new TextEncoder().encode(JSON.stringify(directory));
+    const streamed = new Response(new ReadableStream({
+      async start(stream) {
+        stream.enqueue(bytes.subarray(0, 5));
+        await new Promise(resolve => setTimeout(resolve, 15));
+        stage = 'body done';
+        stream.enqueue(bytes.subarray(5));
+        stream.close();
+      },
+    }));
+    assert.equal((await runDirectory(streamed)).status, 'ok');
+    assert.equal(stage, 'body done');
+    assert.ok(timings[0].readMs >= 10 && timings[0].parseMs >= 0);
+    assert.equal((await runDirectory(new Response('{"malformed"'))).status, 'malformed');
+    assert.ok(timings[1].parseMs >= 0);
+    const abortedBody = new Response(new ReadableStream({
+      start(stream) {
+        controller.signal.addEventListener('abort', () => stream.error(controller.signal.reason), { once: true });
+        setTimeout(() => controller.abort(), 5);
+      },
+    }));
+    assert.equal((await runDirectory(abortedBody, controller.signal)).status, 'timeout');
+    assert.equal(timings[2].parseMs, undefined);
+    assert.equal((await runDirectory(new Response(new ReadableStream({
+      start(stream) { stream.error(new TypeError(payload)); },
+    })))).status, 'network_error');
+    assert.equal((await runDirectory(new Response(new Uint8Array(8 * 1024 * 1024 + 1)))).status, 'malformed');
+    assert.equal(timings.at(-1).parseMs, undefined);
+
     response = () => new Response(payload, { status: 429 });
     assert.equal((await client.quote('IBM')).status, 'http_429');
     const limited = calls;
