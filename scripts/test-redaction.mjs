@@ -525,6 +525,13 @@ api.getSession = async () => sessionFor('B');
 assert.equal((await watch.setWatchlistMembership('XYZ', false)).added, false);
 
 for (const [entry] of logs) {
+    if (entry.operation === 'sentiment.batch') {
+        assert.deepEqual(Object.keys(entry).sort(), ['counts', 'elapsedMs', 'inputs', 'operation']);
+        assert.ok(entry.elapsedMs >= 0 && entry.inputs > 0 && entry.inputs <= 12);
+        assert.equal(Object.values(entry.counts).reduce((a, b) => a + b, 0), entry.inputs);
+        assert.ok(Object.keys(entry.counts).every(key => /^(scored|no_evidence|malformed|quota|access_denied|model_unavailable|server_error|timeout|network|request_rejected|blocked|truncated|missing_key)$/.test(key)));
+        continue;
+    }
     if (typeof entry === 'string' && entry.startsWith('OK:')) continue;
     const diagnostic = ['alert.write', 'watchlist.set', 'database.connect'].includes(entry.operation);
     assert.deepEqual(Object.keys(entry).sort(), diagnostic

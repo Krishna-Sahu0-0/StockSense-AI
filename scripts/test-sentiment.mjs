@@ -6,14 +6,14 @@ import { probeGemini } from './probe-gemini.mjs';
 export async function testSentiment({ load, modules, fixture }) {
     const probe = send => probeGemini('SENTINEL_KEY', 'gemini-fixture', send);
     assert.equal(await probe(async () => { throw new Error('SENTINEL_KEY'); }), 'unavailable');
-    for (const [status, expected] of [[403, 'access_denied'], [404, 'model_unavailable'], [503, 'unavailable']]) {
+    for (const [status, expected] of [[403, 'access_denied'], [404, 'model_unavailable'], [429, 'rate_limited'], [503, 'server_error']]) {
         assert.equal(await probe(async () => ({ ok: false, status })), expected);
     }
     assert.equal(await probe(async (url, options) => {
         assert.ok(!url.includes('SENTINEL_KEY'));
         if (!options.body) return Response.json({ name: 'models/gemini-fixture', supportedGenerationMethods: ['generateContent'] });
         assert.match(options.body, /Synthetic headline/);
-        return Response.json({ candidates: [{ content: { parts: [{ text: '{"id":"fixture","label":"neutral"}' }] } }] });
+        return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"id":"fixture","label":"neutral"}' }] } }] });
     }), 'ok');
     const rows = JSON.parse(readFileSync('scripts/sentiment-fixture.json', 'utf8'));
     const metrics = evaluate(rows);
@@ -31,7 +31,17 @@ export async function testSentiment({ load, modules, fixture }) {
     let sent;
     fixture.fetch = async (url, options) => {
         calls++;
-        if (['403', '404', '503'].includes(scenario)) return { ok: false, status: Number(scenario) };
+        if (['403', '404', '429', '503'].includes(scenario)) return { ok: false, status: Number(scenario) };
+        if (scenario === 'blocked') return Response.json({ promptFeedback: { blockReason: 'SAFETY' } });
+        if (scenario === 'timeout' || scenario === 'delay') {
+            await new Promise((resolve, reject) => {
+                const timer = setTimeout(resolve, scenario === 'delay' ? 5200 : 12000);
+                options.signal.addEventListener('abort', () => {
+                    clearTimeout(timer);
+                    reject(options.signal.reason);
+                }, { once: true });
+            });
+        }
         const prompt = JSON.parse(options.body).contents[0].parts[0].text;
         sent = JSON.parse(prompt.split('\n').at(-1));
         const items = sent.map(({ id, symbol }) => ({
@@ -47,8 +57,14 @@ export async function testSentiment({ load, modules, fixture }) {
         if (scenario === 'symbol') items[0].symbol = 'OTHER';
         if (scenario === 'label') items[0].label = 'bullish';
         if (scenario === 'evidence') items[0].evidence = 'invented claim';
+        if (scenario === 'partial') {
+            items.pop();
+            items.reverse();
+        }
+        if (scenario === 'duplicate') items[1].id = items[0].id;
         const text = scenario === 'malformed' ? '<script>' : JSON.stringify({ items });
-        return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) };
+        const finishReason = ['MAX_TOKENS', 'SAFETY'].includes(scenario) ? scenario : 'STOP';
+        return { ok: true, json: async () => ({ candidates: [{ finishReason, content: { parts: [{ text }] } }] }) };
     };
     try {
         const { analyzeSentiment } = await load('lib/sentiment.ts');
@@ -72,6 +88,10 @@ export async function testSentiment({ load, modules, fixture }) {
         const [linked] = await analyzeSentiment([{ ...article, url: originalUrl }], ['AAA']);
         assert.equal(linked.samples[0].url, originalUrl);
         assert.equal((await analyzeSentiment([], ['AAA'])).length, 0);
+        assert.equal((await analyzeSentiment([{ ...article, datetime: article.datetime - 6 * 86400 }], ['AAA'])).length, 0);
+        const unsafeSummary = { ...article, url: url + 'safe', id: url + 'safe', summary: 'https://example.invalid' };
+        assert.match((await analyzeSentiment([unsafeSummary], ['AAA']))[0].summary, /1\/1 scored/);
+        assert.equal(sent[0].summary, '');
         const mail = modules['@/lib/nodemailer/render'].renderNews({ email: 'test@example.invalid', preferenceId: 's-A',
             issuedAt: Date.now(), articles: [article], sentiment: [a, b] });
         for (const format of [mail.html, mail.text]) {
@@ -91,12 +111,66 @@ export async function testSentiment({ load, modules, fixture }) {
         ], ['AAA']);
         assert.match(combined.summary, /neutral \(0\.00\).*2\/3 scored/);
         assert.equal(combined.samples[2].score, null);
+        assert.equal(combined.samples[2].reason, 'no_evidence');
         for (scenario of ['id', 'symbol', 'label', 'evidence', 'malformed', '403', '404', '503']) {
             env.GEMINI_SENTIMENT_MODEL = 'gemini-' + scenario;
             const [result] = await run();
             assert.equal(result.samples[0].score, null);
             assert.equal(result.samples[0].url, url);
             assert.match(result.summary, /unavailable.*0\/1/);
+            assert.equal(result.samples[0].reason, ({403: 'access_denied', 404: 'model_unavailable',
+                503: 'server_error'})[scenario] ?? 'malformed');
+        }
+        const five = Array.from({ length: 5 }, (_, i) => ({ ...article, url: url + i, id: url + i,
+            summary: 'x'.repeat(5000) }));
+        const batch = async () => (await analyzeSentiment(five, ['AAA']))[0];
+        env.GEMINI_API_KEY = ' ';
+        const before = calls;
+        assert.equal((await batch()).samples[0].reason, 'missing_key');
+        assert.equal(calls, before);
+        env.GEMINI_API_KEY = 'SENTINEL_KEY';
+        for (const [mode, reason] of [['blocked', 'blocked'], ['SAFETY', 'blocked'],
+            ['MAX_TOKENS', 'truncated'], ['429', 'quota']]) {
+            scenario = mode;
+            env.GEMINI_SENTIMENT_MODEL = 'gemini-' + mode.toLowerCase().replace('_', '-');
+            const result = await batch();
+            assert.ok(result.samples.every(sample => !sample.score && sample.reason === reason));
+            assert.match(result.summary, /unavailable.*0\/5/);
+        }
+        const quotaCalls = calls;
+        await batch();
+        assert.equal(calls, quotaCalls);
+        scenario = 'malformed';
+        env.GEMINI_SENTIMENT_MODEL = 'gemini-repeat';
+        const initial = calls;
+        for (let i = 0; i < 5; i++) assert.match((await batch()).summary, /unavailable.*0\/5/);
+        assert.equal(calls, initial + 2);
+        for (const [mode, count] of [['partial', 4], ['duplicate', 3], ['evidence', 4]]) {
+            scenario = mode;
+            env.GEMINI_SENTIMENT_MODEL = 'gemini-five-' + mode;
+            const result = await batch();
+            assert.equal(result.samples.filter(sample => sample.score).length, count);
+            assert.equal(result.samples[mode === 'partial' ? 4 : 0].score, null);
+            scenario = 'valid';
+            assert.match((await batch()).summary, /positive.*5\/5/);
+            assert.equal(sent.length, 5 - count);
+        }
+        for (scenario of ['delay', 'timeout']) {
+            env.GEMINI_SENTIMENT_MODEL = 'gemini-' + scenario;
+            const start = Date.now();
+            const n = calls;
+            const [first, shared] = await Promise.all([batch(), batch()]);
+            assert.equal(calls, n + 1);
+            assert.equal(first.summary, shared.summary);
+            assert.ok(sent.every(input => input.summary.length <= 200 && input.headline.length <= 200));
+            console.log('Synthetic five-item batch', scenario, Date.now() - start, 'ms', first.summary);
+            if (scenario === 'delay') assert.match(first.summary, /positive.*5\/5/);
+            else {
+                assert.ok(first.samples.every(sample => sample.reason === 'timeout' && !sample.score));
+                scenario = 'valid';
+                assert.match((await batch()).summary, /positive.*5\/5/);
+                assert.equal(calls, n + 2);
+            }
         }
     } finally {
         Object.assign(fixture, previous);

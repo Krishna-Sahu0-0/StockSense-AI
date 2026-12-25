@@ -69,10 +69,10 @@ async function Sentiment({ articles, symbol }: { articles: MarketNewsArticle[]; 
   return <>
       <p className="my-2 text-sm">{company?.summary ?? "Unavailable · 0 company articles scored"}</p>
       {company && <ul className="divide-y divide-gray-600">
-        {company.samples.map(({ score, url, date }) => (
+        {company.samples.map(({ score, url, date, reason }) => (
           <li key={url} className="py-2 text-sm">
             <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
-              {date} · {score?.label ?? "unavailable"}
+              {date} · {score?.label ?? (reason === "no_evidence" ? "Insufficient evidence" : "unavailable")}
             </a>
             {score && <p className="mt-1 break-words">“{score.evidence}”</p>}
           </li>

@@ -92,7 +92,7 @@ export function installProviders(tomorrow) {
             const items = JSON.parse(prompt.split('\n').at(-1)).map(({ id, symbol }) =>
                 ({ id, symbol, label: 'positive', evidence: headline }));
             if (items.some(item => item.symbol === 'NVDA')) return new Response(null, { status: 503 });
-            return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ items }) }] } }] });
+            return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ items }) }] } }] });
         }
         calls.add('unexpected');
         throw new Error('Unexpected provider');

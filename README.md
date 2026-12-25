@@ -483,7 +483,8 @@ For an authorized staging check, set a separate `GEMINI_STAGING_API_KEY`
 and the intended `GEMINI_SENTIMENT_MODEL` in the shell. Run
 `npm run probe:gemini -- --staging` outside CI. The probe checks model
 metadata and requests one synthetic JSON response. It prints only a check
-name and status. It does not load local environment files. Access depends
+name, status and elapsed milliseconds including metadata. It does not load
+local environment files. Access depends
 on the project and model. The default remains `gemini-2.5-flash-lite`.
 
 The stock page displays the original metrics retrieval time across cache hits.
@@ -494,7 +495,7 @@ provider when available. The earnings window includes today and the next
 Stock details and the daily digest use the same server-side Gemini analysis.
 Set `GEMINI_API_KEY` and optionally `GEMINI_SENTIMENT_MODEL` (default
 `gemini-2.5-flash-lite`). Use a pinned model ID when comparing runs. The
-`entity-v1` prompt treats each headline and summary as untrusted text. Only
+`entity-v2` prompt treats each headline and summary as untrusted text. Only
 opaque article IDs, symbols and bounded text go into the request. An accepted
 label needs a matching ID and ticker and an exact, short source excerpt.
 Excerpt matching checks provenance. Interpretation can still be wrong.
@@ -509,7 +510,21 @@ Counts show scored pairs over eligible sampled pairs. Missing, unrelated or
 invalid responses are unavailable and excluded from the mean. With zero
 scores the result is unavailable. The per-process cache holds up to 512
 entries keyed by article, input text, symbol, model and prompt version.
-Results expire after an hour, unavailable entries after one minute.
+Validated scores expire after an hour. Unavailable results have a one-minute
+cooldown per input. A later view can retry a timeout, network error, server
+error or malformed response once during this window.
+Concurrent requests share pending scores. Each batch has one generation attempt,
+an eight-second deadline, 200 characters per source field and a 4096-token
+output limit. There are no automatic retries. A controlled 5.2-second response
+exceeded the former five-second limit. Live provider latency remains unmeasured.
+
+In Render search for `sentiment.batch` to see elapsed milliseconds, input count
+and outcome counts per uncached batch. Check credentials for `missing_key` or
+`access_denied`, model access for `model_unavailable`, and usage for `quota`.
+Network, timeout, server, request, safety block, truncation and malformed output
+are separate from `no_evidence`. Only completed responses are eligible. Missing
+or duplicate ID and symbol pairs leave that pair unavailable. Other validated
+pairs still count. Missing evidence and failed requests contribute no votes.
 
 Run `npm run eval:sentiment` for a synthetic check with hand-written predictions.
 For authorized offline data use `npm run eval:sentiment -- path/to/labels.json`.
