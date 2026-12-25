@@ -67,7 +67,9 @@ export function installProviders(tomorrow) {
                     t: Math.floor(Date.now() / 1000) - (symbol === 'AAPL' ? 86400 : 0) },
                 metric: { symbol, metric: { peTTM: 12 } },
                 'company-news': [{ headline: symbol + ' wins a contract', related: symbol, summary: 'New business for ' + symbol + '.',
-                    url: 'https://example.invalid/article', datetime: Math.floor(Date.now() / 1000) }],
+                    url: 'https://example.invalid/article', datetime: Math.floor(Date.now() / 1000) },
+                    { headline: 'Invalid destination', summary: 'Discard this row', datetime: Math.floor(Date.now() / 1000),
+                        url: 'https://example.invalid/undefined/news' }],
                 news: [
                     { headline: 'Fixture market story', source: 'Fixture Publisher', summary: 'Market update',
                         datetime: Math.floor(Date.now() / 1000), url: storyUrl },
@@ -75,6 +77,7 @@ export function installProviders(tomorrow) {
                         ['Duplicate market story', 'https://publisher.example.invalid/markets/story?article=42&edition=us&gclid=duplicate'],
                         ['Broken widget story', 'https://tradingview-widget.com/embed-widget/timeline/undefined/news/example'],
                         ['Malformed market story', 'https:///publisher.example.invalid/markets/story-other'],
+                        ['Nested destination', 'https://publisher.example.invalid/[story](https://example.invalid/news)'],
                     ].map(([headline, url]) => ({ headline, url, summary: 'Market update',
                         datetime: Math.floor(Date.now() / 1000) - 1 })),
                 ],
@@ -602,6 +605,9 @@ export async function exerciseWatchlist(alice, bob, base) {
     await alice.getByRole('option').and(alice.locator('[data-value="JPM" i]')).click();
     await alice.waitForURL(base + '/stocks/JPM');
     await alice.getByText(/JPM · positive/).waitFor();
+    assert.equal(await alice.getByRole('link', { name: 'JPM wins a contract' }).getAttribute('href'),
+        'https://example.invalid/article');
+    assert.equal(await alice.getByText('Invalid destination').count(), 0);
     const add = alice.getByRole('button', { name: 'Add to Watchlist', exact: true });
     // As on signup, wait for hydration before interacting with streamed HTML.
     await add.waitFor();
@@ -630,6 +636,11 @@ export async function exerciseWatchlist(alice, bob, base) {
     await alice.reload();
     await savedState();
     await alice.goto(base + '/watchlist');
+    const news = alice.locator('.watchlist-news');
+    await news.getByText('JPM wins a contract').waitFor();
+    assert.equal(await news.getByRole('link').count(), 1);
+    assert.equal(await news.getByRole('link').getAttribute('href'), 'https://example.invalid/article');
+    assert.doesNotMatch(await news.innerText(), /could not be loaded|unavailable|undefined|\]\(/i);
     await alice.getByRole('button', { name: 'Add alert for JPM' }).click();
     await alice.getByRole('button', { name: 'Save alert' }).click();
     await alice.getByRole('button', { name: 'Pause' }).waitFor();

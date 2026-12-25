@@ -33,6 +33,7 @@ export function renderNews({ email, preferenceId, issuedAt, articles, response, 
         { text: general ? 'General market news (watchlist fallback)' : 'News for your watchlist' },
         ...sources.flatMap((article, index) => [
             { text: article.headline, href: article.url },
+            { text: [article.source, article.published, article.symbols].filter(Boolean).join(' · ') },
             { text: generated?.[index] ?? article.summary },
         ]),
         ...sentiment.flatMap(company => [

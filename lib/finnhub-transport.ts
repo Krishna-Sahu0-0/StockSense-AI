@@ -7,9 +7,10 @@ export const ttl = {
 export type Endpoint = keyof typeof ttl;
 export type FinnhubResult =
   | { status: 'ok' | 'empty'; data: unknown; fetchedAt?: number; stale?: boolean }
+  | { status: 'malformed'; rejectedRecords?: number }
   | { status: 'missing_config' | 'invalid_symbol' | 'disabled' | 'local_throttle' |
       'http_401' | 'http_403' | 'http_429' | 'http_5xx' | 'http_error' |
-      'timeout' | 'network_error' | 'malformed' | 'provider_error' };
+      'timeout' | 'network_error' | 'provider_error' };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -61,6 +62,9 @@ function classify(endpoint: Endpoint, symbol: string, data: unknown): FinnhubRes
       case 'search': return text(row.symbol);
     }
   });
+  if (!usable && (endpoint === 'news' || endpoint === 'company-news')) {
+    return { ...malformed, rejectedRecords: rows.length };
+  }
   return usable ? ok : malformed;
 }
 

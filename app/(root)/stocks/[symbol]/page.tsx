@@ -43,6 +43,7 @@ async function CompanyNews({ symbol }: { symbol: string }) {
   const articles = news.articles.filter(item => item.category === 'company' && item.related === symbol);
   const fallback = news.source === 'fallback' && news.articles.length > 0;
   const message = news.companyStatus === 'empty' ? 'No company headlines in the last five days.'
+    : news.companyStatus === 'rejected' ? 'No company headlines passed source and relevance checks.'
     : news.companyStatus === 'stale' ? 'Only older company headlines were returned.' : 'Company news unavailable';
   return (
     <section className="rounded-xl border border-gray-600 p-4">

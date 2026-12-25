@@ -15,6 +15,11 @@ export function digestArticles(articles: MarketNewsArticle[]) {
             id: createHash('sha256').update(source.id).digest('hex'),
             headline: displayText(article.headline.trim().slice(0, 200), 'Read the original article'),
             summary: displayText(article.summary.trim().slice(0, 200), 'See the original article for details.'),
+            source: displayText((article.source || '').slice(0, 100), source.hostname),
+            published: Number.isSafeInteger(article.datetime) && article.datetime > 0 && article.datetime <= Date.now() / 1000 + 60
+                ? new Date(article.datetime * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '',
+            symbols: article.category === 'company' ? (article.companySymbols ?? [article.related])
+                .filter(symbol => /^[A-Z0-9][A-Z0-9.-]{0,23}$/.test(symbol)).join(', ') : '',
             url: source.url,
         }];
     });

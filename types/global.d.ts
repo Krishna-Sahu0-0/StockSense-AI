@@ -151,9 +151,13 @@ declare global {
         image?: string;
     };
 
+    type NewsStatus = 'available' | 'empty' | 'unavailable' | 'stale' | 'rejected';
     type NewsResult = {
-        companyStatus?: 'available' | 'empty' | 'unavailable' | 'stale';
-        status: 'available' | 'empty' | 'unavailable' | 'stale';
+        companyStatus?: NewsStatus;
+        status: NewsStatus;
+        rejected: number;
+        expired: number;
+        failedFeeds: number;
         source: 'company' | 'general' | 'fallback';
         partial: boolean;
         articles: MarketNewsArticle[];

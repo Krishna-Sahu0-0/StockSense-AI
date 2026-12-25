@@ -21,6 +21,7 @@ async function TopStories() {
         unavailable: 'Market news is temporarily unavailable.',
         stale: 'No recent market stories. The latest articles are older than five days.',
         empty: 'No market stories were published in this feed.',
+        rejected: 'No market stories passed source checks.',
     };
     return (
         <section aria-label="Top Stories" className={storiesCard}>

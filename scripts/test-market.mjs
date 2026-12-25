@@ -74,11 +74,18 @@ export async function testMarket({ load, modules, fixture }) {
     const getNews = await news([]);
     const partial = await getNews(['A', 'B', 'FAIL']);
     assert.equal(partial.partial, true);
+    assert.equal(partial.failedFeeds, 1);
+    assert.equal(partial.rejected, 1);
     assert.equal(partial.articles.length, 1);
     assert.deepEqual([...partial.articles[0].companySymbols], ['A', 'B']);
     assert.equal(partial.articles[0].id, (await getNews(['B'])).articles[0].id);
     assert.equal((await getNews(['EMPTY'])).status, 'empty');
     assert.equal((await getNews(['FAIL'])).status, 'unavailable');
+    const failedFallback = await (await news([story]))(['FAIL']);
+    assert.equal(failedFallback.companyStatus, 'unavailable');
+    assert.equal(failedFallback.source, 'fallback');
+    assert.equal(failedFallback.partial, false);
+    assert.equal(failedFallback.articles[0].category, 'general');
     const fallback = await (await news([story]))(['EMPTY']);
     assert.equal(fallback.source, 'fallback');
     assert.equal(fallback.companyStatus, 'empty');
@@ -99,6 +106,8 @@ export async function testMarket({ load, modules, fixture }) {
         'https://example.org/',
         'https://example.org/embed-widget/timeline/undefined/news/story',
         'https://example.org/embed-widget/timeline/%75ndefined/news/story',
+        'https://example.org/[headline](https://example.net/story)',
+        'https://example.org/story%5D%28javascript:alert(1)',
     ].map(url => ({ ...story, url }));
     const dashboard = await dashboardNews([
         ...rejected,
@@ -107,9 +116,33 @@ export async function testMarket({ load, modules, fixture }) {
     ]);
     assert.equal(dashboard.source, 'general');
     assert.equal(dashboard.status, 'available');
-    assert.equal(dashboard.partial, true);
+    assert.equal(dashboard.partial, false);
+    assert.equal(dashboard.failedFeeds, 0);
+    assert.equal(dashboard.rejected, rejected.length);
     assert.deepEqual(Array.from(dashboard.articles, item => item.url), [originalUrl]);
-    assert.equal((await dashboardNews(rejected)).status, 'unavailable');
+    assert.equal((await dashboardNews(rejected)).status, 'rejected');
+    const malformed = await dashboardNews([{}, null]);
+    assert.equal(malformed.status, 'rejected');
+    assert.equal(malformed.rejected, 2);
+    assert.equal(malformed.failedFeeds, 0);
+    const redirect = 'https://news.google.com/rss/articles/CBMiExample?oc=5&hl=en-US&gl=US&ceid=US:en';
+    const yesterday = new Date((now - 86400) * 1000).toISOString().slice(0, 10);
+    const times = ['12:00:00+05:30', '02:00:00-05:00'].map(time => Date.parse(yesterday + 'T' + time) / 1000);
+    const six = Array.from({ length: 6 }, (_, i) => ({ ...story, url: i === 1 ? redirect : story.url + i,
+        datetime: times[i] ?? now - 2 * 86400 - i }));
+    let requests = 0;
+    await client(async () => { requests++; return ok([...six, rejected[0]]); });
+    const mixed = await (await load('lib/news.ts')).getNews(['JPM', 'JPM']);
+    assert.equal(requests, 1);
+    assert.equal(mixed.articles.length, 6);
+    assert.equal(mixed.partial, false);
+    assert.equal(mixed.rejected, 1);
+    assert.equal(mixed.articles[0].url, redirect);
+    assert.equal(mixed.articles[0].datetime, times[1]);
+    const fresh = await dashboardNews([story, { ...story, datetime: now - 604800 }]);
+    assert.equal(fresh.partial, false);
+    assert.equal(fresh.expired, 1);
+    assert.equal(fresh.status, 'available');
     assert.equal((await dashboardNews([])).status, 'empty');
     assert.equal((await dashboardNews([{ ...story, datetime: now - 604800 }])).status, 'stale');
 

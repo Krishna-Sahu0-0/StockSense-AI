@@ -6,6 +6,7 @@ const WatchlistNews = ({ news }: WatchlistNewsProps) => {
       unavailable: 'News is temporarily unavailable.',
       stale: 'Only older stories are available.',
       empty: 'No recent stories were found.',
+      rejected: 'No stories passed source and relevance checks.',
     };
     return <p className="text-sm text-gray-400">{message[news.status]}</p>;
   }
@@ -13,23 +14,25 @@ const WatchlistNews = ({ news }: WatchlistNewsProps) => {
   return (
     <div className="watchlist-news">
       {news.source === 'fallback' && <p>Showing general market news instead of company stories.</p>}
-      {news.partial && <p>Some stories could not be loaded.</p>}
+      {news.source === 'fallback' && news.companyStatus === 'unavailable' && <p>Company news is temporarily unavailable.</p>}
+      {news.partial && <p>Some company feeds are temporarily unavailable.</p>}
       {news.articles.map((article) => (
         <a
           key={article.id}
           href={article.url}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="news-item"
         >
           <span className="news-tag">
             {article.category?.toUpperCase() || "MARKET NEWS"}
+            {article.companySymbols?.length ? ' · ' + article.companySymbols.join(', ') : ''}
           </span>
           <h3 className="news-title">{article.headline}</h3>
           <div className="news-meta">
-            <span className="mr-2 text-xs">
+            <time className="mr-2 text-xs" dateTime={new Date(article.datetime * 1000).toISOString()}>
               {formatTimeAgo(article.datetime)}
-            </span>
+            </time>
             {article.source && (
               <span className="ml-auto text-xs text-gray-500">
                 {article.source}

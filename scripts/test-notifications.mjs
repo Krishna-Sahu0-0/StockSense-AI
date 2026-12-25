@@ -27,6 +27,20 @@ export async function testNotifications({ load, modules, address, user, writes }
     assert.doesNotMatch(message.html, /href="#"|<img/);
     assert.doesNotMatch(message.html + message.text, /SENTINEL/);
     assert.equal(renderNews({ ...base, articles: [], response: valid }), null);
+    const google = 'https://news.google.com/rss/articles/CBMiExample?oc=5&hl=en-US';
+    const googleArticle = { ...article, url: google, id: 'https://news.google.com/rss/articles/CBMiExample?hl=en-US&oc=5',
+        source: 'Example Wire', category: 'company', companySymbols: ['AAPL', 'JPM'],
+        datetime: Date.parse('2025-01-02T01:00:00+05:30') / 1000 };
+    const links = renderNews({ ...base, articles: [googleArticle, ...[
+        'https://example.org/undefined/news', 'https://example.org/[label](https://example.net/story)',
+        'http://example.org/insecure',
+    ].map(url => ({ ...article, id: url, url }))] });
+    assert.ok(links.text.includes(google));
+    assert.ok(links.html.includes('href="' + google.replace('&', '&amp;') + '"'));
+    for (const format of [links.text, links.html]) {
+        assert.match(format, /Example Wire · 2025-01-01 19:30 UTC · AAPL, JPM/);
+        assert.doesNotMatch(format, /\/undefined\/|\]\(|\/insecure/);
+    }
     assert.equal(renderNews({ ...base, articles: [{ ...article, url: 'javascript:alert(1)' }], response: valid }), null);
     assert.equal(renderNews({ ...base, articles: [{ ...article, id: 'other' }], response: valid }), null);
     const emailUrl = 'https://example.org/?email=person%40example.org';
