@@ -153,7 +153,7 @@ export async function processWelcome(userId: unknown) {
                 ...(retry ? { welcomeDue: new Date(Date.now() + leaseMs * attempts) } : {}) },
             $unset: retry ? { welcomeClaim: '' } : { welcomeClaim: '', welcomeDue: '', welcomePrepared: '' },
         });
-        return { ...receipt, ...outcome(welcomeState, true), generationMs, deliveryMs };
+        return { ...receipt, ...outcome(welcomeState, receipt), generationMs, deliveryMs };
     } catch {
         throw safeError('welcome.process', 'WORKER_FAILED');
     }

@@ -11,9 +11,11 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
             if (update.$setOnInsert) {
                 if (row) return { upsertedCount: 0 };
                 records.set(filter._id, { ...update.$setOnInsert });
+                if (scenario === 'lateOptOut') accounts.delete('s-A');
                 return { upsertedCount: 1 };
             }
-            if (row?.state !== filter.state) return { matchedCount: 0 };
+            if (row?.state !== filter.state || (filter.fingerprint && filter.fingerprint !== row.fingerprint) ||
+                (filter.started && !(row.started > filter.started.$gt))) return { matchedCount: 0 };
             Object.assign(row, update.$set);
             return { matchedCount: 1 };
         },
@@ -73,10 +75,11 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
         return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) };
     };
     const sends = [];
-    modules['@/lib/nodemailer'] = { deliverMail: async (mail, key) => {
+    modules['@/lib/nodemailer'] = { mailTransport: () => ({ mode: 'resend' }), deliverMail: async (mail, key) => {
+        if (scenario === 'misconfigured') return { status: 'permanent', attempted: false };
         sends.push({ mail, key });
         if (scenario === 'unknown') return { status: 'unknown' };
-        if (scenario === 'transient' || scenario === 'optOut') return { status: 'retryable' };
+        if (['transient', 'optOut', 'expiredRetry'].includes(scenario)) return { status: 'retryable' };
         if (scenario === 'failed' || (scenario === 'mixed' && mail.to === audience[1].email)) return { status: 'permanent' };
         return { status: 'accepted' };
     } };
@@ -90,11 +93,13 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
         sleep: async id => {
             steps.push(id);
             if (scenario === 'optOut') accounts.delete('s-A');
+            if (scenario === 'expiredRetry') records.values().next().value.started = 0;
         },
     };
     const run = () => jobs.sendDailyNewsSummary({ step });
     const mixed = await run();
     assert.equal(mixed.date, '2026-12-19');
+    assert.equal(mixed.rejected, 1);
     assert.equal(mixed.status, 'partial');
     assert.equal(mixed.fallback, 1);
     assert.equal(mixed.fallbackAccepted, 1);
@@ -110,6 +115,7 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
         assert.match(JSON.parse(prompt.split('\n').at(-1))[0].id, /^[a-f0-9]{64}$/);
     }
     const first = sends.find(send => send.mail.to === audience[0].email);
+    assert.ok(first.mail.text.includes(article.url));
     assert.match(first.mail.text, /A sentiment fixture/);
     assert.match(first.mail.html, /A sentiment fixture/);
     assert.ok(first.mail.text.includes('A headline') && first.mail.html.includes(article.url.replace('&', '&amp;')));
@@ -139,6 +145,16 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
     reset('unknown');
     assert.equal((await run()).unknown, 1);
     await run();
+    assert.equal(sends.length, 1);
+    reset('lateOptOut');
+    const late = await run();
+    assert.deepEqual([late.skipped, late.optedOut, late.attempted, sends.length], [1, 1, 0, 0]);
+    accounts.set('s-A', audience[0].email);
+    reset('misconfigured');
+    const invalid = await run();
+    assert.deepEqual([invalid.skipped, invalid.attempted, invalid.rejected, invalid.failed], [1, 0, 0, 1]);
+    reset('expiredRetry');
+    assert.equal((await run()).unknown, 1);
     assert.equal(sends.length, 1);
     reset('transient');
     const retried = await run();

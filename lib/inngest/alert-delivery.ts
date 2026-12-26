@@ -87,7 +87,7 @@ export async function dispatchAlert(key: string, now: number) {
     if (!row) return outcome('not-due');
     const finish = async (status: Status, receipt?: MailResult) => {
         await occurrences.updateOne({ _id: key, claim }, { $set: { status, ...(receipt && { receipt }) }, $unset: { claim: '' } });
-        return outcome(status, !!receipt);
+        return outcome(status, receipt);
     };
     if (row.attempts > 3 || now - row.quotedAt >= 23 * 3600) return finish(row.fingerprint ? 'unknown' : 'failed');
     const userId = /^[0-9a-f]{24}$/.test(row.userId) ? new ObjectId(row.userId) : row.userId;
@@ -109,6 +109,11 @@ export async function dispatchAlert(key: string, now: number) {
     if (row.fingerprint && (row.fingerprint !== fingerprint || mode === 'gmail')) return finish('unknown');
     const prepared = await occurrences.updateOne({ _id: key, claim }, { $set: { fingerprint } });
     if (!prepared.matchedCount) return outcome('skipped');
+    const [active, subscribed] = await Promise.all([
+        rules.findOne({ _id: row.ruleId, userId: row.userId, version: row.version, state: 'active' }, { projection: { _id: 1 } }),
+        users.findOne({ _id: userId, email: mail.to, alerts: true }, { projection: { _id: 1 } }),
+    ]);
+    if (!active || !subscribed) return finish(row.fingerprint ? 'unknown' : 'suppressed');
     const receipt = await deliverMail(mail, 'alert/' + key);
     return finish(receipt.status === 'retryable' && row.attempts >= 3 ? 'failed' : receipt.status, receipt);
 }

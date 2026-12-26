@@ -187,6 +187,19 @@ The check is offline. It validates sender syntax, key presence, the HTTPS origin
 against `BETTER_AUTH_URL` and the unsubscribe secret against configured credentials.
 It cannot confirm domain ownership, entropy or provider authorization.
 
+In Render, configure the web service's server environment only after approval.
+Use the same deployed HTTPS origin for `BETTER_AUTH_URL` and `MAIL_APP_URL`.
+Generate an independent random `MAIL_UNSUBSCRIBE_SECRET` of at least 32 characters.
+Configure the three Resend settings above and both Inngest keys below. Never
+paste values into logs or tickets. Review pending welcomes and scheduled work
+before activating delivery, since a sync can make existing jobs eligible.
+
+For a live smoke test, first obtain explicit permission for **one** recipient.
+Use isolated staging with a verified sender, no other queued users and schedules
+disabled. Trigger a single welcome via signup. Compare its job outcome with
+the Resend event for that acceptance ID and confirm receipt with that recipient.
+Never trigger the bulk digest as a test. Investigate unknown outcomes before retrying.
+
 Use the production environment's `INNGEST_EVENT_KEY` for submitting events and
 `INNGEST_SIGNING_KEY` for authenticating incoming calls. Remove local overrides
 and test flags. After an approved deployment, follow the [Inngest sync guide](https://www.inngest.com/docs/platform-and-operations/apps-and-syncs)
@@ -204,13 +217,17 @@ Inspect each Inngest delivery step. Welcome, alert and earnings workers report
 individual outcomes. The digest reports the initially opted-in audience as
 `eligible`, recipients with no transport call as `skipped`, recipients with a
 call as `attempted` and total calls including retries as `attempts`. Calls include
-local capture and transport validation failures. `accepted` counts new provider
-acceptances and `failed` counts terminal failures. Captured, unknown and prior
+local capture. Local validation failures count as skipped and failed with zero
+attempts. `rejected` counts permanent provider rejections, a subset of `failed`.
+`accepted` counts provider acceptances recorded in this run. Captured, unknown and prior
 outcomes are separate. A skipped retry after consent changes can still have
 one earlier attempt. Queueing an event does not count as sending mail. A Resend acceptance ID means confirmation
 is pending. Gmail records a hash of the SMTP Message-ID for correlation. Neither confirms
 inbox placement. No delivery webhook is configured. Daily results count each outcome separately.
-A retryable daily digest gets one further attempt after one minute. Permanent errors require correction.
+A retryable Resend digest gets one further attempt after one minute, only with
+the same message fingerprint and within 23 hours of the claim. Older retry rows
+without this evidence remain unknown. Gmail digest retries are disabled.
+Permanent errors require correction.
 Timeouts and lost receipts are unknown outcomes. Check provider history before any manual replay.
 No transport fallback occurs.
 

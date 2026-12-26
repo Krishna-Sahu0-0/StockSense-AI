@@ -49,6 +49,7 @@ const required = missing(cli(core, 1, '--production'));
 for (const key of Object.keys(production)) if (!(key in core)) assert.ok(required.includes(key));
 for (const patch of [
   { MAIL_TRANSPORT: '' }, { MAIL_TRANSPORT: 'gmail', NODEMAILER_EMAIL: secret, NODEMAILER_PASSWORD: secret },
+  { MAIL_FROM: secret + '@gmail.com' }, { MAIL_APP_URL: 'https://app.example.invalid:444' },
   { RESEND_API_KEY: ' ' }, { MAIL_APP_URL: 'http://app.example.invalid' },
   { MAIL_APP_URL: 'https://other.example.invalid' }, { MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(31) },
   { CI: 'true' }, { FINNHUB_EARNINGS: 'false' },

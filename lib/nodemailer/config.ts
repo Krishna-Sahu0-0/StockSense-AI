@@ -4,9 +4,16 @@ export function validSender(value: string) {
     if (extra !== undefined || !domain || domain.length > 253 || local.length > 64 ||
         !/^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*$/i.test(local)) return false;
     const labels = domain.split('.');
-    return !/(^|\.)resend\.dev$/i.test(domain) && labels.length >= 2 &&
+    return !/(^|\.)(resend\.dev|gmail\.com|googlemail\.com)$/i.test(domain) && labels.length >= 2 &&
         /^[a-z]{2,63}$/i.test(labels.at(-1)!) &&
         labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
+
+export function linkOrigin(value?: string, expected?: string) {
+    if (!value || !/^https:\/\/[^/?#@\\\s]+\/?$/i.test(value) || !URL.canParse(value)) return;
+    const origin = new URL(value).origin;
+    if (expected !== undefined && (!URL.canParse(expected) || new URL(expected).origin !== origin)) return;
+    return origin;
 }
 
 export function independentSecret(env: Record<string, string | undefined>) {

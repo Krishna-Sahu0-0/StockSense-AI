@@ -6,7 +6,7 @@ import nodemailer from 'nodemailer';
 import type { Mail } from '@/lib/nodemailer/render';
 
 type Provider = 'resend' | 'gmail' | 'capture';
-export type MailResult = { provider: Provider } & (
+export type MailResult = { provider: Provider; attempted?: false } & (
     | { status: 'accepted'; acceptanceId: string; confirmation: 'pending' }
     | { status: 'captured' }
     | { status: 'retryable' | 'permanent' | 'unknown'; code: string; action?: string }
@@ -28,10 +28,10 @@ async function resend(mail: Mail, key: string): Promise<MailResult> {
     const from = process.env.MAIL_FROM?.trim();
     const token = process.env.RESEND_API_KEY?.trim();
     if (!from || !validSender(from)) {
-        return { provider, status: 'permanent', code: 'INVALID_SENDER',
+        return { provider, attempted: false, status: 'permanent', code: 'INVALID_SENDER',
             action: 'Set MAIL_FROM to a single address on a domain verified in Resend.' };
     }
-    if (!token) return { provider, status: 'permanent', code: 'MISSING_API_KEY',
+    if (!token) return { provider, attempted: false, status: 'permanent', code: 'MISSING_API_KEY',
         action: 'Set RESEND_API_KEY in the server environment.' };
 
     const signal = AbortSignal.timeout(timeout);
@@ -51,6 +51,8 @@ async function resend(mail: Mail, key: string): Promise<MailResult> {
                 ? { provider, status: 'retryable', code: 'IN_PROGRESS' }
                 : { provider, status: 'permanent', code: 'IDEMPOTENCY_CONFLICT' };
         }
+        if (status === 401) return { provider, status: 'permanent', code: 'UNAUTHORIZED',
+            action: 'Check RESEND_API_KEY and sending permission for MAIL_FROM.' };
         if (status === 403) return { provider, status: 'permanent', code: 'FORBIDDEN',
             action: 'Check Resend sending permissions and verify the MAIL_FROM domain.' };
         if (!response.ok) return { provider, status: 'permanent', code: 'REJECTED' };
@@ -70,7 +72,7 @@ async function gmail(mail: Mail): Promise<MailResult> {
     const user = process.env.NODEMAILER_EMAIL;
     const pass = process.env.NODEMAILER_PASSWORD;
     if (!user || !mailbox.test(user) || !pass) {
-        return { provider, status: 'permanent', code: 'MISSING_SMTP_CONFIG',
+        return { provider, attempted: false, status: 'permanent', code: 'MISSING_SMTP_CONFIG',
             action: 'Set NODEMAILER_EMAIL and NODEMAILER_PASSWORD for local Gmail.' };
     }
     try {
@@ -103,7 +105,7 @@ export async function deliverMail(mail: Mail, logicalId: string): Promise<MailRe
     const { production, testing, mode } = mailTransport();
     const provider = mode === 'gmail' || mode === 'capture' ? mode : 'resend';
     if (!logicalId || typeof mail.to !== 'string' || !mailbox.test(mail.to) || /[\r\n]/.test(mail.subject)) {
-        return { provider, status: 'permanent', code: 'INVALID_MESSAGE' };
+        return { provider, attempted: false, status: 'permanent', code: 'INVALID_MESSAGE' };
     }
     const key = digest(logicalId);
     if (mode === 'capture' && (!production || testing)) {
@@ -116,6 +118,6 @@ export async function deliverMail(mail: Mail, logicalId: string): Promise<MailRe
     }
     if (mode === 'gmail' && !production && process.env.NODE_ENV === 'development') return gmail(mail);
     if (mode === 'resend') return resend(mail, key);
-    return { provider, status: 'permanent', code: 'INVALID_TRANSPORT',
+    return { provider, attempted: false, status: 'permanent', code: 'INVALID_TRANSPORT',
         action: 'Use MAIL_TRANSPORT=resend in production. Gmail is local development only.' };
 }

@@ -2,7 +2,7 @@ import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { connectToDatabase } from '@/database/mongoose';
-import { independentSecret } from '@/lib/nodemailer/config';
+import { independentSecret, linkOrigin } from '@/lib/nodemailer/config';
 import { safeError } from '@/lib/safe-error';
 
 const categories = {
@@ -14,10 +14,10 @@ type Category = keyof typeof categories;
 const lifetime = 30 * 86400;
 
 export function mailOrigin() {
-    const value = process.env.MAIL_APP_URL;
-    if (value && /^https:\/\/[^/?#@\\\s]+\/?$/i.test(value) && URL.canParse(value)) {
-        return new URL(value).origin;
-    }
+    const env = process.env;
+    const deployed = env.RENDER === 'true' || (env.NODE_ENV === 'production' && env.MAIL_TRANSPORT === 'resend');
+    const origin = linkOrigin(env.MAIL_APP_URL, deployed ? env.BETTER_AUTH_URL ?? '' : undefined);
+    if (origin) return origin;
     throw safeError('mail.config', 'INVALID_MAIL_APP_URL');
 }
 

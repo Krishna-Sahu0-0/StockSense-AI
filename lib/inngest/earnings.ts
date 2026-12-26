@@ -70,9 +70,14 @@ export async function remind({ userId, event }: Job, now: number) {
         if (!leased) return outcome('skipped');
         attempt = leased.attempts;
     }
+    if (!await Watchlist.exists({ userId, symbol }) ||
+        !await users.findOne({ _id, email: mail.to, earnings: true }, { projection: { _id: 1 } })) {
+        await deliveries.updateOne({ _id: key, attempts: attempt }, { $unset: { due: '' } });
+        return outcome('skipped');
+    }
     const receipt = await deliverMail(mail, 'earnings/' + key);
     await deliveries.updateOne({ _id: key, attempts: attempt }, { $set: { receipt } });
-    return outcome(receipt.status === 'retryable' && attempt === 3 ? 'failed' : receipt.status, true);
+    return outcome(receipt.status === 'retryable' && attempt === 3 ? 'failed' : receipt.status, receipt);
 }
 
 function failed(): never {

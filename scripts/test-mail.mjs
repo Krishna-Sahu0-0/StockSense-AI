@@ -58,6 +58,11 @@ export async function testMail({ load, modules, fixture, outputs, address }) {
     env.MAIL_TRANSPORT = 'resend';
     const missing = await send();
     assert.equal(missing.status, 'permanent');
+    const { outcome } = modules['@/lib/nodemailer/outcomes'];
+    const blocked = outcome(missing.status, missing);
+    assert.deepEqual([blocked.skipped, blocked.attempted, blocked.failed, blocked.rejected], [1, 0, 1, 0]);
+    env.MAIL_FROM = 'fake@gmail.com';
+    assert.equal((await send()).code, 'INVALID_SENDER');
     assert.match(missing.action, /MAIL_FROM.*verified/);
     env.MAIL_FROM = 'sender@example.invalid';
     delete env.RESEND_API_KEY;
@@ -78,6 +83,8 @@ export async function testMail({ load, modules, fixture, outputs, address }) {
     const timeout = await send();
     assert.equal(timeout.status, 'unknown');
     assert.equal(timeout.code, 'TIMEOUT');
+    const uncertain = outcome(timeout.status, timeout);
+    assert.deepEqual([uncertain.attempted, uncertain.accepted, uncertain.unknown, uncertain.rejected], [1, 0, 1, 0]);
     assert.equal(calls.length, 1);
     assert.equal(accepted.size, 1);
     mode = 200;
@@ -97,10 +104,14 @@ export async function testMail({ load, modules, fixture, outputs, address }) {
         assert.match(key, /^[a-f0-9]{64}$/);
         assert.equal(key, calls[0].key);
     }
-    for (const [status, expected] of [[403, 'permanent'], [409, 'permanent'], [429, 'retryable'],
+    for (const [status, expected] of [[401, 'permanent'], [403, 'permanent'], [409, 'permanent'], [429, 'retryable'],
         [503, 'retryable'], [504, 'unknown'], ['invalid', 'unknown']]) {
         mode = status;
-        assert.equal((await send('other')).status, expected);
+        const result = await send('other');
+        assert.equal(result.status, expected);
+        const counts = outcome(result.status, result);
+        assert.deepEqual([counts.attempted, counts.accepted, counts.rejected, counts.retryable, counts.unknown],
+            [1, 0, Number(expected === 'permanent'), Number(expected === 'retryable'), Number(expected === 'unknown')]);
         assert.notEqual(calls.at(-1).key, calls[0].key);
     }
     assert.equal(smtp, 0);

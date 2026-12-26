@@ -1,4 +1,4 @@
-import { validSender, independentSecret } from '../lib/nodemailer/config.ts';
+import { validSender, independentSecret, linkOrigin } from '../lib/nodemailer/config.ts';
 import { readCalendar, pollMinutes } from '../lib/alert-polling.ts';
 const legacy = 'NEXT_PUBLIC_FINNHUB_API_KEY';
 const origin = value => /^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value) && URL.canParse(value);
@@ -83,7 +83,8 @@ export function diagnose(env, production = false) {
       report('Mail', [], 'Use MAIL_TRANSPORT=resend in production.');
     }
     if (production || transport === 'resend') {
-      report('Mail', ['MAIL_FROM', 'RESEND_API_KEY'], 'Configure Resend with a verified sender and sending key.');
+      report('Mail', ['MAIL_FROM'], 'Set MAIL_FROM to one bare address on a domain verified in Resend.');
+      report('Mail', ['RESEND_API_KEY'], 'Set RESEND_API_KEY with sending permission for the verified domain.');
       if (present('MAIL_FROM') && !validSender(env.MAIL_FROM.trim())) {
         report('Mail', [], 'Set MAIL_FROM to one address on your verified domain.');
       }
@@ -93,9 +94,8 @@ export function diagnose(env, production = false) {
       report('Mail', [], 'Use resend in production. Only local development supports capture or gmail.');
     }
     report('Mail links', ['MAIL_APP_URL', 'MAIL_UNSUBSCRIBE_SECRET'], 'Supply the HTTPS origin and a separate signing secret for messages.', jobs || transport !== 'capture');
-    if (present('MAIL_APP_URL') && (!secure(env.MAIL_APP_URL) ||
-        (production && secure(env.BETTER_AUTH_URL) && new URL(env.MAIL_APP_URL).origin !== new URL(env.BETTER_AUTH_URL).origin))) {
-      report('Mail links', [], 'Set MAIL_APP_URL to the HTTPS application origin.');
+    if (present('MAIL_APP_URL') && !linkOrigin(env.MAIL_APP_URL, production ? env.BETTER_AUTH_URL : undefined)) {
+      report('Mail links', [], 'Set MAIL_APP_URL to the deployed HTTPS origin matching BETTER_AUTH_URL without a path.');
     }
     if (present('MAIL_UNSUBSCRIBE_SECRET') && !independentSecret(env)) {
       report('Mail links', [], 'Use an independent MAIL_UNSUBSCRIBE_SECRET of at least 32 characters.');

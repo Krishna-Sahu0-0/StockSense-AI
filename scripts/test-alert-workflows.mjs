@@ -52,7 +52,9 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     assert.notEqual(a.id, b.id);
     assert.deepEqual(new Set(await dueAlerts(open + 1)), new Set([a.id, b.id]));
     await assert.rejects(dispatchAlert(a.id, open + 1), /fixture crash/);
-    assert.equal((await dispatchAlert(b.id, open + 1)).failed, 1);
+    const rejected = await dispatchAlert(b.id, open + 1);
+    assert.equal(rejected.failed, 1);
+    assert.deepEqual([rejected.rejected, rejected.attempted, rejected.accepted], [1, 1, 0]);
     assert.equal((await alertHistory('bob'))[0].status, 'permanent');
     assert.deepEqual(await dueAlerts(open + 120), []);
     await Promise.all([dispatchAlert(a.id, open + 121), dispatchAlert(a.id, open + 121)]);
