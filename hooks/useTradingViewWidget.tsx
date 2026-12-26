@@ -29,6 +29,7 @@ export default function useTradingViewWidget(scriptUrl: string, config: Record<s
             window.clearTimeout(timer);
             script.onerror = null;
             script.onload = null;
+            script.remove();
             host.remove();
         };
         const fail = () => {

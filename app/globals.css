@@ -456,6 +456,16 @@
   width: 100% !important;
 }
 
+/* Cover late-inserted wrappers and unsized frames without resizing charts
+   or the attribution and retry controls outside the embed. */
+.stock-panel-embed :is(div:has(iframe), iframe) {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .custom-chart.tradingview-widget-container iframe {
   border: 1px solid #30333A;
   border-radius: 8px !important;

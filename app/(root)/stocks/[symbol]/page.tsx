@@ -141,21 +141,21 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
             title="Technical analysis" stock={symbol}
             scriptUrl={`${scriptUrl}technical-analysis.js`}
             config={TECHNICAL_ANALYSIS_WIDGET_CONFIG(listing)}
-            height={400}
+            fitPanel height={450}
           />
 
           <TradingViewWidget
             title="Company profile" stock={symbol}
             scriptUrl={`${scriptUrl}symbol-profile.js`}
             config={COMPANY_PROFILE_WIDGET_CONFIG(listing)}
-            height={440}
+            fitPanel height={440}
           />
 
           <TradingViewWidget
             title="Financials" stock={symbol}
             scriptUrl={`${scriptUrl}financials.js`}
             config={COMPANY_FINANCIALS_WIDGET_CONFIG(listing)}
-            height={464}
+            fitPanel height={500}
           />
         </div>
       </section>

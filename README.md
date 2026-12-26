@@ -450,15 +450,19 @@ iframe even when the script and frame loaded successfully.
 #### Manual TradingView check
 
 On an authorized staging site with external widgets enabled, repeat at 1440px
-desktop and 390px phone width. Record browser, width, time, symbol and the
+desktop, 768px tablet and 390px phone width. Record browser, width, time, symbol and the
 visible result for each panel.
 
 1. Open AAPL, JPM and NVDA. Check the listing against NASDAQ:AAPL, NYSE:JPM
    and NASDAQ:NVDA. Check symbol info, candlesticks and the baseline chart
    for the correct company, axes and plotted data.
-2. Inspect technical analysis for interval controls and ratings, company
-   profile for the correct business description and financials for figures
-   and reporting periods. Record blank panels and provider errors individually.
+2. Inspect the actual iframe rectangles in browser developer tools. Expect
+   450px for technical analysis, 440px for company profile and 500px for
+   financials. Check that the entire gauge, ratings and interval controls are
+   visible. Read the profile description and scroll the financial table to
+   verify figures and periods are reachable. Check attribution, both 600px
+   charts and the absence of page overflow. Record blank or clipped content
+   and provider errors individually, even when frame dimensions are correct.
 3. Retry one panel and verify neighboring charts retain their state. Follow
    its provider link and verify the destination symbol. Check phone scrolling
    and that controls fit within the viewport.

@@ -333,28 +333,79 @@ export async function exerciseWidgets(page, base) {
                 frame.dataset.script = script.src.split('/').pop();
                 frame.setAttribute('sandbox', '');
                 frame.srcdoc = '<p>Internal provider error</p>';
-                setTimeout(() => host.firstElementChild.append(frame),
-                    script.src.endsWith('financials.js') ? 1200 : 0);
+                const detail = /(?:technical-analysis|symbol-profile|financials)[.]js$/.test(script.src);
+                // Detail embeds deliberately omit dimensions (browser default 300 x 150).
+                if (!detail) frame.height = settings.height;
+                setTimeout(() => {
+                    const wrapper = document.createElement('div');
+                    wrapper.append(frame);
+                    host.firstElementChild.append(wrapper);
+                }, script.src.endsWith('financials.js') ? 1200 : 100);
             })();
         ` });
     });
     const panel = name => page.getByRole('region', { name, exact: true });
+    async function checkSizes(id) {
+        const [exchange, ticker] = id.split(':');
+        const sizes = [['Technical analysis', 450], ['Company profile', 440], ['Financials', 500]];
+        await panel('Financials').locator('iframe[data-symbol="' + id + '"]').waitFor();
+        for (const width of [390, 768, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            assert.equal(await page.locator('iframe').count(), 6);
+            assert.equal(await page.locator('iframe[data-symbol="' + id + '"]').count(), 6);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            for (const [name, height] of sizes) {
+                const region = panel(name);
+                assert.equal(await region.locator('script').count(), 1);
+                const frame = region.locator('iframe');
+                const dimensions = await frame.evaluate(el => {
+                    const boxes = [];
+                    for (let node = el; node.getAttribute('role') !== 'region'; node = node.parentElement) {
+                        const box = node.getBoundingClientRect();
+                        boxes.push([parseFloat(getComputedStyle(node).height), box.height, box.width, box.left, box.right]);
+                    }
+                    return boxes;
+                });
+                const label = id + ' ' + width + 'px ' + name + ' ' + JSON.stringify(dimensions);
+                assert.ok(dimensions.length >= 5, label);
+                for (const [computed, actual, w, left, right] of dimensions) {
+                    assert.equal(computed, height, label);
+                    assert.equal(actual, height, label);
+                    assert.ok(w > 250 && Math.abs(w - dimensions.at(-1)[2]) < 1 && left >= 0 && right <= width, label);
+                }
+                const link = region.getByRole('link');
+                assert.equal(await link.getAttribute('href'), 'https://www.tradingview.com/symbols/' + exchange + '-' + ticker + '/');
+                for (const control of [link, region.getByRole('button', { name: 'Retry ' + name })]) {
+                    const box = await control.boundingBox();
+                    assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.height > 0, label);
+                }
+            }
+            for (const chart of ['Candlestick chart', 'Baseline chart']) {
+                assert.equal((await panel(chart).locator('iframe').boundingBox()).height, 600);
+            }
+            console.log(id, width, 'verified frame and wrapper heights 450/440/500, controls and chart heights');
+        }
+    }
     await page.goto(base + '/stocks/AAPL');
     const profile = panel('Company profile');
     await profile.getByText('TradingView widget unavailable.').waitFor();
     await panel('Technical analysis').locator('iframe').waitFor();
     const technical = await panel('Technical analysis').locator('iframe').elementHandle();
     blocked = false;
-    await profile.getByRole('button', { name: 'Retry Company profile' }).click();
+    await profile.getByRole('button', { name: 'Retry Company profile' }).press('Enter');
     await profile.locator('iframe[data-symbol="NASDAQ:AAPL"]').waitFor();
     assert.ok(await technical.evaluate(frame => frame.isConnected));
+    await checkSizes('NASDAQ:AAPL');
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const [symbol, id] of [['JPM', 'NYSE:JPM'], ['NVDA', 'NASDAQ:NVDA']]) {
+        // Navigate while a delayed embed from the previous symbol is pending.
+        await panel('Financials').getByRole('button', { name: 'Retry Financials' }).press('Enter');
         await page.keyboard.press('Control+k');
         await page.getByPlaceholder('Search stocks...').fill(symbol);
         await page.locator('[role="option"][data-value="' + symbol + '" i]').click();
         await page.waitForURL(base + '/stocks/' + symbol);
         await profile.locator('iframe[data-symbol="' + id + '"]').waitFor();
+        await checkSizes(id);
     }
     await panel('Financials').locator('iframe[data-symbol="NASDAQ:NVDA"]').waitFor();
     await page.getByText(/NVDA · unavailable · 0\/1 scored/).waitFor();

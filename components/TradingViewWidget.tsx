@@ -12,9 +12,10 @@ interface TradingViewWidgetProps {
     height?: number;
     className?: string;
     stock?: string;
+    fitPanel?: boolean;
 }
 
-const TradingViewWidget = ({ title, scriptUrl, config, height = 600, className, stock }: TradingViewWidgetProps) => {
+const TradingViewWidget = ({ title, scriptUrl, config, height = 600, className, stock, fitPanel }: TradingViewWidgetProps) => {
     const router = useRouter();
     const id = typeof config.symbol === 'string' ? config.symbol : '';
     const qualified = /^(NYSE|NASDAQ):[A-Z][A-Z0-9.-]{0,23}$/.test(id) && id.split(':')[1] === stock;
@@ -24,7 +25,8 @@ const TradingViewWidget = ({ title, scriptUrl, config, height = 600, className, 
     return (
         <div className="w-full min-w-0" role="region" aria-label={title}>
             {title && <h3 className="font-semibold text-2xl text-gray-100 mb-5">{title}</h3>}
-            <div className={cn(className, failed && 'hidden')} ref={containerRef} />
+            <div className={cn(className, fitPanel && 'stock-panel-embed', (failed || unresolved) && 'hidden')}
+                style={fitPanel ? { height } : undefined} ref={containerRef} />
             {(failed || unresolved) && <p role="status" className="rounded-lg border border-gray-600 p-4">
                 {unresolved ? 'Exchange unconfirmed for ' + stock + '.' : 'TradingView widget unavailable.'}
             </p>}
