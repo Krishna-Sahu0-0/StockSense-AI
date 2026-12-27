@@ -21,6 +21,10 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: npm ci --include=dev
+      - name: Verify locked runtime dependency paths
+        run: |
+          npm ls --omit=dev --all inngest zod
+          git diff --exit-code -- package.json package-lock.json
       - name: Check release isolation
         run: |
           for file in .env .env.local .env.production .env.production.local; do
@@ -50,8 +54,12 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts=false --no-save inngest-cli@1.58.0
           echo "INNGEST_CLI=$RUNNER_TEMP/cli/node_modules/inngest-cli/bin/inngest" >> "$GITHUB_ENV"
           npx --no-install playwright install --with-deps chromium
-      - run: npm run test:alerts
+      - name: Verify replica-set transactions, index readiness and recovery
+        run: npm run test:alerts
       - name: Verify authenticated workflows, provider recovery and captured mail
-        run: npm run test:release
+        run: |
+          npm run test:release
+          echo 'Passed isolated browser checks for index conflict, transactional rollback, directory loss, scoring failures, partial news, dialog bounds and iframe sizing.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'External services and npm audit are separate release checks.' >> "$GITHUB_STEP_SUMMARY"
       - name: Check offline sentiment metrics
         run: npm run eval:sentiment

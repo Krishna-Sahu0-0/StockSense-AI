@@ -30,7 +30,14 @@ export function installProviders(tomorrow) {
                 }
             }
             if (calls.has('dashboard outage')) return new Response(null, { status: 403 });
-            if (endpoint === 'symbol' && calls.has('directory outage')) return new Response(null, { status: 503 });
+            if (endpoint === 'symbol' && calls.has('directory outage')) {
+                calls.add('directory denied');
+                return new Response(null, { status: 503 });
+            }
+            if (endpoint === 'company-news' && symbol === 'ORCL') {
+                calls.add('company feed denied');
+                return new Response(null, { status: 403 });
+            }
             if (symbol === 'OUTAGE') return new Response(null, { status: 503 });
             if (endpoint === 'quote') {
                 quoteRequests.push(symbol);
@@ -94,7 +101,12 @@ export function installProviders(tomorrow) {
             calls.add('sentiment');
             const items = JSON.parse(prompt.split('\n').at(-1)).map(({ id, symbol }) =>
                 ({ id, symbol, label: 'positive', evidence: headline }));
-            if (items.some(item => item.symbol === 'NVDA')) return new Response(null, { status: 503 });
+            // AAPL deliberately receives JPM evidence. The UI must reject the attribution.
+            if (items.some(item => item.symbol === 'AAPL')) calls.add('invalid evidence');
+            if (items.some(item => item.symbol === 'NVDA')) {
+                calls.add('scoring unavailable');
+                return new Response(null, { status: 503 });
+            }
             return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ items }) }] } }] });
         }
         calls.add('unexpected');
@@ -121,7 +133,9 @@ async function exerciseDashboard(page, calls) {
     await jpm.getByText('$125.00B', { exact: true }).waitFor();
     await jpm.getByText('0.00%', { exact: true }).waitFor();
     await table.getByRole('row', { name: /AAPL/ }).getByText(/UTC.*Stale/).waitFor();
+    assert.ok(calls.has('directory denied'));
     assert.equal(await table.locator('tbody tr').count(), 8);
+    assert.equal(await table.getByText('$1.00B', { exact: true }).count(), 7);
     assert.equal(await table.getByText('Unavailable').count(), 0);
     await page.getByLabel('Industry').selectOption({ label: 'Banks' });
     await page.getByText('2 of 8').waitFor();
@@ -367,6 +381,8 @@ export async function exerciseWidgets(page, base) {
                     return boxes;
                 });
                 const label = id + ' ' + width + 'px ' + name + ' ' + JSON.stringify(dimensions);
+                assert.ok(await frame.evaluate(el => el.clientHeight >= el.getBoundingClientRect().height - 4 &&
+                    el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })), label);
                 assert.ok(dimensions.length >= 5, label);
                 for (const [computed, actual, w, left, right] of dimensions) {
                     assert.equal(computed, height, label);
@@ -396,6 +412,8 @@ export async function exerciseWidgets(page, base) {
     await profile.locator('iframe[data-symbol="NASDAQ:AAPL"]').waitFor();
     assert.ok(await technical.evaluate(frame => frame.isConnected));
     await checkSizes('NASDAQ:AAPL');
+    await page.getByText(/AAPL · unavailable · 0\/1 scored/).waitFor();
+    await page.getByRole('link', { name: 'AAPL wins a contract' }).waitFor();
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const [symbol, id] of [['JPM', 'NYSE:JPM'], ['NVDA', 'NASDAQ:NVDA']]) {
         // Navigate while a delayed embed from the previous symbol is pending.
@@ -463,6 +481,16 @@ export async function exerciseNotifications(page, base, db) {
     assert.ok(scroll > 0);
     await open(true);
     await dialog.getByText('Recent market alerts').waitFor();
+    const close = dialog.getByRole('button', { name: 'Close', exact: true });
+    for (const width of [390, 768, 1440, 390]) {
+        await page.setViewportSize({ width, height: 600 });
+        const box = await dialog.boundingBox();
+        assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= 600);
+        assert.ok(await close.evaluate(el => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }));
+    }
     await dialog.getByText('Saving email choices does not activate schedules.').waitFor();
     await dialog.getByText(/Earnings reminders are configured/).waitFor();
     for (let index = 0; index < 8; index++) {
@@ -573,6 +601,15 @@ export async function exerciseMembership(alice, bob, base, db) {
     const dialog = alice.getByRole('dialog');
     await dialog.getByLabel('Threshold').fill('4.5');
     await dialog.getByLabel('Cooldown').fill('30');
+    // A conflicting index must fail safely before writing. A second submission
+    // after removing only our synthetic conflict must rebuild readiness.
+    const conflict = (await rules.indexes()).find(index => index.name === 'unique_active_rule');
+    assert.deepEqual(conflict.key, { releaseFixture: 1 });
+    await button('Save alert').click();
+    await dialog.getByRole('alert').filter({ hasText: /Change not found.*Reference [a-f0-9-]{36}/ }).waitFor();
+    assert.equal(await rules.countDocuments(key), 0);
+    assert.equal(await dialog.getByLabel('Threshold').inputValue(), '4.5');
+    await rules.dropIndex(conflict.name);
     await button('Save alert').click();
     await button('Pause').waitFor();
     assert.equal(await rules.countDocuments({ ...key, kind: 'percent', direction: 'above',
@@ -612,6 +649,18 @@ export async function exerciseMembership(alice, bob, base, db) {
     assert.equal(await rules.countDocuments({ ...key, state: 'active', threshold: 5 }), 1);
     await alice.getByRole('link', { name: 'AAPL', exact: true }).click();
     await alice.waitForURL(detail);
+    // Reject the pause after the transactional delete, then verify both records rolled back.
+    const prior = await rules.findOne(key);
+    await db.command({ collMod: 'alerts', validator: { state: { $ne: 'paused' } } });
+    try {
+        await button('Remove from Watchlist').click();
+        await button('Retry removal').waitFor();
+        assert.equal(await rows.countDocuments(key), 1);
+        assert.deepEqual(await rules.findOne(key), prior);
+    } finally {
+        await db.command({ collMod: 'alerts', validator: {} });
+    }
+    await alice.reload();
     await button('Remove from Watchlist').click();
     await button('Add to Watchlist').waitFor();
     await alice.reload();
@@ -648,6 +697,26 @@ export async function exerciseMembership(alice, bob, base, db) {
     await alice.getByText(/No alerts yet/).waitFor();
     assert.equal(await rules.countDocuments(key), 0);
     console.log('AAPL retry, double-click, persisted membership, alert lifecycle and removal passed at 390 and 1440px');
+}
+
+export async function exercisePartialNews(page, base, db, userId, calls) {
+    const rows = db.collection('watchlists');
+    const { insertedId } = await rows.insertOne({ userId, symbol: 'ORCL', company: 'Fixture', addedAt: new Date() });
+    const news = page.locator('.watchlist-news');
+    try {
+        await page.goto(base + '/watchlist');
+        await news.getByText('Some company feeds are temporarily unavailable.').waitFor();
+        assert.ok(calls.has('company feed denied'));
+        assert.equal(await news.getByRole('link').count(), 1);
+        assert.equal(await news.getByRole('link', { name: /JPM wins a contract/ }).getAttribute('href'),
+            'https://example.invalid/article');
+    } finally {
+        await rows.deleteOne({ _id: insertedId, userId });
+    }
+    await page.reload();
+    await news.getByText('JPM wins a contract').waitFor();
+    assert.doesNotMatch(await news.innerText(), /temporarily unavailable|Invalid destination/);
+    console.log('Partial company feed, preserved original link and recovery passed');
 }
 
 export async function exerciseWatchlist(alice, bob, base) {

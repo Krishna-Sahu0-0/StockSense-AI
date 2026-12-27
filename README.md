@@ -39,7 +39,9 @@ npm install --prefix ../stocksense-tools --no-save --ignore-scripts=false innges
 export INNGEST_CLI="$(cd ../stocksense-tools && pwd)/node_modules/inngest-cli/bin/inngest"
 npm run test:release
 npm run eval:sentiment
+npm ls --omit=dev --all inngest zod
 npm audit
+npm audit --omit=dev
 ```
 
 If the CLI installer stalls, use the matching platform archive from [Inngest CLI 1.58.0](https://github.com/inngest/inngest/releases/tag/v1.58.0), verify its published SHA-256 digest and point `INNGEST_CLI` at the extracted executable. On Windows set `$env:INNGEST_CLI` to the absolute path of the downloaded `bin\inngest.exe`. Set `RELEASE_CHROME` to a local Chromium-compatible executable to use an installed browser instead of the Playwright download. On Linux use `npx --no-install playwright install --with-deps chromium` if browser libraries are missing.
@@ -117,6 +119,23 @@ not consume the quota needed by later scenarios. Run `npm audit` separately
 and inspect the dependency chain before approving a release. A green Verify
 run alone does not establish dependency safety or production readiness.
 
+### Main release regression checks
+
+Run the full suite in a fresh checkout. The release process starts its own
+loopback replica set, checks the server PID and creates a conflicting fixture
+index before the first alert write. It removes only that fixture index, checks
+recovery and rejects a pause inside a removal transaction. The membership and
+rule must both survive the rollback. Never reproduce these injections on a
+shared database.
+
+The browser checks cover two accounts, lost responses, JPM at +3% with a
+60-minute cooldown, all eight opt-in combinations, revocation and logout.
+The provider fixtures distinguish a failed directory from failed profiles,
+unrelated AI evidence from valid scores, and rejected news items from a lost
+company feed. Modal bounds and delayed frame dimensions are measured at
+390, 768 and 1440 pixels. Only the external checklist can establish whether
+real panel contents, mail delivery and provider access work.
+
 ### External staging checklist
 
 Use only a separately authorized staging environment. Record pass, fail or
@@ -149,6 +168,13 @@ After separate approval, promote only the reviewed SHA with matching server conf
 
 ### Rollback
 
+For a code rollback on main, identify the first bad SHA from Verify and Render.
+Review `git show <affected-sha>` and dependent changes. On a clean, current
+checkout prepare `git revert --no-commit <affected-sha>`, inspect the staged
+diff and rerun all release checks before approving a separate revert commit
+and ordinary push. Stop for conflicts or incompatible database changes. Never
+reset or force-push shared history. Confirm the new SHA in Verify and Render.
+
 Pause affected Inngest functions and prevent new dispatches. Record in-flight keys and uncertain provider outcomes. Disable optional schedules, restore the compatible configuration and use [Render rollback](https://render.com/docs/rollbacks) or redeploy the recorded good SHA. Re-sync the same app ID and check the registered functions. Keep account data, indexes, audit entries and delivery keys intact. Review database compatibility separately before any restoration. Smoke-test the restored routes and reconcile provider receipts before resuming schedules. Never blindly replay an accepted or uncertain delivery.
 
 ## Source credit and licensing
@@ -162,7 +188,7 @@ Based on the [JavaScript Mastery tutorial](https://www.youtube.com/watch?v=gu4pa
 - Next and eslint-config-next share 15.5.31. React and React DOM share 19.1.10. Plan a Next upgrade before [15.x maintenance ends on January 31, 2027](https://nextjs.org/support-policy). Review ESLint 9 support during that migration.
 - [Mongoose 9](https://mongoosejs.com/docs/migrating_to_9.html) and Better Auth now share MongoDB driver 7.9.1. The watchlist reads the model registry from the default Mongoose export for Node ESM compatibility. Check server compatibility with [driver 7](https://www.mongodb.com/docs/drivers/node/current/reference/upgrade/) before rollout. Better Auth may create indexes on first initialization. Have the database owner check for conflicting indexes or duplicate values and confirm index permissions before rollout. Nodemailer 10 retains the Gmail transport and sendMail calls used here.
 - The Next override replaces its older PostCSS pin. The gcp-metadata override moves gaxios to 7.1.4 to drop the affected rimraf/glob chain. Revisit both when upstream pins change.
-- Full npm audit dropped from 24 findings to two high findings for Inngest and its nested Zod 3.25.76, both from [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Oversized constrained collections can exhaust memory. The SDK uses the v3 API for concurrency configuration. Keep that configuration application-controlled and bound incoming payload sizes. Recheck when Inngest ships a patched dependency. The suggested downgrade to 0.3.0 would break the current SDK API.
+- On 2026-12-27 both full and runtime-only audits exited 1 with two high findings from [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The path is `inngest@3.54.2 → zod@3.25.76`. npm reports the vulnerable package and its parent. Better Auth uses a separate Zod 4.6.7. The advisory affects versions below 4.6.6. The SDK's direct dependency is `^3.25.0` even though its peer range also lists v4. No patched v3 was available. Avoid forcing Zod 4 or downgrading Inngest to 0.3.0. Recheck both audits when a compatible SDK ships and rerun local sync, concurrency and delivery tests before rollout. Oversized constrained collections can exhaust memory. Keep concurrency settings application-controlled and bound incoming payload sizes. Dependency risk remains open.
 
 ### Mail delivery
 

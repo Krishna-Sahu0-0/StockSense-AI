@@ -11,7 +11,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MongoClient } from 'mongodb';
 import { chromium } from 'playwright';
-import { account, exerciseAdministration, exerciseSessions, exerciseMembership, exerciseNotifications, exerciseSearch, exerciseWatchlist, exerciseWidgets, installProviders } from './release-fixtures.mjs';
+import { account, exerciseAdministration, exerciseSessions, exerciseMembership, exerciseNotifications, exercisePartialNews,
+    exerciseSearch, exerciseWatchlist, exerciseWidgets, installProviders } from './release-fixtures.mjs';
 
 for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
     assert.ok(!existsSync(file), 'Run in a clean checkout without local environment files');
@@ -110,7 +111,15 @@ async function run() {
     assert.equal(denied.length, 0);
     console.log('Search keyboard, mobile, fallback, retry, navigation and ended session passed');
     await bob.context().addCookies(bobCookies);
+    // The process PID and loopback replica set were checked before starting Next.
+    // Only the disposable release database may receive this deliberate conflict.
+    assert.equal(db.databaseName, 'release');
+    const alerts = db.collection('alerts');
+    await alerts.createIndex({ releaseFixture: 1 }, { name: 'unique_active_rule' });
     await exerciseMembership(alice, bob, base, db);
+    const activeIndex = (await alerts.indexes()).find(index => index.name === 'unique_active_rule');
+    assert.equal(activeIndex.unique, true);
+    assert.deepEqual(activeIndex.partialFilterExpression, { state: 'active' });
     // Both removal controls now exercise reloads and lost-response recovery.
     // Give the subsequent flows a fresh per-owner read window.
     await delay(61000);
@@ -126,7 +135,10 @@ async function run() {
     assert.ok(sync.ok, 'Local sync failed ' + sync.status);
     const user = await db.collection('user').findOne({ email: 'alice@example.invalid' });
     const userId = String(user._id);
-    const rule = await db.collection('alerts').findOne({ userId });
+    const rule = await alerts.findOne({ userId, symbol: 'JPM' });
+    assert.deepEqual([rule.kind, rule.direction, rule.threshold, rule.cooldownMinutes, rule.state],
+        ['percent', 'above', 3, 60, 'active']);
+    assert.equal(await alerts.countDocuments({ userId }), 1);
     const now = Math.floor(Date.now() / 1000);
     const evaluate = (price, quotedAt) => emit('app/alerts.evaluate', {
         id: String(rule._id), version: rule.version,
@@ -163,10 +175,14 @@ async function run() {
     console.log('Local Inngest sync, captured welcome, alert, earnings, fallback digest and confirmed unsubscribe passed');
     await exerciseNotifications(alice, base, db);
     await exerciseWidgets(alice, base);
+    for (const signal of ['directory denied', 'invalid evidence', 'scoring unavailable']) {
+        assert.ok(calls.has(signal), 'Missing provider scenario: ' + signal);
+    }
     // Start the explicit HTTP 429 scenario outside the search and widget quota window.
     await delay(61000);
     await exerciseSessions(bob, base, db);
     await exerciseAdministration(alice, bob, base, db, calls);
+    await exercisePartialNews(alice, base, db, userId, calls);
     assert.equal(await db.collection('alertOccurrences').countDocuments({ userId, status: 'captured' }), 1);
     assert.equal(await db.collection('earningsDeliveries').countDocuments({ 'receipt.status': 'captured' }), 1);
     assert.equal(await db.collection('digestDeliveries').countDocuments({ 'result.status': 'captured' }), 1);
