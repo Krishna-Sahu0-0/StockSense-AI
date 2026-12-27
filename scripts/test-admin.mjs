@@ -53,7 +53,13 @@ export async function testAdmin({ load, modules, mongoose }) {
         const metrics = await administration();
         assert.doesNotMatch(JSON.stringify(metrics), /secret|example.invalid|fixture-id/);
         assert.ok(metrics.jobs.some(job => job.name === 'Daily digest' && job.counts[0]?.count === 1));
-        console.log('Admin denial, role spoofing, catalog, publication, audit and aggregate privacy passed');
+        for (const ids of ['Admin', 'administrator', 'admin,invalid@email', '']) {
+            process.env.STOCKSENSE_ADMIN_IDS = ids;
+            await assert.rejects(administration(), /Denied/);
+            assert.notEqual(await submit('catalog', { version: '1', symbols: 'NVDA' }), 'Saved.');
+        }
+        assert.equal(await db.collection('adminAudit').countDocuments(), 4);
+        console.log('Admin denial, revocation, role spoofing, catalog, publication, audit and aggregate privacy passed');
     } finally {
         auth.getSession = original;
         if (previous === undefined) delete process.env.STOCKSENSE_ADMIN_IDS;

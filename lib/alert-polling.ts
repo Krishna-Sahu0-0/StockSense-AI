@@ -36,6 +36,14 @@ export function readCalendar(raw: string | undefined, now: number) {
     return { status, sessions } as const;
 }
 
+export function coverageAt(list: Session[] | undefined, now: number) {
+    const expiry = list?.at(-1)?.closesAt;
+    const next = list?.find(row => row.opensAt > now);
+    const state = !expiry ? 'missing' : expiry <= now ? 'expired' :
+        currentSession(list, now) ? 'active' : 'closed';
+    return { state, expiry, next, lastSession: state === 'active' && !next };
+}
+
 export function currentSession(list: Session[] | undefined, now: number) {
     return list?.find(row => row.opensAt <= now && now < row.closesAt);
 }

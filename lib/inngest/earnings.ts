@@ -1,4 +1,5 @@
 import 'server-only';
+import { earningsEnabled } from '@/lib/schedule-readiness';
 import { outcome } from '@/lib/nodemailer/outcomes';
 import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
@@ -16,7 +17,7 @@ type Event = Awaited<ReturnType<typeof earningsCalendar>>[number];
 type Job = { userId: string; event: Event };
 type Delivery = { _id: string; fingerprint: string; due: number; attempts: number; receipt?: MailResult };
 
-const enabled = () => process.env.EARNINGS_REMINDERS_ENABLED === 'true' && process.env.FINNHUB_EARNINGS === 'true';
+const enabled = () => earningsEnabled(process.env);
 
 async function database() {
     const { connection } = await connectToDatabase();

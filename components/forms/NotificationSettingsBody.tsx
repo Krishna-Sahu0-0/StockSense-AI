@@ -9,8 +9,10 @@ export default function NotificationSettingsBody({ settings, refreshAfterSave = 
     return (
         <>
             <NotificationForm initial={initial} refreshAfterSave={refreshAfterSave} />
-            <h2 className="mt-8 text-xl font-semibold">Recent market alerts</h2>
+            <p className="mt-4 text-sm">Saving email choices does not activate schedules.</p>
+            <p className="my-2 text-sm">{settings.earnings}</p>
             <p className="my-2 text-sm">{schedule}</p>
+            <h2 className="mt-8 text-xl font-semibold">Recent market alerts</h2>
             {history?.length ? <ul className="divide-y divide-gray-600">{history.map(row =>
                 <li key={row.id} className="break-words py-2"><strong>{row.symbol}</strong> {row.direction} {row.threshold}
                     {row.kind === 'percent' ? '% versus previous close' : ' in quoted currency'}

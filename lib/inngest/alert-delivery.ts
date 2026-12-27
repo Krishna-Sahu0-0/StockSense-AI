@@ -39,6 +39,10 @@ async function storage() {
         users: db.collection<{ _id: ObjectId | string; email: string; alerts?: boolean }>('user') };
 }
 
+export async function ownerAlertSymbols(userId: string) {
+    return (await storage()).rules.distinct('symbol', { state: 'active', userId });
+}
+
 export async function activeSymbols() {
     return (await storage()).rules.distinct('symbol', { state: 'active' });
 }

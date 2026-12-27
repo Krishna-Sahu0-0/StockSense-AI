@@ -1,5 +1,5 @@
 import { validSender, independentSecret, linkOrigin } from '../lib/nodemailer/config.ts';
-import { readCalendar, pollMinutes } from '../lib/alert-polling.ts';
+import { coverageAt, readCalendar, pollMinutes } from '../lib/alert-polling.ts';
 const legacy = 'NEXT_PUBLIC_FINNHUB_API_KEY';
 const origin = value => /^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value) && URL.canParse(value);
 const secure = value => origin(value) && /^https:/i.test(value);
@@ -43,8 +43,13 @@ export function diagnose(env, production = false) {
     const alerts = enabled('Alert schedule', 'ALERT_SCHEDULE_ENABLED');
     if (alerts) {
       report('Alert schedule', ['ALERT_SESSION_WINDOWS'], 'Supply verified exchange sessions.');
-      if (present('ALERT_SESSION_WINDOWS') && !['active', 'no-active-session'].includes(readCalendar(env.ALERT_SESSION_WINDOWS, Date.now() / 1000).status)) {
-        report('Alert schedule', [], 'Correct ALERT_SESSION_WINDOWS and include current or future sessions.');
+      const now = Math.floor(Date.now() / 1000);
+      const { sessions } = readCalendar(env.ALERT_SESSION_WINDOWS, now);
+      const coverage = [...sessions.values()].map(list => coverageAt(list, now));
+      if (present('ALERT_SESSION_WINDOWS') && (!coverage.length || coverage.some(row => row.state === 'expired'))) {
+        report('Alert schedule', [], 'Provide verified current or future sessions for every symbol in ALERT_SESSION_WINDOWS.');
+      } else if (coverage.some(row => row.lastSession)) {
+        report('Alert schedule', [], 'Renew ALERT_SESSION_WINDOWS before the next session for symbols on their final window.', false);
       }
       if (!pollMinutes(env.ALERT_POLL_MINUTES)) {
         report('Alert schedule', [], 'Set ALERT_POLL_MINUTES to 5, 10, 15 or 30.');

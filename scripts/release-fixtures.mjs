@@ -463,6 +463,8 @@ export async function exerciseNotifications(page, base, db) {
     assert.ok(scroll > 0);
     await open(true);
     await dialog.getByText('Recent market alerts').waitFor();
+    await dialog.getByText('Saving email choices does not activate schedules.').waitFor();
+    await dialog.getByText(/Earnings reminders are configured/).waitFor();
     for (let index = 0; index < 8; index++) {
         await page.keyboard.press(index < 4 ? 'Tab' : 'Shift+Tab');
         assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)));

@@ -7,8 +7,8 @@ import { limitRequests, normalizeSymbol } from '@/lib/access';
 import { MARKET_UNIVERSE } from '@/lib/constants';
 
 export function isAdmin(id: string) {
-    return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id) &&
-        (process.env.STOCKSENSE_ADMIN_IDS ?? '').split(',').some(value => value.trim() === id);
+    const ids = (process.env.STOCKSENSE_ADMIN_IDS ?? '').split(',').map(value => value.trim());
+    return ids.every(value => /^[a-zA-Z0-9_-]{1,128}$/.test(value)) && ids.includes(id);
 }
 
 async function requireAdmin() {

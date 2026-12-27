@@ -562,8 +562,11 @@ model runs separate, recording the dataset, date, model and prompt for each run.
 ### Scheduled market alerts
 
 Leave `ALERT_SCHEDULE_ENABLED=false` until an authorized rollout. The four
-functions register only for exactly `true` and a supported `ALERT_POLL_MINUTES`
-(5, 10, 15 or 30, default 15 when omitted). An opt-in alone cannot start polling.
+functions require exactly `true`, a supported `ALERT_POLL_MINUTES` (5, 10, 15 or 30,
+default 15 when omitted) and the workflow, market and mail prerequisites below.
+Saved email choices do not activate jobs. Notification settings report local
+configuration and coverage for the signed-in user's active rules. They cannot
+confirm Inngest sync, exchange accuracy, feed entitlement or inbox delivery.
 
 1. Verify each canonical instrument against its listing venue. Use the dated
    regular sessions published by that venue, for example [NYSE](https://www.nyse.com/markets/hours-calendars)
@@ -583,7 +586,11 @@ functions register only for exactly `true` and a supported `ALERT_POLL_MINUTES`
    symbols. Exit 1 means disabled, invalid, missing or expired coverage. Closed
    with future coverage is valid. Review remaining counts, next open and final
    close in UTC. Renew before the seven-day warning. A valid shape cannot prove
-   exchange accuracy, intervening date coverage or Inngest sync.
+   exchange accuracy, intervening date coverage or Inngest sync. The dry run's
+   registration field checks the flag and interval alone. A final open session
+   sets `renewBeforeNextSession` even while it is usable. Replace windows
+   before they expire. Verify the next dated opening for each expected symbol
+   against the exchange calendar, including gaps around holidays.
 4. Verify Finnhub, signed Inngest, unsubscribe links and the Resend sender
    before enabling. After an approved deployment sync the intended HTTPS
    `/api/inngest` endpoint under `signalist` as described above. Confirm the
@@ -592,6 +599,29 @@ functions register only for exactly `true` and a supported `ALERT_POLL_MINUTES`
    against the intended registration. Expect all four absent when disabled.
    Recheck after each change. Inspect a scheduled run without manually replaying
    deliveries.
+
+#### Activation order for optional jobs
+
+1. Keep both schedule flags off. In staging verify the private Finnhub key,
+   signed Inngest keys, Resend sender and key, matching HTTPS mail and auth
+   origins and separate unsubscribe secret. Run `npm run check:config -- --production`
+   with proposed settings in a secure environment. Verify one authorized
+   recipient before activating automated mail. Local release tests use capture.
+2. Verify the dated alert calendar as above. For earnings verify calendar access
+   separately before enabling both `FINNHUB_EARNINGS` and
+   `EARNINGS_REMINDERS_ENABLED`. Analysts and filings are independent optional
+   feeds. Keep them off without confirmed entitlements.
+3. After explicit approval, activate one schedule at a time and sync the
+   intended deployment. Compare the registered IDs against the four alert
+   functions above and the two earnings functions `watchlist-earnings` and
+   `deliver-earnings`. Expect exactly one of each enabled function and zero
+   of each disabled function. Check the last sync and next scheduled times.
+   Missing shared prerequisites omit both groups. Calendar expiry stops new
+   evaluations while preserving recovery of reserved alerts.
+4. Keep administration separate. Copy exact case-sensitive Better Auth user
+   IDs from a trusted source only after authorization. A malformed list denies
+   all access. Confirm a revoked session cannot read or save after the updated
+   allowlist takes effect. No admin access is needed for scheduling.
 
 Poll results distinguish calendar errors, closed sessions, absent rules or
 coverage, and stale, unavailable or elapsed samples. Evaluation reports baseline,

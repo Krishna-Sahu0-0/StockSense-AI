@@ -86,7 +86,19 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     let quoteReads = 0;
     modules['@/lib/finnhub'] = { finnhub: { quote() { quoteReads++; return {}; } } };
     modules['@/lib/watchlist'] = { parseQuote() { return { currentPrice: 100, quotedAt: open, quoteStatus: 'available' }; } };
-    delete process.env.ALERT_SCHEDULE_ENABLED;
+    const originalEnv = process.env;
+    process.env = { INNGEST_DEV: '1', MAIL_TRANSPORT: 'capture', FINNHUB_API_KEY: 'fixture',
+        MAIL_APP_URL: 'https://example.invalid', MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(32) };
+    load('lib/nodemailer/config');
+    const { scheduleBlocker } = load('lib/schedule-readiness');
+    const deployed = { NODE_ENV: 'production', FINNHUB_API_KEY: 'fixture',
+        INNGEST_SIGNING_KEY: 'sign', INNGEST_EVENT_KEY: 'event', MAIL_TRANSPORT: 'resend',
+        RESEND_API_KEY: 'sending', MAIL_FROM: 'sender@example.invalid', MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(32),
+        MAIL_APP_URL: 'https://example.invalid', BETTER_AUTH_URL: 'https://example.invalid' };
+    assert.equal(scheduleBlocker(deployed), null);
+    for (const key of Object.keys(deployed).filter(key => key !== 'NODE_ENV')) {
+        assert.ok(scheduleBlocker({ ...deployed, [key]: '' }), key);
+    }
     assert.deepEqual(load('lib/inngest/alerts').alertWorkflows, []);
     const events = [];
     const originalNow = Date.now;
@@ -96,6 +108,20 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
         process.env.ALERT_POLL_MINUTES = '15';
         process.env.ALERT_SESSION_WINDOWS = calendar;
         assert.equal(load('lib/inngest/alerts').alertWorkflows.length, 4);
+        const settings = load('lib/notification-settings');
+        const auth = modules['@/lib/better-auth/auth'];
+        const previous = auth.getSession;
+        try {
+            auth.getSession = async () => ({ user: { id: 'alice' }, notifications: { alerts: true, earnings: true } });
+            const current = await settings.loadNotificationSettings();
+            assert.match(current.schedule, /no further session/);
+            assert.match(current.earnings, /disabled/);
+            process.env.ALERT_SCHEDULE_ENABLED = 'false';
+            const disabled = await settings.loadNotificationSettings();
+            assert.equal(disabled.initial.alerts, true);
+            assert.match(disabled.schedule, /disabled/);
+            process.env.ALERT_SCHEDULE_ENABLED = 'true';
+        } finally { auth.getSession = previous; }
         const run = () => handlers['poll-market-alerts']({ event: { data: { slot: Math.floor(open / 900) } },
             step: { run: (_, fn) => fn(), sendEvent: (_, batch) => events.push(...batch) } });
         assert.equal((await run()).evaluations, 2);
@@ -108,13 +134,16 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
         assert.equal(await evaluate(observations(100, 1300)), 'no-crossing');
         assert.equal(await evaluate(observations(100, 1300)), 'out-of-order');
         assert.equal(await evaluate({ ...observations(103, 1301), session: {} }), 'session-mismatch');
+        Date.now = () => (open + 3600) * 1000;
+        assert.equal((await run()).status, 'expired-calendar');
+        process.env.ALERT_SESSION_WINDOWS = JSON.stringify([{ opensAt: open + 7200, closesAt: open + 9000, symbols: [symbol] }]);
+        assert.equal((await run()).status, 'no-active-session');
         delete process.env.ALERT_SESSION_WINDOWS;
         assert.equal((await run()).status, 'missing-calendar');
         assert.equal(await evaluate(observations(103, 1301)), 'missing-calendar');
     } finally {
         Date.now = originalNow;
-        delete process.env.ALERT_SCHEDULE_ENABLED;
-        delete process.env.ALERT_SESSION_WINDOWS;
+        process.env = originalEnv;
     }
     assert.equal(quoteReads, 1);
     assert.equal(events.filter(e => e.name === 'app/alerts.evaluate').length, 2);
@@ -127,6 +156,28 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     };
     load('lib/insights');
     const { earningsJobs, remind } = load('lib/inngest/earnings');
+    const base = ['welcome', 'daily', 'reconcile'];
+    modules['@/lib/inngest/functions'] = { sendSignUpEmail: base[0], sendDailyNewsSummary: base[1] };
+    modules['@/lib/inngest/welcome'] = { reconcilePendingWelcomes: base[2] };
+    modules['inngest/next'] = { serve: ({ functions }) => ({ GET: functions }) };
+    function registered(flags) {
+        try {
+            process.env = { ...deployed, ...flags };
+            load('lib/inngest/alerts');
+            load('lib/inngest/earnings');
+            return load('app/api/inngest/route').GET;
+        } finally { process.env = originalEnv; }
+    }
+    const enabled = { ALERT_SCHEDULE_ENABLED: 'true', ALERT_SESSION_WINDOWS: calendar,
+        FINNHUB_EARNINGS: 'true', EARNINGS_REMINDERS_ENABLED: 'true' };
+    assert.deepEqual(registered({}), base);
+    assert.deepEqual(registered({ EARNINGS_REMINDERS_ENABLED: 'true' }), base);
+    assert.deepEqual(registered({ FINNHUB_EARNINGS: 'true' }), base);
+    assert.deepEqual(registered({ ...enabled, RESEND_API_KEY: '' }), base);
+    assert.deepEqual(registered({ ALERT_SCHEDULE_ENABLED: 'true', ALERT_POLL_MINUTES: '3' }), base);
+    assert.deepEqual(registered(enabled), [...base, 'schedule-market-alerts', 'poll-market-alerts',
+        'evaluate-market-rule', 'deliver-market-alert', 'watchlist-earnings', 'deliver-earnings']);
+    console.log('Route registration, optional dependencies and notification readiness passed');
     await db.collection('user').updateOne({ _id: 'alice' }, { $set: { earnings: true } });
     await modules['@/database/models/watchlist.model'].Watchlist.create({ userId: 'alice', symbol, company: 'Fixture' });
     const jobs = await earningsJobs(now);

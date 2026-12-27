@@ -1,4 +1,4 @@
-import { currentSession, pollMinutes, readCalendar } from '../lib/alert-polling.ts';
+import { coverageAt, pollMinutes, readCalendar } from '../lib/alert-polling.ts';
 
 // Only inspect the supplied environment. No dotenv, database, SDK or network.
 const now = Math.floor(Date.now() / 1000);
@@ -11,11 +11,9 @@ const expected = process.argv.slice(2);
 const valid = expected.every(symbol => /^[A-Z0-9][A-Z0-9.-]{0,23}$/.test(symbol));
 const coverage = [...new Set([...sessions.keys(), ...(valid ? expected : [])])].sort().map(symbol => {
     const list = sessions.get(symbol) ?? [];
-    const expiry = list.at(-1)?.closesAt;
-    const next = list.find(row => row.opensAt > now);
+    const { state, expiry, next, lastSession } = coverageAt(list, now);
     return {
-        symbol, state: !expiry ? 'missing' : expiry <= now ? 'expired' :
-            currentSession(list, now) ? 'active' : 'closed',
+        symbol, state, renewBeforeNextSession: lastSession || !next,
         remainingSessions: list.filter(row => row.closesAt > now).length,
         nextOpenUTC: next && new Date(next.opensAt * 1000).toISOString(),
         expiresUTC: expiry && new Date(expiry * 1000).toISOString(),

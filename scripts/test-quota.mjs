@@ -98,7 +98,10 @@ async function testPoll(load, modules, fixture) {
   let delay = 0;
   const events = [];
   fixture.Date = class extends Date { static now() { return now * 1000; } };
-  fixture.process.env.ALERT_SCHEDULE_ENABLED = 'true';
+  Object.assign(fixture.process.env, { ALERT_SCHEDULE_ENABLED: 'true', INNGEST_DEV: '1',
+    MAIL_TRANSPORT: 'capture', MAIL_APP_URL: 'https://example.invalid', MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(32) });
+  modules['@/lib/nodemailer/config'] = await load('lib/nodemailer/config.ts');
+  modules['@/lib/schedule-readiness'] = await load('lib/schedule-readiness.ts');
   const handlers = {};
   modules['@/lib/inngest/client'] = { inngest: { createFunction({ id }, trigger, handler) {
     handlers[id] = handler;

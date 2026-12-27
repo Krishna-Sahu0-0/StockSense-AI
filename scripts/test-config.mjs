@@ -66,6 +66,8 @@ cli({ ...production, RENDER: 'true', EARNINGS_REMINDERS_ENABLED: 'true' }, 1);
 cli({ ...complete, ALERT_POLL_MINUTES: '7' }, 1, '--production');
 cli({ ...complete, ALERT_SESSION_WINDOWS: JSON.stringify(Array(2).fill(JSON.parse(complete.ALERT_SESSION_WINDOWS)[0])) }, 1, '--production');
 cli({ ...complete, ALERT_SESSION_WINDOWS: secret }, 1, '--production');
+cli({ ...complete, ALERT_SESSION_WINDOWS: JSON.stringify([...JSON.parse(complete.ALERT_SESSION_WINDOWS),
+  { symbols: ['OLD'], opensAt: 1600000000, closesAt: 1600003600 }]) }, 1, '--production');
 cli({ ...complete, GEMINI_SENTIMENT_MODEL: secret, WELCOME_AI_TIMEOUT_MS: secret }, 1, '--production');
 cli({ ...complete, MAIL_APP_URL: 'https://example.invalid/' + secret }, 1, '--production');
 cli({ ...complete, NEXT_PUBLIC_FINNHUB_API_KEY: secret }, 1, '--production');

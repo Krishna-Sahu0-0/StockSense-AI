@@ -1,4 +1,5 @@
 import 'server-only';
+import { scheduleBlocker } from '@/lib/schedule-readiness';
 import { inngest } from '@/lib/inngest/client';
 import { activeRules, activeSymbols, dispatchAlert, dueAlerts, reserveAlert, type Observation } from '@/lib/inngest/alert-delivery';
 import { currentSession, openSymbols, pollMinutes, readCalendar } from '@/lib/alert-polling';
@@ -8,7 +9,7 @@ import { safeError } from '@/lib/safe-error';
 
 const seconds = () => Math.floor(Date.now() / 1000);
 const minutes = pollMinutes(process.env.ALERT_POLL_MINUTES);
-const enabled = () => minutes !== null && process.env.ALERT_SCHEDULE_ENABLED === 'true';
+const enabled = () => minutes !== null && process.env.ALERT_SCHEDULE_ENABLED === 'true' && !scheduleBlocker(process.env);
 const interval = (minutes ?? 15) * 60;
 function workerFailure(): never {
     throw safeError('alerts.workflow', 'WORKER_FAILED');

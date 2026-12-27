@@ -36,6 +36,13 @@ function check(overrides, code, ...symbols) {
     return JSON.parse(result.stdout);
 }
 assert.equal(check({}, 0).coverage[0].expiresWithin7Days, true);
+assert.equal(check({}, 0).coverage[0].renewBeforeNextSession, true);
+const expired = { opensAt: now - 120, closesAt: now - 60, symbols: ['OLD'] };
+const future = { opensAt: now + 3600, closesAt: now + 7200, symbols: ['FIX'] };
+const mixed = check({ ALERT_SESSION_WINDOWS: JSON.stringify([expired, future]) }, 1, 'FIX', 'OLD');
+assert.deepEqual(mixed.coverage.map(row => row.state), ['closed', 'expired']);
+assert.equal(mixed.coverage[0].renewBeforeNextSession, false);
+assert.equal(check({ ALERT_SCHEDULE_ENABLED: 'yes' }, 1).registration, 'invalid-flag');
 assert.equal(check({}, 1, 'OTHER').coverage[1].state, 'missing');
 assert.equal(check({ ALERT_SCHEDULE_ENABLED: 'false' }, 1).registration, 'disabled');
 assert.equal(check({ ALERT_POLL_MINUTES: '12' }, 1).registration, 'invalid-interval');
