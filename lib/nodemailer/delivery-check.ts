@@ -1,15 +1,34 @@
 import 'server-only';
 import { connectToDatabase } from '@/database/mongoose';
 import { sendBrevoCheck } from '@/lib/nodemailer';
+import { independentSecret, linkOrigin, validSender } from '@/lib/nodemailer/config';
 import { scheduleBlocker } from '@/lib/schedule-readiness';
 
-// A deployment operator must arm a specific check. It cannot release queued mail.
+// The fixed test has no links or subscription data. Keep scheduled delivery gated separately.
+let lastNotice = '';
+function report(reason: string) {
+    if (lastNotice !== reason) {
+        lastNotice = reason;
+        console.info(JSON.stringify({ operation: 'mail.readiness', reason }));
+    }
+    return null;
+}
+
 export function deliveryCheckId(email?: string) {
     const env = process.env;
     const id = env.BREVO_TEST_ID;
-    if (!id || !/^[a-f0-9]{32}$/.test(id) || !email || email.toLowerCase() !== env.MAIL_FROM?.trim().toLowerCase() ||
-        env.MAIL_TRANSPORT !== 'brevo' || env.BREVO_DELIVERY_ENABLED !== 'false' ||
-        scheduleBlocker({ ...env, BREVO_DELIVERY_ENABLED: 'true' })) return null;
+    if (!id || env.BREVO_DELIVERY_ENABLED !== 'false' || !email) return null;
+    if (!/^[a-f0-9]{32}$/.test(id)) return report('invalid check id');
+    const from = env.MAIL_FROM?.trim() ?? '';
+    if (!validSender(from, 'brevo')) return report('sender configuration');
+    if (email.toLowerCase() !== from.toLowerCase()) return null;
+    if (env.MAIL_TRANSPORT !== 'brevo' || !env.BREVO_API_KEY?.trim()) return report('provider configuration');
+    if (env.CI || env.NODE_ENV === 'test' || env.NODE_TEST_CONTEXT || env.VITEST || env.JEST_WORKER_ID ||
+        env.npm_lifecycle_event === 'test') return report('test environment');
+    const blocked = scheduleBlocker({ ...env, BREVO_DELIVERY_ENABLED: 'true' });
+    if (!independentSecret(env)) report('link secret');
+    else if (!linkOrigin(env.MAIL_APP_URL, env.BETTER_AUTH_URL ?? '')) report('origin mismatch');
+    else report(blocked ?? 'schedule settings present');
     return id;
 }
 
@@ -26,7 +45,12 @@ export async function checkDelivery(email?: string) {
     const result = await sendBrevoCheck(_id);
     const status = 'code' in result ? result.code : result.status;
     await checks.updateOne({ _id }, { $set: { status } });
-    console.info(JSON.stringify({ operation: 'mail.check', status }));
+    // Only report an aggregate to the operator. Never send pending welcomes as part of this test.
+    const due = await db.collection('user').countDocuments({
+        welcomeState: { $in: ['pending', 'queued', 'sending', 'retryable'] },
+        welcomeDue: { $lte: new Date() },
+    }, { limit: 100, maxTimeMS: 1000 }).catch(() => null);
+    console.info(JSON.stringify({ operation: 'mail.check', status, dueWelcomesCappedAt100: due }));
     return status === 'accepted' ? 'Brevo accepted the test. Check the sender inbox.' :
         'No acceptance confirmed. Check Brevo transactional logs.';
 }

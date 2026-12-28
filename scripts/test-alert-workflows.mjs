@@ -111,6 +111,12 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
         process.env.BREVO_TEST_ID = 'a'.repeat(32);
         assert.match(await checkDelivery('other@example.invalid'), /unavailable/);
         assert.match(await checkDelivery(), /unavailable/);
+        process.env.CI = 'true';
+        assert.match(await checkDelivery(brevo.MAIL_FROM), /unavailable/);
+        delete process.env.CI;
+        delete process.env.INNGEST_EVENT_KEY;
+        process.env.MAIL_APP_URL = 'https://other.example.invalid';
+        assert.ok(scheduleBlocker({ ...process.env, BREVO_DELIVERY_ENABLED: 'true' }));
         const outcomes = await Promise.all([checkDelivery(brevo.MAIL_FROM), checkDelivery(brevo.MAIL_FROM)]);
         assert.equal(outcomes.filter(s => s.includes('accepted')).length, 1);
         assert.match(await checkDelivery(brevo.MAIL_FROM), /Already/);
