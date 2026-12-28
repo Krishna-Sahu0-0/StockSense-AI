@@ -5,7 +5,7 @@ import { validSender } from '@/lib/nodemailer/config';
 import nodemailer from 'nodemailer';
 import type { Mail } from '@/lib/nodemailer/render';
 
-type Provider = 'resend' | 'gmail' | 'capture';
+type Provider = 'brevo' | 'resend' | 'gmail' | 'capture';
 export type MailResult = { provider: Provider; attempted?: false } & (
     | { status: 'accepted'; acceptanceId: string; confirmation: 'pending' }
     | { status: 'captured' }
@@ -67,6 +67,47 @@ async function resend(mail: Mail, key: string): Promise<MailResult> {
     }
 }
 
+async function brevo(mail: Mail, key: string): Promise<MailResult> {
+    const provider = 'brevo';
+    const from = process.env.MAIL_FROM?.trim();
+    const token = process.env.BREVO_API_KEY?.trim();
+    if (process.env.BREVO_DELIVERY_ENABLED !== 'true') {
+        return { provider, attempted: false, status: 'permanent', code: 'DELIVERY_PAUSED' };
+    }
+    if (!from || !validSender(from, provider)) {
+        return { provider, attempted: false, status: 'permanent', code: 'INVALID_SENDER' };
+    }
+    if (!token) return { provider, attempted: false, status: 'permanent', code: 'MISSING_API_KEY' };
+    // Stable, opaque identifier. Never rely on batch deduplication for single sends.
+    const idempotencyKey = [key.slice(0, 8), key.slice(8, 12), '4' + key.slice(13, 16),
+        'a' + key.slice(17, 20), key.slice(20, 32)].join('-');
+    const signal = AbortSignal.timeout(timeout);
+    try {
+        const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST', redirect: 'error', cache: 'no-store', signal,
+            headers: { 'api-key': token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                sender: { name: 'StockSense AI', email: from }, to: [{ email: mail.to }],
+                subject: mail.subject, textContent: mail.text, htmlContent: mail.html, headers: { idempotencyKey },
+            }),
+        });
+        const status = response.status;
+        if (status === 429) return { provider, status: 'retryable', code: 'RATE_LIMITED' };
+        if (status === 401 || status === 403) return { provider, status: 'permanent', code: 'ACCESS_DENIED' };
+        if (status >= 400 && status < 500 && status !== 408 && status !== 409) {
+            if (status !== 400 || (await response.json())?.code !== 'duplicate_parameter') {
+                return { provider, status: 'permanent', code: 'REJECTED' };
+            }
+        }
+        if (status !== 201) return { provider, status: 'unknown', code: 'NO_RECEIPT' };
+        const id = (await response.json())?.messageId;
+        if (typeof id !== 'string' || !id.trim()) return { provider, status: 'unknown', code: 'INVALID_RECEIPT' };
+        return { provider, status: 'accepted', acceptanceId: digest(id), confirmation: 'pending' };
+    } catch {
+        return { provider, status: 'unknown', code: signal.aborted ? 'TIMEOUT' : 'NO_RECEIPT' };
+    }
+}
+
 async function gmail(mail: Mail): Promise<MailResult> {
     const provider = 'gmail';
     const user = process.env.NODEMAILER_EMAIL;
@@ -103,7 +144,7 @@ export function mailTransport() {
 
 export async function deliverMail(mail: Mail, logicalId: string): Promise<MailResult> {
     const { production, testing, mode } = mailTransport();
-    const provider = mode === 'gmail' || mode === 'capture' ? mode : 'resend';
+    const provider = mode === 'brevo' || mode === 'gmail' || mode === 'capture' ? mode : 'resend';
     if (!logicalId || typeof mail.to !== 'string' || !mailbox.test(mail.to) || /[\r\n]/.test(mail.subject)) {
         return { provider, attempted: false, status: 'permanent', code: 'INVALID_MESSAGE' };
     }
@@ -117,7 +158,8 @@ export async function deliverMail(mail: Mail, logicalId: string): Promise<MailRe
         return { provider: 'capture', status: 'captured' };
     }
     if (mode === 'gmail' && !production && process.env.NODE_ENV === 'development') return gmail(mail);
+    if (mode === 'brevo') return brevo(mail, key);
     if (mode === 'resend') return resend(mail, key);
     return { provider, attempted: false, status: 'permanent', code: 'INVALID_TRANSPORT',
-        action: 'Use MAIL_TRANSPORT=resend in production. Gmail is local development only.' };
+        action: 'Use MAIL_TRANSPORT=brevo or resend in production. Gmail is local development only.' };
 }

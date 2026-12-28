@@ -60,17 +60,23 @@ async function testScheduler(load, fixture) {
   await clock.tick(0);
   assert.equal(calls[4], 'AAPL');
   await clock.tick(2000);
-  assert.equal((await bulk).status, 'local_throttle');
+  // Requests still waiting behind a slow first wave must have time to start.
+  held.shift()();
+  await clock.tick(0);
+  assert.equal(calls[5], 'BULK');
+  await clock.tick(2500);
+
   assert.ok((await Promise.all(queued)).every(result => result.status === 'local_throttle'));
   hold = false;
   held.forEach(release => release());
   await Promise.all(first);
+  assert.equal((await bulk).status, 'ok');
   assert.equal((await priority).data.c, (await duplicate).c);
   await finnhub.quote('AAPL');
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
   await clock.tick(60000);
   await finnhub.quote('AAPL');
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 7);
   assert.equal((await client.profile('BULK')).status, 'ok');
   status = 429;
   assert.equal((await client.quote('MSFT')).status, 'http_429');

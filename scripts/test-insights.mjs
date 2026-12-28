@@ -66,7 +66,7 @@ async function testDashboard({ load, modules, fixture }, symbols) {
     assert.deepEqual(Array.from(missing, row => row.symbol), custom);
     assert.ok(missing.every(row => !row.industry && !row.quotedAt && row.cap === undefined && row.change === undefined));
 
-    const { directoryCurrencies, marketCapUsd, listingCurrency } = modules['@/lib/watchlist'];
+    const { groupCurrency, directoryCurrencies, marketCapUsd, listingCurrency } = modules['@/lib/watchlist'];
     const profile = { ticker: 'IBM', currency: 'USD', marketCapitalization: 125000 };
     assert.equal(marketCapUsd(profile, 'IBM', 'CAD'), undefined);
     assert.equal(marketCapUsd({ ...profile, marketCapCurrency: 'CAD' }, 'IBM', 'USD'), undefined);
@@ -75,6 +75,15 @@ async function testDashboard({ load, modules, fixture }, symbols) {
     const apple = { ticker: 'AAPL', exchange: 'NASDAQ NMS - GLOBAL MARKET', currency: 'USD', marketCapitalization: 8000000 };
     const conflict = directoryCurrencies([...directory, { symbol: 'AAPL', currency: 'CAD' }, directory[0]]);
     assert.equal(listingCurrency(conflict, 'AAPL', apple), undefined);
+    assert.equal(groupCurrency(conflict, 'AAPL'), undefined);
+    assert.equal(groupCurrency(new Map([['AAPL','CAD']]), 'AAPL'), 'CAD');
+    assert.equal(groupCurrency(new Map(), 'JPM.DE'), undefined);
+    const { QUOTE_GROUPS } = await load('lib/constants.ts');
+    for (const group of QUOTE_GROUPS) {
+        for (const { symbol } of group.symbols) assert.equal(groupCurrency(new Map(), symbol), 'USD');
+    }
+    assert.equal(listingCurrency(new Map(), 'NVDA', { ...apple, ticker: 'NVDA' }), 'USD');
+    assert.equal(listingCurrency(new Map(), 'NVDA', apple), undefined);
     assert.equal(listingCurrency(directoryCurrencies([{ symbol: 'AAPL', currency: 'CAD' }]), 'AAPL', apple), 'CAD');
     for (const wrong of [{ ...apple, ticker: 'OTHER' }, { ...apple, currency: 'CAD' },
         { ...apple, exchange: 'NYSE' }, { ...apple, marketCapCurrency: 'CAD' }, profile]) {

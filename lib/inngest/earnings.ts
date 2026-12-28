@@ -66,8 +66,9 @@ export async function remind({ userId, event }: Job, now: number) {
         if (mode === 'gmail') return outcome('skipped');
         const leased = await deliveries.findOneAndUpdate({
             _id: key, fingerprint, due: { $lte: now }, attempts: { $lt: 3 },
-            $or: [{ receipt: { $exists: false } }, { 'receipt.status': 'retryable' }],
-        }, { $inc: { attempts: 1 }, $set: { due: now + 120000 } }, { returnDocument: 'after' });
+            ...(mode === 'brevo' ? { 'receipt.status': 'retryable' } :
+                { $or: [{ receipt: { $exists: false } }, { 'receipt.status': 'retryable' }] }),
+        }, { $inc: { attempts: 1 }, $set: { due: now + 120000 }, $unset: { receipt: '' } }, { returnDocument: 'after' });
         if (!leased) return outcome('skipped');
         attempt = leased.attempts;
     }

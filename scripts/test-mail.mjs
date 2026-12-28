@@ -34,6 +34,13 @@ export async function testMail({ load, modules, fixture, outputs, address }) {
         return controller.signal;
     } };
     fixture.fetch = async (url, options) => {
+        if (url === 'https://api.brevo.com/v3/smtp/email') {
+            const body = JSON.parse(options.body);
+            calls.push({ url, key: body.headers.idempotencyKey, options });
+            if (mode === 'lost') { abort(); throw new Error('SENTINEL_TIMEOUT'); }
+            return { status: mode === 'invalid' ? 201 : mode, json: async () =>
+                mode === 201 ? { messageId: '<SENTINEL_ID@example.invalid>' } : { code: 'duplicate_parameter' } };
+        }
         const key = options.headers['Idempotency-Key'];
         calls.push({ url, key, options });
         if (mode === 'lost' || mode === 200) {
@@ -118,5 +125,39 @@ export async function testMail({ load, modules, fixture, outputs, address }) {
     Object.assign(env, { NODE_ENV: 'development', MAIL_TRANSPORT: 'gmail',
         NODEMAILER_EMAIL: address, NODEMAILER_PASSWORD: 'SENTINEL_PASS' });
     assert.equal((await send()).confirmation, 'pending');
+    assert.equal(smtp, 1);
+    Object.assign(env, { NODE_ENV: 'production', MAIL_TRANSPORT: 'brevo', MAIL_FROM: 'sender@gmail.com' });
+    const before = calls.length;
+    assert.equal((await send()).code, 'DELIVERY_PAUSED');
+    env.BREVO_DELIVERY_ENABLED = 'true';
+    assert.equal((await send()).code, 'MISSING_API_KEY');
+    env.BREVO_API_KEY = 'SENTINEL_BREVO';
+    env.MAIL_FROM = 'not-an-address';
+    assert.equal((await send()).code, 'INVALID_SENDER');
+    assert.equal(calls.length, before);
+    env.MAIL_FROM = 'sender@gmail.com';
+    mode = 201;
+    const result = await send();
+    assert.equal(result.provider, 'brevo');
+    assert.equal(result.status, 'accepted');
+    assert.equal(result.confirmation, 'pending');
+    assert.match(result.acceptanceId, /^[a-f0-9]{64}$/);
+    const { key, options } = calls.at(-1);
+    assert.equal(options.headers['api-key'], env.BREVO_API_KEY);
+    assert.equal(options.redirect, 'error');
+    const body = JSON.parse(options.body);
+    assert.equal(body.sender.email, env.MAIL_FROM);
+    assert.deepEqual(body.to, [{ email: address }]);
+    assert.equal(body.htmlContent, message.html);
+    assert.equal(body.textContent, message.text);
+    assert.match(key, /^[a-f0-9-]{36}$/);
+    for (const [status, expected] of [[401, 'permanent'], [403, 'permanent'], [429, 'retryable'],
+        [400, 'unknown'], [503, 'unknown'], ['lost', 'unknown'], ['invalid', 'unknown']]) {
+        mode = status;
+        assert.equal((await send()).status, expected);
+        assert.equal(calls.at(-1).key, key);
+    }
+    env.NODE_ENV = 'test';
+    assert.equal((await send()).status, 'captured');
     assert.equal(smtp, 1);
 }

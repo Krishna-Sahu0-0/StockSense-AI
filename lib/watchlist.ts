@@ -20,12 +20,25 @@ export function directoryCurrencies(directory: unknown) {
   return currencies;
 }
 
-// Verified US primary listings, not a ticker-pattern rule. A Finnhub profile
-// must confirm the same symbol, exchange and filing currency on fallback.
+// Explicit USD listings for the curated US quote groups and NVDA. Never infer
+// price currency from an arbitrary symbol, exchange or filing currency.
 const verifiedListings = new Map([
   ['AAPL', 'NASDAQ'], ['MSFT', 'NASDAQ'], ['META', 'NASDAQ'], ['AMZN', 'NASDAQ'],
+  ['NVDA', 'NASDAQ'], ['GOOGL', 'NASDAQ'], ['INTC', 'NASDAQ'], ['ORCL', 'NYSE'],
+  ['WFC', 'NYSE'], ['HSBC', 'NYSE'], ['C', 'NYSE'], ['MA', 'NYSE'], ['BABA', 'NYSE'], ['T', 'NYSE'],
   ['WMT', 'NASDAQ'], ['JPM', 'NYSE'], ['BAC', 'NYSE'], ['V', 'NYSE'],
 ]);
+export function knownExchange(symbol: string) {
+  return verifiedListings.get(symbol);
+}
+
+// Only for QUOTE_GROUPS, whose exact instruments are selected by the app.
+// A conflict remains unknown. A directory entry always takes precedence.
+export function groupCurrency(currencies: ReturnType<typeof directoryCurrencies>, symbol: string) {
+  if (currencies.has(symbol)) return currencies.get(symbol);
+  return verifiedListings.has(symbol) ? 'USD' : undefined;
+}
+
 const exchangeNames = new Map([
   ['NASDAQ', 'NASDAQ'], ['NASDAQ NMS - GLOBAL MARKET', 'NASDAQ'],
   ['NASDAQ GLOBAL SELECT MARKET', 'NASDAQ'], ['THE NASDAQ GLOBAL SELECT MARKET', 'NASDAQ'],

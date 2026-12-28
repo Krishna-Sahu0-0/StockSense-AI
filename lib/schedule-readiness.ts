@@ -15,6 +15,10 @@ export function scheduleBlocker(env: Record<string, string | undefined>) {
     if (local && (testing || !env.MAIL_TRANSPORT || env.MAIL_TRANSPORT === 'capture')) return null;
     if (local && env.NODE_ENV === 'development' && env.MAIL_TRANSPORT === 'gmail' &&
         env.NODEMAILER_EMAIL?.trim() && env.NODEMAILER_PASSWORD?.trim()) return null;
+    if (!testing && env.MAIL_TRANSPORT === 'brevo') {
+        return env.BREVO_DELIVERY_ENABLED === 'true' && env.BREVO_API_KEY?.trim() &&
+            validSender(env.MAIL_FROM?.trim() ?? '', 'brevo') ? null : 'email delivery';
+    }
     if (testing || env.MAIL_TRANSPORT !== 'resend' || !env.RESEND_API_KEY?.trim() ||
         !validSender(env.MAIL_FROM?.trim() ?? '')) return 'email delivery';
     return null;

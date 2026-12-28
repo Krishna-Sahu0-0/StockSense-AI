@@ -1,4 +1,5 @@
 import 'server-only';
+import { geminiModel, validGeminiModel } from '@/lib/gemini-model';
 import { createHash } from 'node:crypto';
 import { validSymbol } from '@/lib/access';
 import { digestArticles, modelText } from '@/lib/nodemailer/content';
@@ -58,14 +59,14 @@ async function classify(model: string, inputs: Input[]): Promise<Outcome[]> {
     const fail = (reason: Reason) => finish(inputs.map(() => missing(reason)));
     const key = process.env.GEMINI_API_KEY?.trim();
     if (!key) return fail('missing_key');
-    if (!/^gemini-[a-z0-9.-]{1,80}$/.test(model)) return fail('model_unavailable');
+    if (!validGeminiModel(model)) return fail('model_unavailable');
     const signal = AbortSignal.timeout(deadlineMs);
     try {
         const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
             method: 'POST', cache: 'no-store', redirect: 'error', signal,
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
             body: JSON.stringify({
-                generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 4096,
+                generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 4096,
                     responseSchema: { type: 'OBJECT', required: ['items'], properties: {
                         items: { type: 'ARRAY', items: { type: 'OBJECT', required: ['id', 'symbol', 'label', 'evidence'],
                             properties: { id: { type: 'STRING' }, symbol: { type: 'STRING' }, evidence: { type: 'STRING' },
@@ -113,7 +114,7 @@ function summarize(symbol: string, samples: Sample[]): CompanySentiment {
 }
 
 export async function analyzeSentiment(articles: MarketNewsArticle[], symbols: string[]): Promise<CompanySentiment[]> {
-    const model = process.env.GEMINI_SENTIMENT_MODEL?.trim() || 'gemini-2.5-flash-lite';
+    const model = geminiModel(process.env.GEMINI_SENTIMENT_MODEL);
     const allowed = new Set(symbols.filter(validSymbol));
     const seen = new Set<string>();
     const pending: Input[] = [];

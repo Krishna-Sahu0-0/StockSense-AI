@@ -122,6 +122,21 @@ export async function testWelcome({ load, modules, fixture, address, expectSafeF
     }
     assert.equal(rows.get(mode).welcomeState, 'exhausted');
     assert.equal(rows.get(mode).welcomeAttempts, 3);
+    modules['@/lib/nodemailer'].mailTransport = () => ({ mode: 'brevo' });
+    add('brevo');
+    fixture.process.env.RENDER = 'true';
+    assert.equal((await run('brevo')).status, 'configurationBlocked');
+    assert.equal(rows.get('brevo').welcomeAttempts, undefined);
+    delete fixture.process.env.RENDER;
+    assert.equal((await run('brevo')).status, 'retryable');
+    rows.get('brevo').welcomeDue = new Date(0);
+    mode = 'valid';
+    crash = true;
+    await expectSafeFailure(run('brevo'));
+    rows.get('brevo').welcomeDue = new Date(0);
+    const sent = calls.length;
+    assert.equal((await run('brevo')).status, 'unknown');
+    assert.equal(calls.length, sent);
     Object.assign(fixture, original);
     modules['@/database/mongoose'] = db;
     modules['@/lib/nodemailer'] = mail;

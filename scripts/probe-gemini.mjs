@@ -1,3 +1,5 @@
+import { geminiModel, validGeminiModel } from '../lib/gemini-model.ts';
+
 function failure(status) {
     if (status === 401 || status === 403) return 'access_denied';
     if (status === 404) return 'model_unavailable';
@@ -7,7 +9,7 @@ function failure(status) {
 
 export async function probeGemini(token, model, send) {
     if (!token?.trim()) return 'missing_key';
-    if (!/^gemini-[a-z0-9.-]{1,80}$/.test(model)) return 'model_unavailable';
+    if (!validGeminiModel(model)) return 'model_unavailable';
     const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + model;
     const headers = { 'x-goog-api-key': token.trim(), 'Content-Type': 'application/json' };
     try {
@@ -21,7 +23,7 @@ export async function probeGemini(token, model, send) {
             headers, method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
             body: JSON.stringify({
                 contents: [{ parts: [{ text: 'Synthetic headline: Example Co reports unchanged sales. Return only JSON {"id":"fixture","label":"neutral"}.' }] }],
-                generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 256,
+                generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 256,
                     responseSchema: { type: 'OBJECT', required: ['id', 'label'], properties: {
                         id: { type: 'STRING' }, label: { type: 'STRING', enum: ['positive', 'negative', 'neutral'] },
                     } } },
@@ -49,7 +51,7 @@ if (import.meta.main) {
     const allowed = process.argv.length === 3 && process.argv[2] === '--staging' &&
         !process.env.CI && process.env.NODE_ENV !== 'test';
     const status = allowed ? await probeGemini(process.env.GEMINI_STAGING_API_KEY,
-        process.env.GEMINI_SENTIMENT_MODEL || 'gemini-2.5-flash-lite', fetch) : 'disabled';
+        geminiModel(process.env.GEMINI_SENTIMENT_MODEL), fetch) : 'disabled';
     console.log(JSON.stringify({ check: 'gemini_sentiment', status, elapsedMs: Date.now() - start }));
     process.exitCode = Number(status !== 'ok');
 }

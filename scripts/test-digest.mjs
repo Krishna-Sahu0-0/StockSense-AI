@@ -97,6 +97,13 @@ export async function testDigest({ load, modules, fixture, article, steps }) {
         },
     };
     const run = () => jobs.sendDailyNewsSummary({ step });
+    fixture.process.env.DAILY_DIGEST_ENABLED = 'false';
+    assert.equal((await run()).status, 'disabled');
+    delete fixture.process.env.DAILY_DIGEST_ENABLED;
+    fixture.process.env.RENDER = 'true';
+    assert.equal((await run()).status, 'configurationBlocked');
+    delete fixture.process.env.RENDER;
+    assert.equal(sends.length, 0);
     const mixed = await run();
     assert.equal(mixed.date, '2026-12-19');
     assert.equal(mixed.rejected, 1);

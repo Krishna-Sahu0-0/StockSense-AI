@@ -1,4 +1,5 @@
 import 'server-only';
+import { scheduleBlocker } from '@/lib/schedule-readiness';
 import { processWelcome, recoverWelcomes } from '@/lib/inngest/welcome-delivery';
 import { connectToDatabase } from '@/database/mongoose';
 import { inngest } from '@/lib/inngest/client';
@@ -46,6 +47,9 @@ export const reconcilePendingWelcomes = inngest.createFunction(
     { id: 'reconcile-pending-welcomes', concurrency: 1, retries: 2 },
     { cron: '*/10 * * * *' },
     async ({ step }) => {
+        if ((process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') && scheduleBlocker(process.env)) {
+            return { queued: 0, status: 'configurationBlocked' };
+        }
         const due = await step.run('find-due-welcomes', recoverWelcomes);
         for (const [index, userId] of due.entries()) {
             await step.run('recover-welcome-' + index, () => processWelcome(userId));

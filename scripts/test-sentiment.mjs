@@ -13,6 +13,7 @@ export async function testSentiment({ load, modules, fixture }) {
         assert.ok(!url.includes('SENTINEL_KEY'));
         if (!options.body) return Response.json({ name: 'models/gemini-fixture', supportedGenerationMethods: ['generateContent'] });
         assert.match(options.body, /Synthetic headline/);
+        assert.ok(!('temperature' in JSON.parse(options.body).generationConfig));
         return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"id":"fixture","label":"neutral"}' }] } }] });
     }), 'ok');
     const rows = JSON.parse(readFileSync('scripts/sentiment-fixture.json', 'utf8'));
@@ -29,8 +30,10 @@ export async function testSentiment({ load, modules, fixture }) {
     let calls = 0;
     let scenario = 'valid';
     let sent;
+    let firstRequest;
     fixture.fetch = async (url, options) => {
         calls++;
+        firstRequest ??= { url, config: JSON.parse(options.body).generationConfig };
         if (['403', '404', '429', '503'].includes(scenario)) return { ok: false, status: Number(scenario) };
         if (scenario === 'blocked') return Response.json({ promptFeedback: { blockReason: 'SAFETY' } });
         if (scenario === 'timeout' || scenario === 'delay') {
@@ -79,6 +82,8 @@ export async function testSentiment({ load, modules, fixture }) {
         assert.equal(b.samples[0].score.label, 'negative');
         assert.equal(sent.length, 2);
         assert.match(sent[0].id, /^[a-f0-9]{64}$/);
+        assert.match(firstRequest.url, /models\/gemini-3\.5-flash-lite:generateContent$/);
+        assert.ok(!('temperature' in firstRequest.config));
         assert.ok(!JSON.stringify(sent).includes(url));
         await run();
         assert.equal(calls, 1);

@@ -1,3 +1,4 @@
+import { validGeminiModel } from '../lib/gemini-model.ts';
 import { validSender, independentSecret, linkOrigin } from '../lib/nodemailer/config.ts';
 import { coverageAt, readCalendar, pollMinutes } from '../lib/alert-polling.ts';
 const legacy = 'NEXT_PUBLIC_FINNHUB_API_KEY';
@@ -57,8 +58,8 @@ export function diagnose(env, production = false) {
     }
     report('AI', ['GEMINI_API_KEY'], 'Set for sentiment and personalization or keep text fallbacks.', false);
     if (present('GEMINI_API_KEY')) {
-      if (env.GEMINI_SENTIMENT_MODEL && !/^gemini-[a-z0-9.-]{1,80}$/.test(env.GEMINI_SENTIMENT_MODEL)) {
-        report('AI', [], 'Correct GEMINI_SENTIMENT_MODEL or unset it to use the default.');
+      for (const key of ['GEMINI_SENTIMENT_MODEL', 'GEMINI_MAIL_MODEL']) {
+        if (env[key] && !validGeminiModel(env[key])) report('AI', [], 'Correct ' + key + ' or unset it to use the default.');
       }
       const timeout = Number(env.WELCOME_AI_TIMEOUT_MS);
       if (env.WELCOME_AI_TIMEOUT_MS && (!Number.isInteger(timeout) || timeout < 100 || timeout > 5000)) {
@@ -78,16 +79,28 @@ export function diagnose(env, production = false) {
       report('Inngest scheduling', [], 'Unset INNGEST_DEV and INNGEST_BASE_URL in production.');
     }
     if (production) {
-      report('Mail', ['MAIL_TRANSPORT'], 'Set MAIL_TRANSPORT=resend. Gmail credentials cannot authorize Resend.');
+      report('Mail', ['MAIL_TRANSPORT'], 'Set MAIL_TRANSPORT=brevo or resend. SMTP credentials cannot authorize an HTTPS provider.');
       if (env.CI || env.NODE_TEST_CONTEXT || env.VITEST || env.JEST_WORKER_ID) {
         report('Mail', [], 'Remove CI and test flags from the production runtime to prevent capture.');
       }
     }
     const transport = env.MAIL_TRANSPORT || (production ? 'resend' : 'capture');
-    if (production && present('MAIL_TRANSPORT') && transport !== 'resend') {
-      report('Mail', [], 'Use MAIL_TRANSPORT=resend in production.');
+    if (production && present('MAIL_TRANSPORT') && transport !== 'resend' && transport !== 'brevo') {
+      report('Mail', [], 'Use MAIL_TRANSPORT=brevo or resend in production.');
     }
-    if (production || transport === 'resend') {
+    if (env.DAILY_DIGEST_ENABLED && !['true', 'false'].includes(env.DAILY_DIGEST_ENABLED)) {
+      report('Mail', [], 'Set DAILY_DIGEST_ENABLED to true or false.');
+    }
+    if (transport === 'brevo') {
+      report('Mail', ['MAIL_FROM'], 'Set MAIL_FROM to one address verified in Brevo.');
+      report('Mail', ['BREVO_API_KEY'], 'Set the server-side Brevo API key.');
+      if (present('MAIL_FROM') && !validSender(env.MAIL_FROM.trim(), 'brevo')) {
+        report('Mail', [], 'Use the bare verified Brevo sender address.');
+      }
+      if (env.BREVO_DELIVERY_ENABLED !== 'true') {
+        report('Mail', [], 'Brevo delivery paused. Verify the sender and review queued work before setting BREVO_DELIVERY_ENABLED=true.');
+      }
+    } else if (production || transport === 'resend') {
       report('Mail', ['MAIL_FROM'], 'Set MAIL_FROM to one bare address on a domain verified in Resend.');
       report('Mail', ['RESEND_API_KEY'], 'Set RESEND_API_KEY with sending permission for the verified domain.');
       if (present('MAIL_FROM') && !validSender(env.MAIL_FROM.trim())) {
@@ -96,7 +109,7 @@ export function diagnose(env, production = false) {
     } else if (!production && transport === 'gmail') {
       report('Mail', ['NODEMAILER_EMAIL', 'NODEMAILER_PASSWORD'], 'Set local Gmail credentials or use capture.');
     } else if (production || transport !== 'capture') {
-      report('Mail', [], 'Use resend in production. Only local development supports capture or gmail.');
+      report('Mail', [], 'Use brevo or resend in production. Only local development supports capture or gmail.');
     }
     report('Mail links', ['MAIL_APP_URL', 'MAIL_UNSUBSCRIBE_SECRET'], 'Supply the HTTPS origin and a separate signing secret for messages.', jobs || transport !== 'capture');
     if (present('MAIL_APP_URL') && !linkOrigin(env.MAIL_APP_URL, production ? env.BETTER_AUTH_URL : undefined)) {

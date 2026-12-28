@@ -21,7 +21,7 @@ Sentiment is a classification of source text. The bundled synthetic evaluation c
 
 - Next.js App Router serves the protected dashboard, watchlist, stocks, notifications and administration routes. Better Auth resolves the session on the server. Interactive actions derive the owner from that session. Registration stores the profile and pending welcome together.
 - Server-only Finnhub requests use a fixed host, bounded retries and per-process quotas. Gemini receives bounded text and opaque references. Validated results feed stock details and the digest. TradingView embeds load separately in the browser.
-- MongoDB stores accounts, watchlists, alert state, editorial content and delivery records. Inngest calls `/api/inngest` to run welcome reconciliation, the digest and enabled schedules. Workers recheck eligibility and use durable keys. Resend uses HTTPS. Development and release checks can use process-local mail capture.
+- MongoDB stores accounts, watchlists, alert state, editorial content and delivery records. Inngest calls `/api/inngest` to run welcome reconciliation, the digest and enabled schedules. Workers recheck eligibility and use durable keys. Brevo and Resend use HTTPS. Development and release checks can use process-local mail capture.
 - The signed public unsubscribe link opens a confirmation page. A same-origin POST changes only the selected category.
 
 ## Reproduce the release checks
@@ -65,7 +65,7 @@ Keep deployment secrets in the host's secret store. Use independent credentials 
 | `MONGODB_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Database with transaction support, independent random secret and exact application origin |
 | `FINNHUB_API_KEY`, `FINNHUB_FILINGS`, `FINNHUB_ANALYSTS`, `FINNHUB_EARNINGS` | Market access and optional feature gates. Confirm coverage, free-tier allowance and usage rights before enabling a feed. |
 | `GEMINI_API_KEY`, `GEMINI_SENTIMENT_MODEL`, `WELCOME_AI_TIMEOUT_MS` | Optional AI access, model and welcome deadline |
-| `MAIL_TRANSPORT`, `MAIL_FROM`, `RESEND_API_KEY` | Local capture or production Resend with a verified sender. `NODEMAILER_EMAIL` and `NODEMAILER_PASSWORD` are for optional local Gmail only. |
+| `MAIL_TRANSPORT`, `MAIL_FROM`, `BREVO_API_KEY` or `RESEND_API_KEY` | Local capture or production HTTPS with a verified sender. Brevo requires `BREVO_DELIVERY_ENABLED=true`. Set `DAILY_DIGEST_ENABLED=false` to pause bulk mail. `NODEMAILER_EMAIL` and `NODEMAILER_PASSWORD` are for optional local Gmail only. |
 | `MAIL_APP_URL`, `MAIL_UNSUBSCRIBE_SECRET` | HTTPS origin for message links and an independent random secret of at least 32 characters. Required for rendering signed preferences. |
 | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Matching environment's event and signing keys |
 | `ALERT_SCHEDULE_ENABLED`, `ALERT_POLL_MINUTES`, `ALERT_SESSION_WINDOWS` | Explicit enablement, cadence and manually verified exchange sessions |
@@ -76,15 +76,15 @@ Keep deployment secrets in the host's secret store. Use independent credentials 
 
 Run `npm run check:config` in a shell with the intended server variables already exported. Use `npm run check:config -- --production` to check a deployment configuration locally. Production mode also applies under `NODE_ENV=production` or `RENDER=true`. The command checks the process environment only. It does not load Next.js environment files, contact providers, start jobs or print values. Keep credentials out of command arguments.
 
-Each finding lists the feature, missing names and corrective action. Blank required values count as missing. An empty array means no findings. Exit code 1 indicates missing core database, authentication or market settings, a legacy public key, invalid checked settings or incomplete enabled features. Production requires Resend, signed mail links and Inngest keys for the standard workflows. Local capture can omit mail links for web-only work. Disabled optional feeds, schedules, AI and administration are advisory. Presence cannot establish credential validity, sender verification, database access, feed entitlements or job synchronization. CI and builds need no production secrets. `npm test` exercises the checker with synthetic inputs.
+Each finding lists the feature, missing names and corrective action. Blank required values count as missing. An empty array means no findings. Exit code 1 indicates missing core database, authentication or market settings, a legacy public key, invalid checked settings or incomplete enabled features. Production requires Brevo or Resend, signed mail links and Inngest keys for the standard workflows. Local capture can omit mail links for web-only work. Disabled optional feeds, schedules, AI and administration are advisory. Presence cannot establish credential validity, sender verification, database access, feed entitlements or job synchronization. CI and builds need no production secrets. `npm test` exercises the checker with synthetic inputs.
 
 **Render recovery.** Search, quotes, profiles and news use only `FINNHUB_API_KEY`. A service with only `NEXT_PUBLIC_FINNHUB_API_KEY` skips requests even when browser charts work. For an approved repair, record the last good revision and configuration, rotate the potentially exposed key, set the replacement as a private server variable and remove the public name. Rebuild to replace client assets. Verify search and dashboard data in staging before rollout. Leave optional feeds disabled until access is confirmed. If checks regress, restore the known-good revision and compatible private settings using the rollback procedure below. Never restore the public variable or a revoked key.
 
 ### Finnhub diagnostics
 
-The dashboard and the open search dialog share the US symbol directory. Opening an empty search after the dashboard needs no extra profile requests. Without the directory, popular suggestions are unavailable and typed search still uses its own endpoint. The session owner and saved flags are read separately on each search.
+The dashboard and the open search dialog share the US symbol directory. Opening an empty search after the dashboard needs no extra profile requests. During directory outages, the empty search shows three known companies with an outage notice. Typed search still uses its own endpoint. The session owner and saved flags are read separately on each search.
 
-Each Node runtime shares pending requests and the provider cache across routes. Up to 60 attempts can wait, with the last four places reserved for quotes and typed searches. Those requests take priority over queued bulk work. Each attempt waits at most two seconds within the original eight-second request deadline. A short burst can wait for the next rolling window. Longer waits and provider backoff return local throttling. Separate processes do not coordinate their budgets. Alert polling checks the quote timestamp and polling slot again after waiting.
+Each Node runtime shares pending requests and the provider cache across routes. Up to 60 attempts can wait, with the last four places reserved for quotes and typed searches. Those requests take priority over queued bulk work. Each attempt waits at most 4.5 seconds within the original eight-second request deadline. A short burst can wait for the next rolling window. Longer waits and provider backoff return local throttling. Separate processes do not coordinate their budgets. Alert polling checks the quote timestamp and polling slot again after waiting.
 
 The server-only `finnhubResults` client distinguishes unavailable configuration, invalid symbols, disabled feeds, local limits, HTTP failures, timeouts, network errors, provider error envelopes, malformed data and empty results. Existing `finnhub` callers still receive raw data or `undefined`. Only validated, nonempty responses enter the data cache. The bulk directory also has a short failure cooldown. Server warnings group repeated failures for one minute per process, with one shared warning for a missing key. A provider 429 can cause subsequent local throttling.
 
@@ -149,7 +149,7 @@ untested for each item, together with UTC time, revision and redacted evidence.
 - [ ] Confirm the intended Inngest environment and successful sync of
   `signalist`. Compare the registered functions and schedules to the flags,
   check verified exchange coverage and observe an authorized scheduled run.
-- [ ] Verify the exact Resend domain, sender and sending permissions, HTTPS
+- [ ] Verify the selected provider, sender and sending permissions, HTTPS
   origin and unsubscribe secret. With separate approval use controlled recipients
   and record provider acceptance, inbox receipt and category suppression separately.
 
@@ -192,22 +192,23 @@ Based on the [JavaScript Mastery tutorial](https://www.youtube.com/watch?v=gu4pa
 
 ### Mail delivery
 
-[Render Free blocks common SMTP ports](https://render.com/docs/free). Production uses
-[Resend over HTTPS](https://resend.com/docs/api-reference/emails/send-email).
-The deployment owner must [verify the sending domain](https://resend.com/docs/dashboard/domains/introduction)
-and provision a sending-only key scoped to that domain. Set these server variables before enabling jobs.
+[Render Free blocks common SMTP ports](https://render.com/docs/free). Choose one HTTPS provider.
+Set `DAILY_DIGEST_ENABLED=false` during setup to block both manual and scheduled bulk digests.
+Leaving that flag unset preserves the existing daily workflow.
 
-- Set `MAIL_TRANSPORT=resend` and `RESEND_API_KEY` in the server secret store.
-- Set `MAIL_FROM` to one bare address on the verified domain. Resend enforces domain ownership.
-  A missing sender returns `INVALID_SENDER` before any request.
-- Leave Gmail credentials unset in production. For intentional local Gmail sends only,
-  run in development with `MAIL_TRANSPORT=gmail`, `NODEMAILER_EMAIL` and a Gmail app password
-  in `NODEMAILER_PASSWORD`. SMTP has no provider deduplication guarantee.
+**Brevo** works with an individually verified sender.
 
-Before a production sync, publish the DNS records Resend provides for the exact
-sending domain or subdomain and wait for verified status in Resend. Use the same
-domain in `MAIL_FROM`. A Gmail address and app password cannot replace these
-settings. Production refuses to send when `MAIL_TRANSPORT` is unset.
+1. Add a sender in Brevo, confirm its verification email and check that transactional sending is activated. Free mailbox domains such as Gmail may be rewritten by Brevo.
+2. Set `MAIL_TRANSPORT=brevo`, the bare sender address in `MAIL_FROM` and an API key in `BREVO_API_KEY`. Never use an SMTP password here.
+3. Keep `BREVO_DELIVERY_ENABLED=false` until the link settings below are complete and pending welcomes have been reviewed. While paused, welcome jobs retain their existing state. Enabling delivery can release that backlog on the next reconciliation.
+4. Test with an isolated account before turning on production delivery. Use `BREVO_DELIVERY_ENABLED=true` to activate [transactional email](https://developers.brevo.com/reference/send-transac-email). A successful API response records a hash of the message ID. Only an explicit HTTP 429 qualifies for an automatic retry. A lost response or an interrupted send requires review in the provider logs.
+
+**Resend** requires a [verified sending domain](https://resend.com/docs/dashboard/domains/introduction).
+Publish the provider DNS records and confirm verification. Set `MAIL_TRANSPORT=resend`, a sending-only key scoped to that domain in `RESEND_API_KEY` and one address on the verified domain in `MAIL_FROM`.
+
+**Local development** defaults to capture. Leave SMTP credentials unset in production.
+For intentional local Gmail sends use `MAIL_TRANSPORT=gmail`, `NODEMAILER_EMAIL` and a Gmail app password in `NODEMAILER_PASSWORD`.
+
 Run `npm run check:config -- --production` against the proposed server environment.
 The check is offline. It validates sender syntax, key presence, the HTTPS origin
 against `BETTER_AUTH_URL` and the unsubscribe secret against configured credentials.
@@ -216,14 +217,14 @@ It cannot confirm domain ownership, entropy or provider authorization.
 In Render, configure the web service's server environment only after approval.
 Use the same deployed HTTPS origin for `BETTER_AUTH_URL` and `MAIL_APP_URL`.
 Generate an independent random `MAIL_UNSUBSCRIBE_SECRET` of at least 32 characters.
-Configure the three Resend settings above and both Inngest keys below. Never
+Configure the selected provider settings above and both Inngest keys below. Never
 paste values into logs or tickets. Review pending welcomes and scheduled work
 before activating delivery, since a sync can make existing jobs eligible.
 
 For a live smoke test, first obtain explicit permission for **one** recipient.
 Use isolated staging with a verified sender, no other queued users and schedules
 disabled. Trigger a single welcome via signup. Compare its job outcome with
-the Resend event for that acceptance ID and confirm receipt with that recipient.
+the provider log for that recipient and timestamp and confirm receipt with that recipient.
 Never trigger the bulk digest as a test. Investigate unknown outcomes before retrying.
 
 Use the production environment's `INNGEST_EVENT_KEY` for submitting events and
@@ -250,7 +251,7 @@ outcomes are separate. A skipped retry after consent changes can still have
 one earlier attempt. Queueing an event does not count as sending mail. A Resend acceptance ID means confirmation
 is pending. Gmail records a hash of the SMTP Message-ID for correlation. Neither confirms
 inbox placement. No delivery webhook is configured. Daily results count each outcome separately.
-A retryable Resend digest gets one further attempt after one minute, only with
+A retryable HTTPS digest gets one further attempt after one minute, only with
 the same message fingerprint and within 23 hours of the claim. Older retry rows
 without this evidence remain unknown. Gmail digest retries are disabled.
 Permanent errors require correction.
@@ -332,11 +333,11 @@ action. SMTP crash recovery stops for manual review. Do not reset jobs blindly.
 **Finnhub data conventions**
 
 - The [Finnhub API](https://finnhub.io/docs/api) quote example uses Unix seconds. StockSense marks quotes older than 15 minutes stale, including outside market hours. It rejects nonpositive prices and timestamps more than one minute ahead. Missing change is distinct from 0.00%.
-- The [provider schema](https://finnhub.io/static/swagger.json) distinguishes stock symbol price currency from Profile 2 filing currency. The US symbol directory supplies price currency. Missing or conflicting evidence stays unknown unless a profile corroborates one of the eight verified primary listings below. Only positive trailing P/E from an available peTTM field is displayed. Basic Financials uses metric=all.
+- The [provider schema](https://finnhub.io/static/swagger.json) distinguishes stock symbol price currency from Profile 2 filing currency. The US symbol directory supplies price currency. Conflicting evidence stays unknown. Missing currency can use the limited listing rules below. Only positive trailing P/E from an available peTTM field is displayed. Basic Financials uses metric=all.
 - The [Profile 2 example](https://finnhub.io/docs/api/company-profile2) for AAPL gives marketCapitalization 1415993 and shareOutstanding about 4375.48. [Apple's quarterly filing](https://www.sec.gov/Archives/edgar/data/320193/000032019320000010/a10-qq1202012282019.htm) reports 4,375,480,000 shares. The schema omits the cap multiplier, so the fixture uses the sample's implied millions scale. 1415993 million USD becomes $1.42T. Caps are shown only with matching USD price and filing currencies.
 - Per process, up to four requests run concurrently with 25 attempts per second and 55 per minute. A transient failure gets one retry within an eight-second budget. HTTP 429 pauses requests using Retry-After or one minute. Successful responses are cached for one minute for quotes, five for news, 30 for searches, one hour for profiles and metrics, and one day for the symbol directory.
 - For directory outages, a confirmed quote/profile can render independently. Directory callers share a single attempt, with a 60-second cooldown after failure and up to seven days of last-good listing metadata after the original retrieval. The original fetch time is preserved. Quote and market-row rendering wait at most 650 ms for the directory; the in-flight refresh can finish for subsequent views. The bulk response is limited to 8 MiB and separates body read/abort errors from malformed JSON. No freshness claim is derived from directory timestamps.
-- The offline default-listing fallback is scoped to AAPL, MSFT, META, AMZN and WMT on Nasdaq and JPM, BAC and V on NYSE, checked against the [Nasdaq Trader directories](https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs) and [Walmart's current annual report](https://stock.walmart.com/sec-filings/all-sec-filings/content/0000104169-26-000055/wmt-20260131.htm). It requires the same canonical symbol, an explicit matching primary US venue in the Finnhub profile and USD filing/cap evidence. The Finnhub Profile 2 millions convention above still applies exactly once. A contrary directory entry prevents fallback. Other listings require directory currency, and grouped quotes no longer label unverified values as USD.
+- The offline listing fallback covers AAPL, MSFT, META, AMZN, GOOGL, INTC, NVDA and WMT on Nasdaq and JPM, WFC, HSBC, C, MA, ORCL, BABA, T, BAC and V on NYSE. Review the mapping against the [Nasdaq Trader directories](https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs) and [Walmart's current annual report](https://stock.walmart.com/sec-filings/all-sec-filings/content/0000104169-26-000055/wmt-20260131.htm). The curated quote groups use their exact USD listings when directory data is absent, without extra profile requests. Dashboard capitalization and watchlist fallback require the same canonical symbol, an explicit matching primary US venue in the Finnhub profile and USD filing/cap evidence. The Finnhub Profile 2 millions convention above still applies exactly once. A contrary directory entry prevents fallback. Other listings require directory currency, and grouped quotes no longer label unverified values as USD.
 - News uses a five-day UTC window. The feed keeps the original validated HTTPS destination, including Google News redirects, without fetching individual articles. A separate canonical URL without fragments or common campaign tags identifies duplicates across tickers. Only a failed company feed alongside usable company coverage triggers a partial warning. Rejected records and expired stories are counted separately. General market fallback is labeled and excluded from sentiment. Run npm test for the offline fixtures.
 
 ### Diagnose alert and watchlist writes on Render
@@ -532,7 +533,7 @@ and the intended `GEMINI_SENTIMENT_MODEL` in the shell. Run
 metadata and requests one synthetic JSON response. It prints only a check
 name, status and elapsed milliseconds including metadata. It does not load
 local environment files. Access depends
-on the project and model. The default remains `gemini-2.5-flash-lite`.
+on the project and model. The default is `gemini-3.5-flash-lite`. Set `GEMINI_MAIL_MODEL` independently for welcome and digest text. Test each selected ID with the staging probe using `GEMINI_SENTIMENT_MODEL` before deployment.
 
 The stock page displays the original metrics retrieval time across cache hits.
 Reporting dates, analyst periods and news publication times come from the
@@ -541,7 +542,7 @@ provider when available. The earnings window includes today and the next
 
 Stock details and the daily digest use the same server-side Gemini analysis.
 Set `GEMINI_API_KEY` and optionally `GEMINI_SENTIMENT_MODEL` (default
-`gemini-2.5-flash-lite`). Use a pinned model ID when comparing runs. The
+`gemini-3.5-flash-lite`). Use a pinned model ID when comparing runs. The
 `entity-v2` prompt treats each headline and summary as untrusted text. Only
 opaque article IDs, symbols and bounded text go into the request. An accepted
 label needs a matching ID and ticker and an exact, short source excerpt.
@@ -617,7 +618,7 @@ confirm Inngest sync, exchange accuracy, feed entitlement or inbox delivery.
    sets `renewBeforeNextSession` even while it is usable. Replace windows
    before they expire. Verify the next dated opening for each expected symbol
    against the exchange calendar, including gaps around holidays.
-4. Verify Finnhub, signed Inngest, unsubscribe links and the Resend sender
+4. Verify Finnhub, signed Inngest, unsubscribe links and the selected sender
    before enabling. After an approved deployment sync the intended HTTPS
    `/api/inngest` endpoint under `signalist` as described above. Confirm the
    latest sync succeeded and compare `schedule-market-alerts` (cron cadence),
@@ -629,7 +630,7 @@ confirm Inngest sync, exchange accuracy, feed entitlement or inbox delivery.
 #### Activation order for optional jobs
 
 1. Keep both schedule flags off. In staging verify the private Finnhub key,
-   signed Inngest keys, Resend sender and key, matching HTTPS mail and auth
+   signed Inngest keys, verified sender and provider key, matching HTTPS mail and auth
    origins and separate unsubscribe secret. Run `npm run check:config -- --production`
    with proposed settings in a secure environment. Verify one authorized
    recipient before activating automated mail. Local release tests use capture.

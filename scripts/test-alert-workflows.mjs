@@ -96,6 +96,9 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
         RESEND_API_KEY: 'sending', MAIL_FROM: 'sender@example.invalid', MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(32),
         MAIL_APP_URL: 'https://example.invalid', BETTER_AUTH_URL: 'https://example.invalid' };
     assert.equal(scheduleBlocker(deployed), null);
+    const brevo = { ...deployed, MAIL_TRANSPORT: 'brevo', MAIL_FROM: 'test@gmail.com', BREVO_API_KEY: 'fixture' };
+    assert.equal(scheduleBlocker(brevo), 'email delivery');
+    assert.equal(scheduleBlocker({ ...brevo, BREVO_DELIVERY_ENABLED: 'true' }), null);
     for (const key of Object.keys(deployed).filter(key => key !== 'NODE_ENV')) {
         assert.ok(scheduleBlocker({ ...deployed, [key]: '' }), key);
     }

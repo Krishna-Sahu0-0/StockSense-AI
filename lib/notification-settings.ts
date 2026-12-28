@@ -44,6 +44,8 @@ export async function loadNotificationSettings() {
 
     return {
         initial: session.notifications,
+        emailPaused: Boolean(scheduleBlocker(process.env)),
+        digestPaused: process.env.DAILY_DIGEST_ENABLED === 'false',
         history: await alertHistory(session.user.id).catch(() => null),
         schedule: await scheduleMessage(session.user.id),
         earnings: earningsMessage(),

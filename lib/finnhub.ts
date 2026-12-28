@@ -81,7 +81,9 @@ function attempt(endpoint: Endpoint, params: Record<string, string>, token: stri
       return finish({ status: 'local_throttle' });
     }
     waiting.push({
-      priority, finish, expires: Math.min(now + 2000, deadline),
+      priority, finish, // A cold dashboard queues 16 profile/quote reads behind four slots.
+      // Reserve a full transport attempt even for the last wave.
+      expires: Math.min(now + 4500, deadline),
       run: async () => fetchFinnhub(endpoint, params, token,
         AbortSignal.timeout(Math.min(3500, deadline - Date.now())), fetch,
         delay => { state.blockedUntil = Math.max(state.blockedUntil, Date.now() + delay); }),

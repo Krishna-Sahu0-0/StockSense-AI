@@ -110,8 +110,9 @@ export async function dispatchAlert(key: string, now: number) {
     ]) };
     const mode = mailTransport().mode;
     const fingerprint = createHash('sha256').update(JSON.stringify([mode, process.env.MAIL_FROM, mail])).digest('hex');
-    if (row.fingerprint && (row.fingerprint !== fingerprint || mode === 'gmail')) return finish('unknown');
-    const prepared = await occurrences.updateOne({ _id: key, claim }, { $set: { fingerprint } });
+    if (row.fingerprint && (row.fingerprint !== fingerprint || mode === 'gmail' ||
+        (mode === 'brevo' && row.receipt?.status !== 'retryable'))) return finish('unknown');
+    const prepared = await occurrences.updateOne({ _id: key, claim }, { $set: { fingerprint }, $unset: { receipt: '' } });
     if (!prepared.matchedCount) return outcome('skipped');
     const [active, subscribed] = await Promise.all([
         rules.findOne({ _id: row.ruleId, userId: row.userId, version: row.version, state: 'active' }, { projection: { _id: 1 } }),

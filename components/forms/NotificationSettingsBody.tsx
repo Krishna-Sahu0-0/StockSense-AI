@@ -8,6 +8,9 @@ export default function NotificationSettingsBody({ settings, refreshAfterSave = 
     const { initial, history, schedule } = settings;
     return (
         <>
+            {settings.emailPaused ? <p role="status" className="mb-4 text-sm">Email updates are paused.
+                You can still save your preferences.</p> : settings.digestPaused ?
+                <p role="status" className="mb-4 text-sm">Daily news emails are paused.</p> : null}
             <NotificationForm initial={initial} refreshAfterSave={refreshAfterSave} />
             <p className="mt-4 text-sm">Saving email choices does not activate schedules.</p>
             <p className="my-2 text-sm">{settings.earnings}</p>

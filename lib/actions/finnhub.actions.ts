@@ -5,6 +5,7 @@ import { limitRequests, normalizeSymbol } from '@/lib/access';
 import { getSession } from '@/lib/better-auth/auth';
 import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
 import { finnhub, isRecord } from '@/lib/finnhub';
+import { knownExchange } from '@/lib/watchlist';
 import { Watchlist } from '@/database/models/watchlist.model';
 
 type SearchResult =
@@ -42,15 +43,19 @@ export async function searchStocks(query = ''): Promise<SearchResult> {
   } else {
     // Share the dashboard directory, never the owner's saved flags.
     const directory = await finnhub.symbols();
-    if (!Array.isArray(directory)) return { status: 'outage', stocks: [] };
-    const popular = Array.from(new Set(POPULAR_STOCK_SYMBOLS)).slice(0, 10);
-    const matches = new Map<string, unknown>();
-    for (const row of directory) {
-      const symbol = isRecord(row) && normalizeSymbol(row.symbol);
-      if (symbol && popular.includes(symbol)) matches.set(symbol, row);
-      if (matches.size === popular.length) break;
+    if (!Array.isArray(directory)) {
+      status = 'outage';
+      results = knownCompanies;
+    } else {
+      const popular = Array.from(new Set(POPULAR_STOCK_SYMBOLS)).slice(0, 10);
+      const matches = new Map<string, unknown>();
+      for (const row of directory) {
+        const symbol = isRecord(row) && normalizeSymbol(row.symbol);
+        if (symbol && popular.includes(symbol)) matches.set(symbol, row);
+        if (matches.size === popular.length) break;
+      }
+      results = popular.map(symbol => matches.get(symbol));
     }
-    results = popular.map(symbol => matches.get(symbol));
   }
 
   const unique = new Map<string, Stock>();
@@ -61,7 +66,7 @@ export async function searchStocks(query = ''): Promise<SearchResult> {
     unique.set(symbol, {
       symbol,
       name: typeof row.description === 'string' && row.description.trim() || symbol,
-      exchange: typeof row.exchange === 'string' && row.exchange.trim() || 'Unavailable',
+      exchange: typeof row.exchange === 'string' && row.exchange.trim() || knownExchange(symbol) || 'Unavailable',
       type: typeof row.type === 'string' && row.type.trim() || 'Stock',
     });
   }

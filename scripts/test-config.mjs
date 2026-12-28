@@ -40,6 +40,13 @@ const legacy = cli({ NEXT_PUBLIC_FINNHUB_API_KEY: secret }, 1, '--production');
 assert.ok(missing(legacy).includes('FINNHUB_API_KEY'));
 assert.ok(legacy.some(row => row.action.includes('NEXT_PUBLIC_FINNHUB_API_KEY')));
 assert.deepEqual(cli(complete, 0, '--production'), []);
+const brevo = { ...complete, MAIL_TRANSPORT: 'brevo', BREVO_DELIVERY_ENABLED: 'true',
+  BREVO_API_KEY: secret, MAIL_FROM: 'sender@gmail.com', RESEND_API_KEY: '' };
+assert.deepEqual(cli(brevo, 0, '--production'), []);
+for (const patch of [{ BREVO_API_KEY: '' }, { MAIL_FROM: 'Name <a@gmail.com>' }, { BREVO_DELIVERY_ENABLED: 'false' },
+  { BREVO_API_KEY: brevo.MAIL_UNSUBSCRIBE_SECRET }, { DAILY_DIGEST_ENABLED: 'yes' }]) {
+  cli({ ...brevo, ...patch }, 1, '--production');
+}
 const disabled = cli({ ...production, ALERT_SCHEDULE_ENABLED: 'false', FINNHUB_FILINGS: 'false' }, 0, '--production');
 for (const feature of ['Admin', 'AI', 'Alert schedule', 'Optional filings', 'Earnings reminders']) {
   assert.ok(disabled.some(row => row.feature === feature));
@@ -68,6 +75,7 @@ cli({ ...complete, ALERT_SESSION_WINDOWS: JSON.stringify(Array(2).fill(JSON.pars
 cli({ ...complete, ALERT_SESSION_WINDOWS: secret }, 1, '--production');
 cli({ ...complete, ALERT_SESSION_WINDOWS: JSON.stringify([...JSON.parse(complete.ALERT_SESSION_WINDOWS),
   { symbols: ['OLD'], opensAt: 1600000000, closesAt: 1600003600 }]) }, 1, '--production');
+cli({ ...complete, GEMINI_MAIL_MODEL: 'invalid/model' }, 1, '--production');
 cli({ ...complete, GEMINI_SENTIMENT_MODEL: secret, WELCOME_AI_TIMEOUT_MS: secret }, 1, '--production');
 cli({ ...complete, MAIL_APP_URL: 'https://example.invalid/' + secret }, 1, '--production');
 cli({ ...complete, NEXT_PUBLIC_FINNHUB_API_KEY: secret }, 1, '--production');

@@ -79,6 +79,7 @@ async function load(file) {
     return exports;
 }
 
+modules['@/lib/gemini-model'] = await load('lib/gemini-model.ts');
 modules['@/lib/alert-rules'] = await load('lib/alert-rules.ts');
 process.stdout.write(await testAlertEngine(load) + '\n');
 if (process.argv.includes('--alert-engine')) process.exit(0);
@@ -332,8 +333,10 @@ const { stocks: capped } = await searchStocks('CAP');
 assert.equal(capped.length, 15);
 assert.equal(capped[0].symbol, 'CAP');
 assert.deepEqual(Array.from(matches, stock => stock.symbol), ['JPM', 'JPM.DE', 'NVDA']);
-assert.equal(matches[0].exchange, 'Unavailable');
+assert.equal(matches[0].exchange, 'NYSE');
 assert.equal(matches[1].exchange, 'XETRA');
+assert.equal(matches[2].exchange, 'NASDAQ');
+assert.equal(capped[0].exchange, 'Unavailable');
 assert.deepEqual(Array.from(matches, stock => stock.isInWatchlist), [true, false, true]);
 await Promise.all([save('JPM', false), save('JPM', false)]);
 await save('NVDA', false);
@@ -357,6 +360,9 @@ assert.equal(config.publicRuntimeConfig, undefined);
 delete process.env.FINNHUB_API_KEY;
 const count = requests.length;
 assert.equal((await market.searchStocks('ABC')).status, 'outage');
+const suggestions = await market.searchStocks();
+assert.equal(suggestions.status, 'outage');
+assert.deepEqual(Array.from(suggestions.stocks, row => row.symbol), ['AAPL', 'NVDA', 'JPM']);
 const offline = await market.searchStocks('NVIDIA');
 assert.equal(offline.status, 'outage');
 assert.deepEqual(Array.from(offline.stocks, row => row.symbol), ['NVDA']);
@@ -386,6 +392,7 @@ modules['@/database/mongoose'] = { connectToDatabase: async () => ({
 }) };
 modules['@/lib/nodemailer/outcomes'] = await load('lib/nodemailer/outcomes.ts');
 modules['@/lib/nodemailer/config'] = await load('lib/nodemailer/config.ts');
+modules['@/lib/schedule-readiness'] = await load('lib/schedule-readiness.ts');
 modules['@/lib/notification-preferences'] = await load('lib/notification-preferences.ts');
 const recipients = modules['@/lib/inngest/recipients'] = await load('lib/inngest/recipients.ts');
 const dailyRecipients = await recipients.getAllUsersForNewsEmail();

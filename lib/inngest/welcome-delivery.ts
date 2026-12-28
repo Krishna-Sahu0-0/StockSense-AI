@@ -1,4 +1,6 @@
 import 'server-only';
+import { scheduleBlocker } from '@/lib/schedule-readiness';
+import { geminiModel, validGeminiModel } from '@/lib/gemini-model';
 import { outcome } from '@/lib/nodemailer/outcomes';
 import { createHash, randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
@@ -28,6 +30,7 @@ type WelcomeUser = {
     welcomeDue?: Date;
     welcomeClaim?: string;
     welcomeGenerationMs?: number;
+    welcomeReceipt?: { status: string };
     welcomePrepared?: { intro: string; hash: string; started: number };
 };
 
@@ -52,8 +55,9 @@ export async function recoverWelcomes() {
 }
 
 async function personalize(profile: unknown[]) {
-    const key = process.env.GEMINI_API_KEY;
-    if (!key) return '';
+    const key = process.env.GEMINI_API_KEY?.trim();
+    const model = geminiModel(process.env.GEMINI_MAIL_MODEL);
+    if (!key || !validGeminiModel(model)) return '';
     const configured = Number(process.env.WELCOME_AI_TIMEOUT_MS);
     const ms = Number.isInteger(configured) && configured >= 100 && configured <= 5000 ? configured : 1500;
     const controller = new AbortController();
@@ -63,7 +67,7 @@ async function personalize(profile: unknown[]) {
     });
     const request = async () => {
         const data = profile.map(value => typeof value === 'string' ? value.slice(0, 100) : '');
-        const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent', {
+        const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
             method: 'POST', redirect: 'error', cache: 'no-store', signal: controller.signal,
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
             body: JSON.stringify({
@@ -87,6 +91,9 @@ async function personalize(profile: unknown[]) {
 export async function processWelcome(userId: unknown) {
     // An email-only legacy event cannot prove which incarnation of an account it belongs to.
     if (typeof userId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(userId)) return skipped;
+    if ((process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') && scheduleBlocker(process.env)) {
+        return outcome('configurationBlocked');
+    }
     const _id = /^[a-f0-9]{24}$/.test(userId) ? new ObjectId(userId) : userId;
     const welcomeKey = 'welcome/' + userId;
     const welcomeClaim = randomUUID();
@@ -106,7 +113,7 @@ export async function processWelcome(userId: unknown) {
             $unset: { welcomeLease: '' },
         }, { returnDocument: 'after', projection: {
             country: 1, investmentGoals: 1, riskTolerance: 1, preferredIndustry: 1,
-            welcomeAttempts: 1, welcomePrepared: 1, welcomeGenerationMs: 1,
+            welcomeAttempts: 1, welcomeReceipt: 1, welcomePrepared: 1, welcomeGenerationMs: 1,
         } });
         if (!job) return skipped;
         const claim = { _id, welcomeClaim, welcomeState: 'sending' };
@@ -136,11 +143,13 @@ export async function processWelcome(userId: unknown) {
         const hash = createHash('sha256').update(JSON.stringify([mode, process.env.MAIL_FROM, mail])).digest('hex');
         const started = previous?.started ?? Date.now();
         // Never replay changed content, switch providers or exceed the provider's dedup window.
-        if (previous && (previous.hash !== hash || Date.now() - started >= replayWindow || mode === 'gmail')) {
+        if (previous && (previous.hash !== hash || Date.now() - started >= replayWindow || mode === 'gmail' ||
+            (mode === 'brevo' && job.welcomeReceipt?.status !== 'retryable'))) {
             return stop('unknown');
         }
         const prepared = await collection.updateOne({ ...claim, email: account.email, name: account.name }, {
             $set: { welcomePrepared: { intro, hash, started }, welcomeGenerationMs: generationMs },
+            $unset: { welcomeReceipt: '' },
         });
         if (!prepared.matchedCount) return skipped;
         const deliveryStart = Date.now();

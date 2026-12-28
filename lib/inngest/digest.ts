@@ -1,4 +1,6 @@
 import 'server-only';
+import { scheduleBlocker } from '@/lib/schedule-readiness';
+import { geminiModel, validGeminiModel } from '@/lib/gemini-model';
 import { createHash } from 'node:crypto';
 import type { GetStepTools } from 'inngest';
 import type { inngest } from '@/lib/inngest/client';
@@ -33,11 +35,12 @@ async function ledger() {
 
 // A failed inference must resolve within this recipient's step, without SDK inference retries.
 async function summarize(input: ReturnType<typeof digestArticles>) {
-    const key = process.env.GEMINI_API_KEY;
-    if (!key) return '';
+    const key = process.env.GEMINI_API_KEY?.trim();
+    const model = geminiModel(process.env.GEMINI_MAIL_MODEL);
+    if (!key || !validGeminiModel(model)) return '';
     try {
         const data = input.map(({ id, headline, summary }) => ({ id, headline, summary }));
-        const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent', {
+        const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
             method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
             body: JSON.stringify({
@@ -156,6 +159,10 @@ export async function runDigest(step: Step) {
     const counts = { eligible: 0, skipped: 0, attempted: 0, attempts: 0, previousFailure: 0, alreadyCaptured: 0,
         accepted: 0, alreadyAccepted: 0, captured: 0, unknown: 0, failed: 0, rejected: 0,
         lookupError: 0, noNews: 0, optedOut: 0, fallback: 0, fallbackAccepted: 0, general: 0 };
+    if (process.env.DAILY_DIGEST_ENABLED === 'false') return { ...counts, status: 'disabled' };
+    if ((process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') && scheduleBlocker(process.env)) {
+        return { ...counts, status: 'configurationBlocked' };
+    }
     const issuedAt = await step.run('digest-issued-at', () => Date.now());
     const date = digestDate(issuedAt);
     const users = await step.run('digest-audience', () => getAllUsersForNewsEmail().catch(() => null));

@@ -15,7 +15,7 @@ const lifetime = 30 * 86400;
 
 export function mailOrigin() {
     const env = process.env;
-    const deployed = env.RENDER === 'true' || (env.NODE_ENV === 'production' && env.MAIL_TRANSPORT === 'resend');
+    const deployed = env.RENDER === 'true' || (env.NODE_ENV === 'production' && (env.MAIL_TRANSPORT === 'resend' || env.MAIL_TRANSPORT === 'brevo'));
     const origin = linkOrigin(env.MAIL_APP_URL, deployed ? env.BETTER_AUTH_URL ?? '' : undefined);
     if (origin) return origin;
     throw safeError('mail.config', 'INVALID_MAIL_APP_URL');

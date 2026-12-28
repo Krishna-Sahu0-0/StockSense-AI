@@ -198,7 +198,7 @@ async function exerciseQuotes(page, calls) {
         console.log('Retried independently unavailable Financial panel after dashboard recovery');
     }
     await table('Financial').waitFor();
-    await row(/JPMorgan/).getByText('Currency unavailable').waitFor();
+    await row(/JPMorgan/).getByText('USD', { exact: true }).waitFor();
     assert.deepEqual(await values(/JPMorgan/), ['100.00', '0.00', '0.00%', '98.00', '101.00', '97.00', '100.00']);
     assert.deepEqual(await values(/Wells Fargo/), ['90.00', '-10.00', '-10.00%', '98.00', '101.00', '89.00', '100.00']);
     assert.deepEqual(await values(/Hsbc/), ['42.00', '—', '—', '40.00', '44.00', '39.00', '—']);
