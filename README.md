@@ -201,7 +201,8 @@ Leaving that flag unset preserves the existing daily workflow.
 1. Add a sender in Brevo, confirm its verification email and check that transactional sending is activated. Free mailbox domains such as Gmail may be rewritten by Brevo.
 2. Set `MAIL_TRANSPORT=brevo`, the bare sender address in `MAIL_FROM` and an API key in `BREVO_API_KEY`. Never use an SMTP password here.
 3. Keep `BREVO_DELIVERY_ENABLED=false` until the link settings below are complete and pending welcomes have been reviewed. While paused, welcome jobs retain their existing state. Enabling delivery can release that backlog on the next reconciliation.
-4. Test with an isolated account before turning on production delivery. Use `BREVO_DELIVERY_ENABLED=true` to activate [transactional email](https://developers.brevo.com/reference/send-transac-email). A successful API response records a hash of the message ID. Only an explicit HTTP 429 qualifies for an automatic retry. A lost response or an interrupted send requires review in the provider logs.
+4. For an isolated check while paused, set `BREVO_TEST_ID` to a new 32-character lowercase hex identifier. Sign in using the configured sender address, open Notification preferences and request one test. Only the configured sender can receive this fixed message. The MongoDB mailChecks collection reserves the identifier before sending. Concurrent clicks, restarts and lost responses cannot reuse it. Check Brevo transactional logs and the mailbox before clearing the identifier. No workflow or opt-in changes occur.
+5. Test with an isolated account before turning on production delivery. Use `BREVO_DELIVERY_ENABLED=true` to activate [transactional email](https://developers.brevo.com/reference/send-transac-email). A successful API response records a hash of the message ID. Only an explicit HTTP 429 qualifies for an automatic retry. A lost response or an interrupted send requires review in the provider logs.
 
 **Resend** requires a [verified sending domain](https://resend.com/docs/dashboard/domains/introduction).
 Publish the provider DNS records and confirm verification. Set `MAIL_TRANSPORT=resend`, a sending-only key scoped to that domain in `RESEND_API_KEY` and one address on the verified domain in `MAIL_FROM`.
@@ -559,14 +560,15 @@ invalid responses are unavailable and excluded from the mean. With zero
 scores the result is unavailable. The per-process cache holds up to 512
 entries keyed by article, input text, symbol, model and prompt version.
 Validated scores expire after an hour. Unavailable results have a one-minute
-cooldown per input. A later view can retry a timeout, network error, server
-error or malformed response once during this window.
-Concurrent requests share pending scores. Each batch has one generation attempt,
-an eight-second deadline, 200 characters per source field and a 4096-token
-output limit. There are no automatic retries. A controlled 5.2-second response
+cooldown per input. A later view can retry a timeout, network error or
+malformed response once during this window.
+Concurrent requests share pending scores. Each batch shares an eight-second
+deadline, 200 characters per source field and a 4096-token output limit.
+A 500, 502, 503 or 504 response without Retry-After can trigger one retry
+after 500 ms if over three seconds remain. Quota errors are never retried. A controlled 5.2-second response
 exceeded the former five-second limit. Live provider latency remains unmeasured.
 
-In Render search for `sentiment.batch` to see elapsed milliseconds, input count
+In Render search for `sentiment.batch` to see elapsed milliseconds, attempts, input count
 and outcome counts per uncached batch. Check credentials for `missing_key` or
 `access_denied`, model access for `model_unavailable`, and usage for `quota`.
 Network, timeout, server, request, safety block, truncation and malformed output

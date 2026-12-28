@@ -157,7 +157,17 @@ export async function testMail({ load, modules, fixture, outputs, address }) {
         assert.equal((await send()).status, expected);
         assert.equal(calls.at(-1).key, key);
     }
+    const testId = 'a'.repeat(32);
+    env.BREVO_TEST_ID = testId;
+    assert.equal((await transport.sendBrevoCheck(testId)).attempted, false);
+    env.BREVO_DELIVERY_ENABLED = 'false';
+    assert.equal((await transport.sendBrevoCheck('b'.repeat(32))).attempted, false);
+    mode = 201;
+    assert.equal((await transport.sendBrevoCheck(testId)).status, 'accepted');
+    assert.deepEqual(JSON.parse(calls.at(-1).options.body).to, [{ email: env.MAIL_FROM }]);
+    assert.equal((await send()).code, 'DELIVERY_PAUSED');
     env.NODE_ENV = 'test';
+    assert.equal((await transport.sendBrevoCheck(testId)).attempted, false);
     assert.equal((await send()).status, 'captured');
     assert.equal(smtp, 1);
 }

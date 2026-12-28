@@ -71,9 +71,6 @@ async function brevo(mail: Mail, key: string): Promise<MailResult> {
     const provider = 'brevo';
     const from = process.env.MAIL_FROM?.trim();
     const token = process.env.BREVO_API_KEY?.trim();
-    if (process.env.BREVO_DELIVERY_ENABLED !== 'true') {
-        return { provider, attempted: false, status: 'permanent', code: 'DELIVERY_PAUSED' };
-    }
     if (!from || !validSender(from, provider)) {
         return { provider, attempted: false, status: 'permanent', code: 'INVALID_SENDER' };
     }
@@ -106,6 +103,17 @@ async function brevo(mail: Mail, key: string): Promise<MailResult> {
     } catch {
         return { provider, status: 'unknown', code: signal.aborted ? 'TIMEOUT' : 'NO_RECEIPT' };
     }
+}
+
+// This separate, server-only diagnostic accepts no caller-supplied content or recipient.
+export async function sendBrevoCheck(id: string): Promise<MailResult> {
+    if (mailTransport().mode !== 'brevo' || !/^[a-f0-9]{32}$/.test(id) ||
+        process.env.BREVO_TEST_ID !== id || process.env.BREVO_DELIVERY_ENABLED !== 'false') {
+        return { provider: 'brevo', attempted: false, status: 'permanent', code: 'DELIVERY_PAUSED' };
+    }
+    const text = 'Your StockSense AI email test reached this inbox. Automatic emails remain paused.';
+    return brevo({ to: process.env.MAIL_FROM?.trim() ?? '', subject: 'StockSense AI email test',
+        text, html: '<p>' + text + '</p>' }, digest('delivery-check/' + id));
 }
 
 async function gmail(mail: Mail): Promise<MailResult> {
@@ -158,7 +166,12 @@ export async function deliverMail(mail: Mail, logicalId: string): Promise<MailRe
         return { provider: 'capture', status: 'captured' };
     }
     if (mode === 'gmail' && !production && process.env.NODE_ENV === 'development') return gmail(mail);
-    if (mode === 'brevo') return brevo(mail, key);
+    if (mode === 'brevo') {
+        if (process.env.BREVO_DELIVERY_ENABLED !== 'true') {
+            return { provider, attempted: false, status: 'permanent', code: 'DELIVERY_PAUSED' };
+        }
+        return brevo(mail, key);
+    }
     if (mode === 'resend') return resend(mail, key);
     return { provider, attempted: false, status: 'permanent', code: 'INVALID_TRANSPORT',
         action: 'Use MAIL_TRANSPORT=brevo or resend in production. Gmail is local development only.' };

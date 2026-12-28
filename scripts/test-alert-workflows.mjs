@@ -91,6 +91,7 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
         MAIL_APP_URL: 'https://example.invalid', MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(32) };
     load('lib/nodemailer/config');
     const { scheduleBlocker } = load('lib/schedule-readiness');
+    const { checkDelivery } = load('lib/nodemailer/delivery-check');
     const deployed = { NODE_ENV: 'production', FINNHUB_API_KEY: 'fixture',
         INNGEST_SIGNING_KEY: 'sign', INNGEST_EVENT_KEY: 'event', MAIL_TRANSPORT: 'resend',
         RESEND_API_KEY: 'sending', MAIL_FROM: 'sender@example.invalid', MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(32),
@@ -98,6 +99,23 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
     assert.equal(scheduleBlocker(deployed), null);
     const brevo = { ...deployed, MAIL_TRANSPORT: 'brevo', MAIL_FROM: 'test@gmail.com', BREVO_API_KEY: 'fixture' };
     assert.equal(scheduleBlocker(brevo), 'email delivery');
+    const localEnv = process.env;
+    try {
+        let sends = 0;
+        modules['@/lib/nodemailer'].sendBrevoCheck = async () => {
+            sends++;
+            return { status: 'accepted' };
+        };
+        process.env = { ...brevo, BREVO_DELIVERY_ENABLED: 'false' };
+        assert.match(await checkDelivery(brevo.MAIL_FROM), /unavailable/);
+        process.env.BREVO_TEST_ID = 'a'.repeat(32);
+        assert.match(await checkDelivery('other@example.invalid'), /unavailable/);
+        assert.match(await checkDelivery(), /unavailable/);
+        const outcomes = await Promise.all([checkDelivery(brevo.MAIL_FROM), checkDelivery(brevo.MAIL_FROM)]);
+        assert.equal(outcomes.filter(s => s.includes('accepted')).length, 1);
+        assert.match(await checkDelivery(brevo.MAIL_FROM), /Already/);
+        assert.equal(sends, 1);
+    } finally { process.env = localEnv; }
     assert.equal(scheduleBlocker({ ...brevo, BREVO_DELIVERY_ENABLED: 'true' }), null);
     for (const key of Object.keys(deployed).filter(key => key !== 'NODE_ENV')) {
         assert.ok(scheduleBlocker({ ...deployed, [key]: '' }), key);

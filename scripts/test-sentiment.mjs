@@ -34,6 +34,11 @@ export async function testSentiment({ load, modules, fixture }) {
     fixture.fetch = async (url, options) => {
         calls++;
         firstRequest ??= { url, config: JSON.parse(options.body).generationConfig };
+        if (scenario === 'recover') {
+            scenario = 'valid';
+            return new Response(null, { status: 503 });
+        }
+        if (scenario === 'busy') return new Response(null, { status: 503, headers: { 'retry-after': '30' } });
         if (['403', '404', '429', '503'].includes(scenario)) return { ok: false, status: Number(scenario) };
         if (scenario === 'blocked') return Response.json({ promptFeedback: { blockReason: 'SAFETY' } });
         if (scenario === 'timeout' || scenario === 'delay') {
@@ -126,6 +131,18 @@ export async function testSentiment({ load, modules, fixture }) {
             assert.equal(result.samples[0].reason, ({403: 'access_denied', 404: 'model_unavailable',
                 503: 'server_error'})[scenario] ?? 'malformed');
         }
+        const afterFailure = calls;
+        await run();
+        assert.equal(calls, afterFailure);
+        env.GEMINI_SENTIMENT_MODEL = 'gemini-busy';
+        scenario = 'busy';
+        assert.equal((await run())[0].samples[0].reason, 'server_error');
+        assert.equal(calls, afterFailure + 1);
+        env.GEMINI_SENTIMENT_MODEL = 'gemini-recover';
+        scenario = 'recover';
+        const recovered = await Promise.all([run(), run()]);
+        assert.ok(recovered.every(([a]) => a.samples[0].score.label === 'positive'));
+        assert.equal(calls, afterFailure + 3);
         const five = Array.from({ length: 5 }, (_, i) => ({ ...article, url: url + i, id: url + i,
             summary: 'x'.repeat(5000) }));
         const batch = async () => (await analyzeSentiment(five, ['AAA']))[0];

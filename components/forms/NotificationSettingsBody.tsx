@@ -1,4 +1,5 @@
 import type { NotificationSettings } from '@/lib/notification-settings';
+import DeliveryCheck from './DeliveryCheck';
 import NotificationForm from './NotificationForm';
 
 export default function NotificationSettingsBody({ settings, refreshAfterSave = false }: {
@@ -11,6 +12,7 @@ export default function NotificationSettingsBody({ settings, refreshAfterSave = 
             {settings.emailPaused ? <p role="status" className="mb-4 text-sm">Email updates are paused.
                 You can still save your preferences.</p> : settings.digestPaused ?
                 <p role="status" className="mb-4 text-sm">Daily news emails are paused.</p> : null}
+            {settings.canCheckMail && <DeliveryCheck />}
             <NotificationForm initial={initial} refreshAfterSave={refreshAfterSave} />
             <p className="mt-4 text-sm">Saving email choices does not activate schedules.</p>
             <p className="my-2 text-sm">{settings.earnings}</p>

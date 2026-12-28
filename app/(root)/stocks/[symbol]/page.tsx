@@ -69,6 +69,10 @@ async function Sentiment({ articles, symbol }: { articles: MarketNewsArticle[]; 
   const [company] = await analyzeSentiment(articles, [symbol]).catch(() => []);
   return <>
       <p className="my-2 text-sm">{company?.summary ?? "Unavailable · 0 company articles scored"}</p>
+      {company?.samples.some(({ reason }) => reason === 'server_error' || reason === 'timeout' || reason === 'network') &&
+        <p className="mb-2 text-sm">Gemini could not score some articles. Try again in a minute.</p>}
+      {company?.samples.some(({ reason }) => reason === 'quota') &&
+        <p className="mb-2 text-sm">Gemini usage limit reached. News links are still available.</p>}
       {company && <ul className="divide-y divide-gray-600">
         {company.samples.map(({ score, url, date, reason }) => (
           <li key={url} className="py-2 text-sm">

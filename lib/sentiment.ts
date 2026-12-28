@@ -45,6 +45,7 @@ function decode(payload: unknown, inputs: Input[]): Outcome[] {
 
 async function classify(model: string, inputs: Input[]): Promise<Outcome[]> {
     const start = Date.now();
+    let attempts = 0;
     const finish = (outcomes: Outcome[]) => {
         // Fixed categories and counts only. Never log prompt, model output or provider exceptions.
         const counts: Record<string, number> = {};
@@ -53,7 +54,7 @@ async function classify(model: string, inputs: Input[]): Promise<Outcome[]> {
             counts[status] = (counts[status] ?? 0) + 1;
         }
         console.info(JSON.stringify({ operation: 'sentiment.batch', elapsedMs: Date.now() - start,
-            inputs: inputs.length, counts }));
+            inputs: inputs.length, attempts, counts }));
         return outcomes;
     };
     const fail = (reason: Reason) => finish(inputs.map(() => missing(reason)));
@@ -62,7 +63,7 @@ async function classify(model: string, inputs: Input[]): Promise<Outcome[]> {
     if (!validGeminiModel(model)) return fail('model_unavailable');
     const signal = AbortSignal.timeout(deadlineMs);
     try {
-        const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+        const generate = () => fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
             method: 'POST', cache: 'no-store', redirect: 'error', signal,
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
             body: JSON.stringify({
@@ -76,6 +77,17 @@ async function classify(model: string, inputs: Input[]): Promise<Outcome[]> {
                 contents: [{ role: 'user', parts: [{ text: prompt + '\n' + JSON.stringify(inputs) }] }],
             }),
         });
+        attempts++;
+        let response = await generate();
+        // Retry only a transient rejection. Never extend the shared deadline or override Retry-After.
+        if ([500, 502, 503, 504].includes(response.status) && !response.headers?.has('retry-after') &&
+            Date.now() - start < deadlineMs - 3000) {
+            void response.body?.cancel().catch(() => {});
+            await new Promise(resolve => setTimeout(resolve, 500));
+            signal.throwIfAborted();
+            attempts++;
+            response = await generate();
+        }
         if (!response.ok) {
             if (response.status === 401 || response.status === 403) return fail('access_denied');
             if (response.status === 404) return fail('model_unavailable');
@@ -140,16 +152,16 @@ export async function analyzeSentiment(articles: MarketNewsArticle[], symbols: s
                 const retry = entry?.retryable && entry.expires > now;
                 const index = pending.push(input) - 1;
                 const result = batch.then(scores => scores[index]);
-                entry = { expires: now + 3600000, result };
                 if (!entry && cache.size >= 512) cache.delete(cache.keys().next().value!);
+                entry = { expires: now + 3600000, result };
                 cache.set(key, entry);
                 const current = entry;
                 void result.then(outcome => {
                     if (cache.get(key) !== current || outcome.score) return;
-                    // Only a later view can retry. Share the pending retry and
+                    // A later view can retry non-HTTP failures once and
                     // suppress repeated failures during navigation or refresh.
                     current.expires = Date.now() + 60000;
-                    current.retryable = !retry && ['timeout', 'network', 'server_error', 'malformed'].includes(outcome.reason);
+                    current.retryable = !retry && ['timeout', 'network', 'malformed'].includes(outcome.reason);
                 });
             }
             requests.push({ symbol, url, date: new Date(article.datetime * 1000).toISOString().slice(0, 10), result: entry.result });
