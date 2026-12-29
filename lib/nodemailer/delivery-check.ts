@@ -14,7 +14,7 @@ function report(reason: string) {
     return null;
 }
 
-export function deliveryCheckId(email?: string) {
+function deliveryCheckId(email?: string) {
     const env = process.env;
     const id = env.BREVO_TEST_ID;
     if (!id || env.BREVO_DELIVERY_ENABLED !== 'false' || !email) return null;
@@ -30,6 +30,29 @@ export function deliveryCheckId(email?: string) {
     else if (!linkOrigin(env.MAIL_APP_URL, env.BETTER_AUTH_URL ?? '')) report('origin mismatch');
     else report(blocked ?? 'schedule settings present');
     return id;
+}
+
+// A signup starts pending without a due date. Count it before enabling reconciliation.
+// Keep aggregate diagnostics in server logs, never in the browser or in a mail payload.
+export async function canCheckMail(email?: string) {
+    const _id = deliveryCheckId(email);
+    if (!_id) return false;
+    try {
+        const db = (await connectToDatabase()).connection.db;
+        if (!db) return false;
+        const check = await db.collection<{ _id: string }>('mailChecks').findOne({ _id },
+            { projection: { _id: 1 }, maxTimeMS: 1000 });
+        if (!check) return true;
+
+        // Include active leases and historical queued rows for review. Some may never be retried.
+        const outstanding = await db.collection('user').countDocuments({
+            welcomeState: { $in: ['pending', 'queued', 'sending', 'retryable'] },
+        }, { limit: 100, maxTimeMS: 1000 });
+        console.info(JSON.stringify({ operation: 'mail.backlog', outstandingCappedAt100: outstanding }));
+    } catch {
+        console.info(JSON.stringify({ operation: 'mail.backlog', outstandingCappedAt100: null }));
+    }
+    return false;
 }
 
 export async function checkDelivery(email?: string) {

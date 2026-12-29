@@ -1,5 +1,5 @@
 import 'server-only';
-import { deliveryCheckId } from '@/lib/nodemailer/delivery-check';
+import { canCheckMail } from '@/lib/nodemailer/delivery-check';
 import { getSession } from '@/lib/better-auth/auth';
 import { coverageAt, pollMinutes, readCalendar } from '@/lib/alert-polling';
 import { alertHistory, ownerAlertSymbols } from '@/lib/inngest/alert-delivery';
@@ -45,7 +45,7 @@ export async function loadNotificationSettings() {
 
     return {
         initial: session.notifications,
-        canCheckMail: Boolean(deliveryCheckId(session.user.email)),
+        canCheckMail: await canCheckMail(session.user.email),
         emailPaused: Boolean(scheduleBlocker(process.env)),
         digestPaused: process.env.DAILY_DIGEST_ENABLED === 'false',
         history: await alertHistory(session.user.id).catch(() => null),

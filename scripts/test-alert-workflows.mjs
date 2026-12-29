@@ -91,7 +91,7 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
         MAIL_APP_URL: 'https://example.invalid', MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(32) };
     load('lib/nodemailer/config');
     const { scheduleBlocker } = load('lib/schedule-readiness');
-    const { checkDelivery } = load('lib/nodemailer/delivery-check');
+    const { checkDelivery, canCheckMail } = load('lib/nodemailer/delivery-check');
     const deployed = { NODE_ENV: 'production', FINNHUB_API_KEY: 'fixture',
         INNGEST_SIGNING_KEY: 'sign', INNGEST_EVENT_KEY: 'event', MAIL_TRANSPORT: 'resend',
         RESEND_API_KEY: 'sending', MAIL_FROM: 'sender@example.invalid', MAIL_UNSUBSCRIBE_SECRET: 'x'.repeat(32),
@@ -117,9 +117,24 @@ export async function testAlertWorkflows({ load, modules, mongoose, Alert }) {
         delete process.env.INNGEST_EVENT_KEY;
         process.env.MAIL_APP_URL = 'https://other.example.invalid';
         assert.ok(scheduleBlocker({ ...process.env, BREVO_DELIVERY_ENABLED: 'true' }));
+        assert.equal(await canCheckMail('other@example.invalid'), false);
+        assert.equal(await canCheckMail(brevo.MAIL_FROM), true);
         const outcomes = await Promise.all([checkDelivery(brevo.MAIL_FROM), checkDelivery(brevo.MAIL_FROM)]);
         assert.equal(outcomes.filter(s => s.includes('accepted')).length, 1);
         assert.match(await checkDelivery(brevo.MAIL_FROM), /Already/);
+        const users = db.collection('user');
+        const added = await users.insertMany([{ welcomeState: 'pending' }, { welcomeState: 'accepted' },
+            { welcomeState: 'retryable', welcomeDue: new Date(0) }]);
+        const info = console.info;
+        const logs = [];
+        try {
+            console.info = line => logs.push(JSON.parse(line));
+            assert.equal(await canCheckMail(brevo.MAIL_FROM), false);
+            assert.deepEqual(logs, [{ operation: 'mail.backlog', outstandingCappedAt100: 2 }]);
+        } finally {
+            console.info = info;
+            await users.deleteMany({ _id: { $in: Object.values(added.insertedIds) } });
+        }
         assert.equal(sends, 1);
     } finally { process.env = localEnv; }
     assert.equal(scheduleBlocker({ ...brevo, BREVO_DELIVERY_ENABLED: 'true' }), null);

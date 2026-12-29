@@ -48,6 +48,10 @@ export const reconcilePendingWelcomes = inngest.createFunction(
     { cron: '*/10 * * * *' },
     async ({ step }) => {
         if ((process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') && scheduleBlocker(process.env)) {
+            // Confirm the signed schedule is reaching this deployment without releasing any jobs.
+            if (process.env.RENDER === 'true' && process.env.BREVO_TEST_ID) {
+                console.info(JSON.stringify({ operation: 'welcome.reconcile', status: 'configurationBlocked' }));
+            }
             return { queued: 0, status: 'configurationBlocked' };
         }
         const due = await step.run('find-due-welcomes', recoverWelcomes);
