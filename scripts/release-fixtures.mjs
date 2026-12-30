@@ -615,7 +615,7 @@ export async function exerciseMembership(alice, bob, base, db) {
     assert.equal(await rules.countDocuments({ ...key, kind: 'percent', direction: 'above',
         threshold: 4.5, cooldownMinutes: 30, state: 'active' }), 1);
     await bob.goto(base + '/watchlist');
-    await bob.getByText('Your watchlist is empty').waitFor();
+    await bob.getByRole('heading', { level: 1, name: 'Your watchlist is empty', exact: true }).waitFor();
     await bob.getByText(/No alerts yet/).waitFor();
 
     await alice.setViewportSize({ width: 1440, height: 900 });
@@ -680,17 +680,17 @@ export async function exerciseMembership(alice, bob, base, db) {
     await alice.route(watchlist, loseResponse);
     try {
         await remove.click();
-        await alice.getByText('Your watchlist is empty').waitFor();
+        await alice.getByRole('heading', { level: 1, name: 'Your watchlist is empty', exact: true }).waitFor();
         assert.ok(lost);
     } finally {
         await alice.unroute(watchlist, loseResponse);
     }
     await alice.reload();
-    await alice.getByText('Your watchlist is empty').waitFor();
+    await alice.getByRole('heading', { level: 1, name: 'Your watchlist is empty', exact: true }).waitFor();
     assert.equal(await rows.countDocuments(key), 0);
     assert.deepEqual(await rules.findOne(key), paused);
     await alice.goto(base + '/watchlist');
-    await alice.getByText('Your watchlist is empty').waitFor();
+    await alice.getByRole('heading', { level: 1, name: 'Your watchlist is empty', exact: true }).waitFor();
     await alice.getByText('Re-add this stock to edit or resume.').waitFor();
     await button('Delete').click();
     await button('Confirm delete').click();
@@ -769,7 +769,7 @@ export async function exerciseWatchlist(alice, bob, base) {
     await alice.reload();
     await alice.getByRole('button', { name: 'Pause' }).waitFor();
     await bob.goto(base + '/watchlist');
-    await bob.getByText('Your watchlist is empty').waitFor();
+    await bob.getByRole('heading', { level: 1, name: 'Your watchlist is empty', exact: true }).waitFor();
     await bob.getByText(/No alerts yet/).waitFor();
     await bob.goto(base + '/stocks/OUTAGE');
     await bob.getByText('Company news unavailable').waitFor();
