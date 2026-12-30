@@ -2,6 +2,7 @@
 
 import { SearchTrigger } from "@/components/SearchCommand";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { AlertEditor, AlertPanel } from "@/components/WatchlistAlerts";
 import WatchlistButton, { WatchlistRetry } from "@/components/WatchlistButton";
 import { WATCHLIST_TABLE_HEADER } from "@/lib/constants";
@@ -36,6 +37,24 @@ const WatchlistTable = ({ watchlist, alerts, empty, children }: WatchlistTablePr
     </div>
   );
 };
+
+function QuoteTime({ seconds, stale }: { seconds: number; stale: boolean }) {
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (stale) return;
+    // The first whole second beyond 15 minutes. No provider polling.
+    const delay = (seconds + 901) * 1000 - Date.now();
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, delay));
+    return () => window.clearTimeout(timer);
+  }, [seconds, stale]);
+  const iso = new Date(seconds * 1000).toISOString();
+  return (
+    <div className="text-xs text-gray-400 whitespace-normal">
+      <time dateTime={iso}>{iso.slice(0, 19).replace("T", " ")} UTC</time>
+      {(stale || expired) && <span className="text-amber-400"> · Stale</span>}
+    </div>
+  );
+}
 
 function Rows({ watchlist }: { watchlist: StockWithData[] }) {
 
@@ -86,9 +105,9 @@ function Rows({ watchlist }: { watchlist: StockWithData[] }) {
               </td>
               <td className="table-cell px-4 py-3">
                 {item.currentPrice !== undefined ? formatPrice(item.currentPrice, item.currency) : "Unavailable"}
-                {item.quoteStatus === 'stale' && item.quotedAt && (
-                  <div className="text-xs text-amber-400">Stale as of {new Date(item.quotedAt * 1000).toUTCString()}</div>
-                )}
+                {item.quotedAt && item.quoteStatus !== "unavailable" ? (
+                  <QuoteTime key={item.quotedAt} seconds={item.quotedAt} stale={item.quoteStatus === "stale"} />
+                ) : <div className="text-xs text-gray-400 whitespace-normal">Quote time unavailable</div>}
               </td>
               <td className="table-cell px-4 py-3">
                 <span className={getChangeColorClass(item.changePercent)}>

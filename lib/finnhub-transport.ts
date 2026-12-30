@@ -28,7 +28,7 @@ function classify(endpoint: Endpoint, symbol: string, data: unknown): FinnhubRes
     if (!Object.keys(data).length || (data.c === 0 && data.t === 0)) return empty;
     return typeof data.c === 'number' && Number.isFinite(data.c) && data.c > 0 &&
       typeof data.t === 'number' && Number.isSafeInteger(data.t) && data.t > 0 &&
-      data.t <= Date.now() / 1000 + 60 ? ok : malformed;
+      data.t <= Math.floor(Date.now() / 1000) ? ok : malformed;
   }
   if (endpoint === 'stock/profile2') {
     if (!isRecord(data)) return malformed;

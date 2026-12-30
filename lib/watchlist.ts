@@ -82,9 +82,9 @@ export function marketCapUsd(profile: unknown, symbol: string, currency?: string
 }
 
 export function parseQuote(value: unknown): Pick<StockWithData, 'quoteStatus' | 'quotedAt' | 'currentPrice' | 'previousClose' | 'changePercent'> {
-  const now = Date.now() / 1000;
+  const now = Math.floor(Date.now() / 1000);
   if (!isRecord(value) || typeof value.c !== 'number' || !Number.isFinite(value.c) || value.c <= 0 ||
-      typeof value.t !== 'number' || !Number.isSafeInteger(value.t) || value.t <= 0 || value.t > now + 60) {
+      typeof value.t !== 'number' || !Number.isSafeInteger(value.t) || value.t <= 0 || value.t > now) {
     return { quoteStatus: 'unavailable' };
   }
   return {

@@ -72,6 +72,7 @@ export async function testFinnhub({ load, fixture, logs }) {
       ['provider_error', () => Response.json({ error: payload, ...quote }), 1],
       ['malformed', () => new Response(payload), 1],
       ['malformed', () => Response.json({ c: payload, t: quote.t }), 1],
+      ['malformed', () => Response.json({ c: 100, t: Math.floor(Date.now() / 1000) + 30 }), 1],
     ]) {
       const before = calls;
       response = reply;

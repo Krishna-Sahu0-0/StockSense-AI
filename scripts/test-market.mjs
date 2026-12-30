@@ -25,12 +25,25 @@ export async function testMarket({ load, modules, fixture }) {
     modules['@/database/models/watchlist.model'] = { Watchlist: {
         find: () => ({ lean: async () => [{ symbol: 'AAPL' }, { symbol: 'XYZ' }] }),
     } };
+    const quoteClock = fakeClock(fixture);
+    const frozen = Math.floor(fixture.Date.now() / 1000);
+    const { parseQuote: atSnapshot } = await load('lib/watchlist.ts');
+    assert.equal(atSnapshot({ c: 42, t: frozen - 900 }).quoteStatus, 'available');
+    assert.equal(atSnapshot({ c: 42, t: frozen - 901 }).quoteStatus, 'stale');
+    for (const t of [undefined, 0, frozen + 1, frozen * 1000]) {
+        const rejected = atSnapshot({ c: 42, t });
+        assert.equal(rejected.quoteStatus, 'unavailable');
+        assert.equal(rejected.quotedAt, undefined);
+        assert.equal(rejected.currentPrice, undefined);
+    }
+    quoteClock.restore();
     const { parseQuote, getWatchlist } = await load('lib/watchlist.ts');
     assert.equal(parseQuote({ c: 42, t: now, pc: 40 }).previousClose, 40);
     for (const pc of [0, -1, NaN, Infinity, '40', undefined]) {
         assert.equal(parseQuote({ c: 42, t: now, pc }).previousClose, undefined);
     }
     const [apple, unknown] = await getWatchlist();
+    assert.equal(apple.quotedAt, now);
     assert.equal(apple.marketCap, '$1.42T');
     assert.equal(apple.peRatio, undefined);
     assert.equal(unknown.peRatio, '15.25');

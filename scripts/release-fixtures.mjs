@@ -558,6 +558,18 @@ export async function exerciseNotifications(page, base, db) {
     console.log('Notification dialog focus, dismissal, scroll, retry, direct close and all eight persisted choices passed');
 }
 
+async function checkWatchlistTime(page, symbol, stale) {
+    const row = page.locator('.watchlist-table tbody tr').filter({ has: page.getByRole('link', { name: symbol, exact: true }) });
+    const time = row.locator('time');
+    await time.waitFor();
+    const iso = await time.getAttribute('datetime');
+    const age = Date.now() - Date.parse(iso);
+    assert.ok(age >= 0 && (stale ? age >= 86400000 : age <= 900000));
+    assert.equal(await time.textContent(), iso.slice(0, 19).replace('T', ' ') + ' UTC');
+    assert.equal((await row.innerText()).includes('Stale'), stale);
+    assert.ok(await time.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+}
+
 export async function exerciseMembership(alice, bob, base, db) {
     const user = await db.collection('user').findOne({ email: 'alice@example.invalid' });
     const key = { userId: String(user._id), symbol: 'AAPL' };
@@ -596,6 +608,7 @@ export async function exerciseMembership(alice, bob, base, db) {
     await alice.goto(base + '/watchlist');
     const addAlert = button('Add alert for AAPL');
     await addAlert.waitFor();
+    await checkWatchlistTime(alice, 'AAPL', true);
     assert.ok(await addAlert.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
     await addAlert.click();
     const dialog = alice.getByRole('dialog');
@@ -763,6 +776,7 @@ export async function exerciseWatchlist(alice, bob, base) {
     assert.equal(await news.getByRole('link').count(), 1);
     assert.equal(await news.getByRole('link').getAttribute('href'), 'https://example.invalid/article');
     assert.doesNotMatch(await news.innerText(), /could not be loaded|unavailable|undefined|\]\(/i);
+    await checkWatchlistTime(alice, 'JPM', false);
     await alice.getByRole('button', { name: 'Add alert for JPM' }).click();
     await alice.getByRole('button', { name: 'Save alert' }).click();
     await alice.getByRole('button', { name: 'Pause' }).waitFor();
