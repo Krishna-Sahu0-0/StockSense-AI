@@ -588,6 +588,17 @@ classified. Zero denominators score zero and macro F1 averages all three
 class F1 scores. Keep synthetic checks, external baselines and measured
 model runs separate, recording the dataset, date, model and prompt for each run.
 
+### Read-only deployment check
+
+For an authorized Render check, save the current UTC ISO timestamp as `MARKET_CHECK_AT`
+immediately before building main. Only builds within 15 minutes of that timestamp can
+run the check. Clear the variable afterwards. In the build log look for `market.access`.
+The check uses the existing server token for three quotes (NVDA, AAPL, JPM) and
+two earnings queries (upcoming 30 days and a single symbol). It stops on 401 or 429,
+logs only status categories and never schedules work or sends mail. An older quote
+outside market hours is expected. Verify freshness again during an open session.
+An empty calendar does not confirm that usable events are available.
+
 ### Scheduled market alerts
 
 Leave `ALERT_SCHEDULE_ENABLED=false` until an authorized rollout. The four

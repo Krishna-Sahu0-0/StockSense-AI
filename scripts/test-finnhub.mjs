@@ -1,7 +1,38 @@
 import assert from 'node:assert/strict';
+import { marketAccess } from './check-market-access.mjs';
 import { probe } from './probe-finnhub.mjs';
 
 export async function testFinnhub({ load, fixture, logs }) {
+  const now = Date.now();
+  const settings = { RENDER: 'true', RENDER_GIT_BRANCH: 'main', FINNHUB_API_KEY: 'SENTINEL_KEY',
+    MARKET_CHECK_AT: new Date(now).toISOString() };
+  for (const extra of [{ RENDER: '' }, { GITHUB_ACTIONS: 'true' }, { RENDER_GIT_BRANCH: 'pr' },
+    { MARKET_CHECK_AT: '' }, { MARKET_CHECK_AT: new Date(now - 901000).toISOString() }]) {
+    assert.equal(await marketAccess({ ...settings, ...extra }, assert.fail, now), undefined);
+  }
+  let probes = 0;
+  const sample = await marketAccess(settings, async (url, options) => {
+    probes++;
+    assert.ok(!url.includes('SENTINEL'));
+    assert.equal(options.headers['X-Finnhub-Token'], settings.FINNHUB_API_KEY);
+    const params = new URL(url).searchParams;
+    if (url.includes('/quote?')) return Response.json({ c: 20,
+      t: Math.floor(now / 1000) - (params.get('symbol') === 'JPM' ? 901 : 30) });
+    const date = params.get('from');
+    if (params.has('symbol')) assert.equal(params.get('symbol'), 'AAPL');
+    return Response.json({ earningsCalendar: [{ symbol: 'AAPL', date, year: Number(date.slice(0, 4)), quarter: 1 }] });
+  }, now);
+  assert.equal(probes, 5);
+  assert.deepEqual(sample, { NVDA: 'within_15m', AAPL: 'within_15m', JPM: 'older_than_15m',
+    calendar: 'ok', company: 'matched' });
+  for (const status of [401, 429]) {
+    assert.deepEqual(await marketAccess(settings, async () => new Response('SENTINEL', { status }), now),
+      { NVDA: 'http_' + status });
+  }
+  const denied = await marketAccess(settings, async url => url.includes('/quote?') ? Response.json({}) :
+    url.includes('symbol=') ? new Response('SENTINEL', { status: 403 }) : Response.json({ earningsCalendar: [] }), now);
+  assert.equal(denied.calendar, 'empty');
+  assert.equal(denied.company, 'http_403');
   const original = { process: fixture.process, fetch: fixture.fetch };
   const env = { FINNHUB_API_KEY: '  ', NEXT_PUBLIC_FINNHUB_API_KEY: 'SENTINEL_PUBLIC' };
   fixture.process = { env };
