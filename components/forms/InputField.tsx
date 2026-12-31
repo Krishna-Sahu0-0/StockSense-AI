@@ -1,7 +1,6 @@
 import type { FieldValues } from 'react-hook-form';
 import {Label} from "@/components/ui/label";
 import {Input} from "@/components/ui/input";
-import {cn} from "@/lib/utils";
 
 const InputField = <T extends FieldValues>({ name, label, placeholder, type = "text", register, error, validation, disabled, value }: FormInputProps<T>) => {
     return (
@@ -15,10 +14,10 @@ const InputField = <T extends FieldValues>({ name, label, placeholder, type = "t
                 placeholder={placeholder}
                 disabled={disabled}
                 value={value}
-                className={cn('form-input', { 'opacity-50 cursor-not-allowed': disabled })}
+                className="h-12"
                 {...register(name, validation)}
             />
-            {error && <p className="text-sm text-red-500">{error.message}</p>}
+            {error && <p className="text-sm text-destructive">{error.message}</p>}
         </div>
     )
 }

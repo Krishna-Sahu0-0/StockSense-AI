@@ -51,6 +51,10 @@ export async function testMarket({ load, modules, fixture }) {
     assert.equal(unknown.marketCap, undefined);
     assert.equal(utils.formatChangePercent(apple.changePercent), '0.00%');
     assert.notEqual(utils.formatChangePercent(undefined), '0.00%');
+    assert.deepEqual([1, -1, 0, -0, undefined, NaN, Infinity].map(utils.getChangeColorClass), [
+        'text-gain', 'text-loss', 'text-flat', 'text-flat',
+        'text-muted-foreground', 'text-muted-foreground', 'text-muted-foreground',
+    ]);
     assert.equal(utils.formatPrice(42, 'USD'), '$42.00');
     assert.ok(!utils.formatPrice(42).includes('$'));
     assert.equal(parseQuote({ c: 42, t: now - 3600 }).quoteStatus, 'stale');

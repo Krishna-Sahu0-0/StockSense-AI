@@ -49,12 +49,12 @@ const CountrySelect = ({
                     variant='outline'
                     role='combobox'
                     aria-expanded={open}
-                    className='country-select-trigger'
+                    className='h-12 w-full justify-between text-base font-normal'
                 >
                     {value ? (
-                        <span className='flex items-center gap-2'>
+                        <span className='flex min-w-0 items-center gap-2'>
               <span>{getFlagEmoji(value)}</span>
-              <span>{countries.find((c) => c.value === value)?.label}</span>
+              <span className='truncate'>{countries.find((c) => c.value === value)?.label}</span>
             </span>
                     ) : (
                         'Select your country...'
@@ -63,19 +63,16 @@ const CountrySelect = ({
                 </Button>
             </PopoverTrigger>
             <PopoverContent
-                className='w-full p-0 bg-gray-800 border-gray-600'
+                className='w-[var(--radix-popover-trigger-width)] p-0'
                 align='start'
             >
-                <Command className='bg-gray-800 border-gray-600'>
-                    <CommandInput
-                        placeholder='Search countries...'
-                        className='country-select-input'
-                    />
-                    <CommandEmpty className='country-select-empty'>
+                <Command>
+                    <CommandInput placeholder='Search countries...' />
+                    <CommandEmpty className='text-muted-foreground'>
                         No country found.
                     </CommandEmpty>
-                    <CommandList className='max-h-60 bg-gray-800 scrollbar-hide-default'>
-                        <CommandGroup className='bg-gray-800'>
+                    <CommandList className='max-h-60 scrollbar-hide-default'>
+                        <CommandGroup>
                             {countries.map((country) => (
                                 <CommandItem
                                     key={country.value}
@@ -84,11 +81,11 @@ const CountrySelect = ({
                                         onChange(country.value);
                                         setOpen(false);
                                     }}
-                                    className='country-select-item'
+                                    className='cursor-pointer py-2'
                                 >
                                     <Check
                                         className={cn(
-                                            'mr-2 h-4 w-4 text-blue-500',
+                                            'mr-2 h-4 w-4 text-primary',
                                             value === country.value ? 'opacity-100' : 'opacity-0'
                                         )}
                                     />
@@ -128,8 +125,8 @@ export const CountrySelectField = ({
                     <CountrySelect value={field.value} onChange={field.onChange} />
                 )}
             />
-            {error && <p className='text-sm text-red-500'>{error.message}</p>}
-            <p className='text-xs text-gray-500'>
+            {error && <p className='text-sm text-destructive'>{error.message}</p>}
+            <p className='text-xs text-muted-foreground'>
                 Helps us show market data and news relevant to you.
             </p>
         </div>

@@ -24,15 +24,15 @@ const TradingViewWidget = ({ title, scriptUrl, config, height = 600, className, 
 
     return (
         <div className="w-full min-w-0" role="region" aria-label={title}>
-            {title && <h3 className="font-semibold text-2xl text-gray-100 mb-5">{title}</h3>}
+            {title && <h3 className="font-semibold text-2xl text-foreground mb-5">{title}</h3>}
             <div className={cn(className, fitPanel && 'stock-panel-embed', (failed || unresolved) && 'hidden')}
                 style={fitPanel ? { height } : undefined} ref={containerRef} />
-            {(failed || unresolved) && <p role="status" className="rounded-lg border border-gray-600 p-4">
+            {(failed || unresolved) && <p role="status" className="panel p-4">
                 {unresolved ? 'Exchange unconfirmed for ' + stock + '.' : 'TradingView widget unavailable.'}
             </p>}
             {(stock || failed) && <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
                 {qualified && <a href={`https://www.tradingview.com/symbols/${id.replace(':', '-')}/`}
-                    target="_blank" rel="noopener noreferrer" className="text-teal-400 underline">
+                    target="_blank" rel="noopener noreferrer" className="text-primary underline">
                     View {stock} on TradingView
                 </a>}
                 <button type="button" className="underline" aria-label={'Retry ' + title}

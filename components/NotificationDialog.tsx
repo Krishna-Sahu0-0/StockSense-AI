@@ -39,7 +39,7 @@ export default function NotificationDialog({ open, onOpenChange, restoreFocus }:
 }) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="block bg-gray-800 p-0 text-gray-200 sm:max-w-xl" onCloseAutoFocus={event => {
+            <DialogContent className="block p-0 sm:max-w-xl" onCloseAutoFocus={event => {
                 event.preventDefault();
                 restoreFocus();
             }}>

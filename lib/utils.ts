@@ -82,8 +82,9 @@ export const formatChangePercent = (changePercent?: number) => {
 };
 
 export const getChangeColorClass = (changePercent?: number) => {
-  if (!changePercent || !Number.isFinite(changePercent)) return 'text-gray-400';
-  return changePercent > 0 ? 'text-green-500' : 'text-red-500';
+  if (changePercent === undefined || !Number.isFinite(changePercent)) return 'text-muted-foreground';
+  if (changePercent === 0) return 'text-flat';
+  return changePercent > 0 ? 'text-gain' : 'text-loss';
 };
 
 export const formatPrice = (price: number, currency?: string) => {

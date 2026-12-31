@@ -49,9 +49,9 @@ function QuoteTime({ seconds, stale }: { seconds: number; stale: boolean }) {
   }, [seconds, stale]);
   const iso = new Date(seconds * 1000).toISOString();
   return (
-    <div className="text-xs text-gray-400 whitespace-normal">
+    <div className="text-xs text-muted-foreground whitespace-normal">
       <time dateTime={iso}>{iso.slice(0, 19).replace("T", " ")} UTC</time>
-      {(stale || expired) && <span className="text-amber-400"> · Stale</span>}
+      {(stale || expired) && <span className="text-warning"> · Stale</span>}
     </div>
   );
 }
@@ -64,33 +64,33 @@ function Rows({ watchlist }: { watchlist: StockWithData[] }) {
   };
 
   return (
-    <div className="watchlist-table overflow-x-auto">
-      <table className="min-w-full max-md:block divide-y divide-gray-700">
-        <thead className="bg-gray-800 max-md:sr-only">
-          <tr className="table-header-row">
+    <div className="watchlist-table">
+      <table className="min-w-full max-md:block divide-y">
+        <thead className="max-md:sr-only">
+          <tr>
             {WATCHLIST_TABLE_HEADER.map((header) => (
               <th
                 key={header}
                 scope="col"
-                className="table-header px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider"
+                className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider"
               >
                 {header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="max-md:block bg-gray-800 divide-y divide-gray-700">
+        <tbody className="max-md:block bg-card divide-y">
           {watchlist.map((item) => (
             <tr key={item.symbol} className="table-row max-md:grid max-md:grid-cols-2 max-md:items-center">
               <td className="table-cell px-4 py-3">
                 <div className="flex flex-col break-words">
                   <Link
                     href={`/stocks/${item.symbol}`}
-                    className="font-semibold text-gray-100 hover:text-blue-400"
+                    className="font-semibold text-foreground hover:text-primary-hover"
                   >
                     {item.company}
                   </Link>
-                  <span className="text-xs text-gray-500">
+                  <span className="text-xs text-muted-foreground">
                     Added {item.addedAt.toLocaleDateString("en-US", { timeZone: "UTC" })}
                   </span>
                 </div>
@@ -98,7 +98,7 @@ function Rows({ watchlist }: { watchlist: StockWithData[] }) {
               <td className="table-cell px-4 py-3">
                 <Link
                   href={`/stocks/${item.symbol}`}
-                  className="text-blue-500 hover:text-blue-400"
+                  className="text-primary hover:text-primary-hover"
                 >
                   {item.symbol}
                 </Link>
@@ -107,7 +107,7 @@ function Rows({ watchlist }: { watchlist: StockWithData[] }) {
                 {item.currentPrice !== undefined ? formatPrice(item.currentPrice, item.currency) : "Unavailable"}
                 {item.quotedAt && item.quoteStatus !== "unavailable" ? (
                   <QuoteTime key={item.quotedAt} seconds={item.quotedAt} stale={item.quoteStatus === "stale"} />
-                ) : <div className="text-xs text-gray-400 whitespace-normal">Quote time unavailable</div>}
+                ) : <div className="text-xs text-muted-foreground whitespace-normal">Quote time unavailable</div>}
               </td>
               <td className="table-cell px-4 py-3">
                 <span className={getChangeColorClass(item.changePercent)}>

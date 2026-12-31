@@ -15,10 +15,10 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
     }
 
     return (
-        <main className="min-h-screen text-gray-400">
+        <main className="min-h-screen">
             <Header user={user} admin={isAdmin(session.user.id)} />
 
-            <div className="container py-10">
+            <div className="workspace py-6 md:py-8">
                 {children}
             </div>
         </main>

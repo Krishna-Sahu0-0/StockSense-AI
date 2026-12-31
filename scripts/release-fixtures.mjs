@@ -132,6 +132,13 @@ async function exerciseDashboard(page, calls) {
     const jpm = table.getByRole('row', { name: /JPM/ });
     await jpm.getByText('$125.00B', { exact: true }).waitFor();
     await jpm.getByText('0.00%', { exact: true }).waitFor();
+    assert.deepEqual(await table.evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.backgroundColor, style.fontVariantNumeric, style.backdropFilter];
+    }), ['rgb(16, 27, 41)', 'tabular-nums', 'none']);
+    const color = cell => cell.evaluate(el => getComputedStyle(el).color);
+    assert.equal(await color(jpm.getByText('0.00%', { exact: true })), 'rgb(196, 212, 229)');
+    assert.equal(await color(table.getByText('-1.00%', { exact: true })), 'rgb(255, 132, 146)');
     await table.getByRole('row', { name: /AAPL/ }).getByText(/UTC.*Stale/).waitFor();
     assert.ok(calls.has('directory denied'));
     assert.equal(await table.locator('tbody tr').count(), 8);
@@ -249,6 +256,21 @@ export async function account(browser, base, name, subscribe, calls) {
     page.setDefaultTimeout(15000);
     await page.goto(base + '/sign-up');
     await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
+    if (calls) {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.getByRole('link', { name: 'StockSense AI' }).focus();
+        await page.keyboard.press('Tab');
+        assert.deepEqual(await page.locator('#fullName:focus-visible').evaluate(el => {
+            const style = getComputedStyle(el);
+            return [style.outlineStyle, style.outlineWidth, style.outlineColor, style.transitionDuration];
+        }), ['solid', '2px', 'rgb(83, 227, 194)', '0s']);
+        const submit = page.locator('form button[type="submit"]');
+        assert.deepEqual(await submit.evaluate(el => {
+            const style = getComputedStyle(el);
+            return [style.backgroundColor, style.color];
+        }), ['rgb(83, 227, 194)', 'rgb(8, 14, 23)']);
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
     await page.fill('#fullName', name);
     await page.fill('#email', name + '@example.invalid');
     await page.fill('#password', 'fixture-only-password');
@@ -620,6 +642,9 @@ export async function exerciseMembership(alice, bob, base, db) {
     assert.deepEqual(conflict.key, { releaseFixture: 1 });
     await button('Save alert').click();
     await dialog.getByRole('alert').filter({ hasText: /Change not found.*Reference [a-f0-9-]{36}/ }).waitFor();
+    // A completed read-back must release the editor even while the page refreshes.
+    await button('Save alert').and(dialog.locator('button:enabled')).waitFor();
+    assert.ok(await dialog.getByLabel('Threshold').isEnabled());
     assert.equal(await rules.countDocuments(key), 0);
     assert.equal(await dialog.getByLabel('Threshold').inputValue(), '4.5');
     await rules.dropIndex(conflict.name);

@@ -20,19 +20,19 @@ import { finnhub } from "@/lib/finnhub";
 
 async function Fundamentals({ symbol }: { symbol: string }) {
   const data = await insights(symbol, Date.now());
-  return <section className="rounded-xl border border-gray-600 p-4">
-    <h2 className="font-semibold text-white">Company data</h2>
+  return <section className="panel p-4">
+    <h2 className="font-semibold text-foreground">Company data</h2>
     <p className="mb-3 text-xs">Finnhub · Page rendered {new Date(data.renderedAt).toISOString()}
       {data.metricsFetchedAt && <><br />Metrics fetched {new Date(data.metricsFetchedAt).toISOString()}
         {' · Reporting time unavailable'}</>}</p>
     <dl className="space-y-3 text-sm">
-      <div><dt>Trailing P/E</dt><dd className="text-white">{data.pe ?? data.missing.metrics}</dd></div>
-      <div><dt>Quarterly current ratio</dt><dd className="text-white">{data.currentRatio ?? data.missing.metrics}</dd></div>
+      <div><dt>Trailing P/E</dt><dd className="text-foreground">{data.pe ?? data.missing.metrics}</dd></div>
+      <div><dt>Quarterly current ratio</dt><dd className="text-foreground">{data.currentRatio ?? data.missing.metrics}</dd></div>
       <div><dt>Latest SEC filing</dt><dd>{data.filing
         ? <a href={data.filing.url} className="underline" target="_blank" rel="noopener noreferrer">
             {data.filing.form} · {data.filing.date}</a> : data.missing.filings}</dd></div>
-      <div><dt>Analyst recommendations</dt><dd className="text-white">{data.analysts ?? data.missing.analysts}</dd></div>
-      <div><dt>Expected earnings · next 30 days (US Eastern)</dt><dd className="text-white">{data.earnings
+      <div><dt>Analyst recommendations</dt><dd className="text-foreground">{data.analysts ?? data.missing.analysts}</dd></div>
+      <div><dt>Expected earnings · next 30 days (US Eastern)</dt><dd className="text-foreground">{data.earnings
         ? data.earnings.date + " · Q" + data.earnings.quarter + " " + data.earnings.year : data.missing.earnings}</dd></div>
     </dl>
   </section>;
@@ -46,17 +46,17 @@ async function CompanyNews({ symbol }: { symbol: string }) {
     : news.companyStatus === 'rejected' ? 'No company headlines passed source and relevance checks.'
     : news.companyStatus === 'stale' ? 'Only older company headlines were returned.' : 'Company news unavailable';
   return (
-    <section className="rounded-xl border border-gray-600 p-4">
-      <h2 className="font-semibold text-white">Recent company news</h2>
+    <section className="panel p-4">
+      <h2 className="font-semibold text-foreground">Recent company news</h2>
       <p className="mb-2 text-xs">Finnhub · published times in UTC</p>
       {!articles.length && <p>{message}</p>}
-      {fallback && <h3 className="mt-4 font-semibold text-white">General market news · fallback</h3>}
+      {fallback && <h3 className="mt-4 font-semibold text-foreground">General market news · fallback</h3>}
       {news.articles.length > 0 && <ul className="space-y-3">{(fallback ? news.articles : articles).map(item =>
         <li key={item.id} className="text-sm">
-          <a className="text-white underline" href={item.url} target="_blank" rel="noopener noreferrer">{item.headline}</a>
+          <a className="text-foreground underline" href={item.url} target="_blank" rel="noopener noreferrer">{item.headline}</a>
           <p>{item.source} · {new Date(item.datetime * 1000).toISOString().slice(0, 16).replace('T', ' ')}</p>
         </li>)}</ul>}
-      <h2 className="mt-5 font-semibold text-white">Gemini news sentiment</h2>
+      <h2 className="mt-5 font-semibold text-foreground">Gemini news sentiment</h2>
       {articles.length ? <Suspense fallback={<p>Analyzing company news…</p>}>
         <Sentiment articles={articles} symbol={symbol} />
       </Suspense> : <p>Insufficient evidence · 0 company articles</p>}
@@ -73,7 +73,7 @@ async function Sentiment({ articles, symbol }: { articles: MarketNewsArticle[]; 
         <p className="mb-2 text-sm">Gemini could not score some articles. Try again in a minute.</p>}
       {company?.samples.some(({ reason }) => reason === 'quota') &&
         <p className="mb-2 text-sm">Gemini usage limit reached. News links are still available.</p>}
-      {company && <ul className="divide-y divide-gray-600">
+      {company && <ul className="divide-y">
         {company.samples.map(({ score, url, date, reason }) => (
           <li key={url} className="py-2 text-sm">
             <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">

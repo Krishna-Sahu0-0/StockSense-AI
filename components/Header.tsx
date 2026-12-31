@@ -6,9 +6,9 @@ import SearchCommand from "@/components/SearchCommand";
 const Header = ({ user, admin }: { user: User; admin: boolean }) => {
     return (
         <header className="sticky top-0 header">
-            <div className="container header-wrapper">
+            <div className="workspace header-wrapper">
                 <Link href="/" className="flex items-center gap-2">
-                    <span className="whitespace-nowrap text-lg font-bold text-white lg:text-2xl">StockSense <span className="text-teal-400">AI</span></span>
+                    <span className="whitespace-nowrap text-lg font-bold text-foreground lg:text-2xl">StockSense <span className="text-primary">AI</span></span>
                 </Link>
                 <SearchCommand />
                 <nav className="hidden sm:block">

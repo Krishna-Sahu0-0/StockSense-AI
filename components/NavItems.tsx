@@ -15,7 +15,7 @@ const NavItems = () => {
     }
 
     return (
-        <ul className="flex flex-col sm:flex-row p-2 gap-3 sm:gap-10 font-medium">
+        <ul className="flex flex-col sm:flex-row p-2 gap-3 sm:gap-6 lg:gap-10 font-medium">
             {NAV_ITEMS.map(({ href, label }) => {
                 if(href === '/search') return (
                     <li key="search-trigger">
@@ -24,8 +24,8 @@ const NavItems = () => {
                 )
 
                 return <li key={href}>
-                    <Link href={href} className={`hover:text-blue-500 transition-colors ${
-                        isActive(href) ? 'text-gray-100' : ''
+                    <Link href={href} className={`hover:text-primary transition-colors ${
+                        isActive(href) ? 'text-primary' : ''
                     }`}>
                         {label}
                     </Link>

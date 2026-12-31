@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition, type FormEvent } from "react";
+import { startTransition, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -25,7 +25,8 @@ const errors = {
 };
 
 function useMutation(symbol: string) {
-  const [pending, start] = useTransition();
+  // The route refresh can outlive a failed save and its read-back. Keep retry available then.
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const busy = useRef(false);
   const unresolved = useRef<(() => Promise<void>) | null>(null);
@@ -33,8 +34,9 @@ function useMutation(symbol: string) {
   function run(action: Mutation, message: string, matches: (rows: SavedRule[]) => boolean, done?: () => void) {
     if (busy.current || pending) return;
     busy.current = true;
+    setPending(true);
     setError("");
-    start(async () => {
+    startTransition(async () => {
       async function reconcile(reference = "") {
         try {
           const rows = await listAlerts(symbol);
@@ -72,6 +74,7 @@ function useMutation(symbol: string) {
         await reconcile();
       } finally {
         busy.current = false;
+        setPending(false);
       }
     });
   }
@@ -95,8 +98,8 @@ function reference(stock: StockWithData) {
     price(stock.currentPrice) + " / Previous close " + price(stock.previousClose);
 }
 
-const field = "grid gap-1.5 text-sm font-medium text-gray-200";
-const select = "h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 text-base";
+const field = "grid gap-2 text-sm font-medium text-foreground";
+const select = "h-11 w-full field px-3";
 
 export function AlertEditor({ stock, rule }: { stock: StockWithData; rule?: SavedRule }) {
   const [open, setOpen] = useState(false);
@@ -114,7 +117,7 @@ export function AlertEditor({ stock, rule }: { stock: StockWithData; rule?: Save
             <Plus size={15} aria-hidden /> Add alert
           </button>}
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto bg-gray-900 text-gray-100" showCloseButton={!mutation.pending}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto" showCloseButton={!mutation.pending}>
         <RuleForm stock={stock} initial={rule} mutation={mutation} close={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
@@ -149,7 +152,7 @@ function RuleForm({ stock, initial, mutation, close }: {
     <form className="grid min-w-0 gap-4" onSubmit={submit} onChange={() => setError("")}>
       <DialogHeader className="text-left">
         <DialogTitle className="pr-6 break-words">{original ? "Edit alert" : "Add alert"} for {stock.symbol}</DialogTitle>
-        <DialogDescription className="text-gray-400">{reference(stock)}</DialogDescription>
+        <DialogDescription className="text-muted-foreground">{reference(stock)}</DialogDescription>
       </DialogHeader>
       <fieldset disabled={pending} className="grid min-w-0 gap-4">
         <label className={field}>Rule
@@ -179,14 +182,14 @@ function RuleForm({ stock, initial, mutation, close }: {
             value={cooldown} onChange={event => setCooldown(event.target.value)} />
         </label>
       </fieldset>
-      <p className="rounded-lg bg-gray-800 p-3 text-sm text-blue-300 break-words" aria-live="polite">
+      <p className="rounded-lg bg-muted p-3 text-sm text-foreground break-words" aria-live="polite">
         {rule ? describe(rule, stock) : "Check your threshold and cooldown."}
         {original?.state === "paused" && " This alert will stay paused."}
       </p>
-      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <DialogFooter>
         <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>Cancel</Button></DialogClose>
-        <Button type="submit" disabled={pending} className="h-11 bg-blue-600 text-white hover:bg-blue-500">
+        <Button type="submit" disabled={pending} className="h-11">
           {pending ? "Saving..." : "Save alert"}
         </Button>
       </DialogFooter>
@@ -203,9 +206,9 @@ function DeleteRule({ rule, stock }: { rule: SavedRule; stock?: StockWithData })
       if (!pending) { setError(""); setOpen(value); }
     }}>
       <DialogTrigger asChild>
-        <Button ref={trigger} variant="ghost" className="h-10 px-2 text-red-400">Delete</Button>
+        <Button ref={trigger} variant="ghost" className="h-10 px-2 text-destructive">Delete</Button>
       </DialogTrigger>
-      <DialogContent className="bg-gray-900 text-gray-100" showCloseButton={false} onCloseAutoFocus={event => {
+      <DialogContent showCloseButton={false} onCloseAutoFocus={event => {
         if (!trigger.current?.isConnected) {
           event.preventDefault();
           document.getElementById("alerts-title")?.focus();
@@ -215,7 +218,7 @@ function DeleteRule({ rule, stock }: { rule: SavedRule; stock?: StockWithData })
           <DialogTitle>Delete {rule.symbol} alert?</DialogTitle>
           <DialogDescription>{describe(rule, stock)}. This cannot be undone.</DialogDescription>
         </DialogHeader>
-        {error && <p role="alert" className="text-red-400">{error}</p>}
+        {error && <p role="alert" className="text-destructive">{error}</p>}
         <DialogFooter>
           <DialogClose asChild><Button variant="outline" disabled={pending}>Cancel</Button></DialogClose>
           <Button variant="destructive" disabled={pending} onClick={() =>
@@ -233,12 +236,12 @@ function RuleRow({ rule, stock }: { rule: SavedRule; stock?: StockWithData }) {
   const { pending, error, run } = useMutation(rule.symbol);
   const active = rule.state === "active";
   return (
-    <li className="grid gap-2 border-t border-gray-600 py-4 text-sm break-words">
+    <li className="grid gap-2 border-t py-4 text-sm break-words">
       <div className="flex items-center justify-between gap-2">
-        <strong className="min-w-0 text-base text-gray-100">{rule.symbol}</strong>
-        <span className={active ? "text-teal-400" : "text-amber-300"}>{active ? "Active" : "Paused"}</span>
+        <strong className="min-w-0 text-base text-foreground">{rule.symbol}</strong>
+        <span className={active ? "text-primary" : "text-warning"}>{active ? "Active" : "Paused"}</span>
       </div>
-      <p className="text-gray-200">{describe(rule, stock)}</p>
+      <p className="text-foreground">{describe(rule, stock)}</p>
       <p>{rule.cooldownMinutes} min cooldown</p>
       <p>{stock ? reference(stock) : "Re-add this stock to edit or resume."}</p>
       <div className="flex flex-wrap gap-2">
@@ -251,7 +254,7 @@ function RuleRow({ rule, stock }: { rule: SavedRule; stock?: StockWithData }) {
         </Button>}
         <DeleteRule rule={rule} stock={stock} />
       </div>
-      {error && <p role="alert" className="text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-destructive">{error}</p>}
     </li>
   );
 }
@@ -262,8 +265,8 @@ export function AlertPanel({ alerts, stocks }: { alerts: WatchlistTableProps["al
   const bySymbol = new Map(stocks.map(stock => [stock.symbol, stock]));
   return (
     <section className="watchlist-card" aria-labelledby="alerts-title">
-      <h2 id="alerts-title" tabIndex={-1} className="flex items-center gap-2 text-lg font-semibold text-gray-100">
-        <Bell className="size-5 text-blue-400" aria-hidden /> Alerts
+      <h2 id="alerts-title" tabIndex={-1} className="flex items-center gap-2 text-lg font-semibold text-foreground">
+        <Bell className="size-5 text-primary" aria-hidden /> Alerts
       </h2>
       {!alerts ? (
         <div className="mt-3 space-y-2">

@@ -32,7 +32,7 @@ const WatchlistPage = async () => {
             viewBox="0 0 24 24"
             className="watchlist-star"
             fill="none"
-            stroke="#FACC15"
+            stroke="currentColor"
             strokeWidth="1.5"
           >
             <path
@@ -48,7 +48,7 @@ const WatchlistPage = async () => {
             them to follow price moves, news, and alerts in one place.
           </p>
 
-          <SearchTrigger className="blue-btn px-6 flex items-center justify-center">
+          <SearchTrigger className="action min-h-12 px-6 flex items-center justify-center">
             Browse stocks
           </SearchTrigger>
         </div>
@@ -60,9 +60,9 @@ const WatchlistPage = async () => {
       {symbols.length > 0 && (
         <div className="watchlist-card">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-lg font-semibold text-gray-100">Watchlist news</h2>
+            <h2 className="text-lg font-semibold text-foreground">Watchlist news</h2>
             {symbols.length > 0 && (
-              <span className="text-xs px-2 py-1 rounded-full bg-gray-700/80 text-gray-300 uppercase tracking-wide">
+              <span className="text-xs px-2 py-1 rounded-full bg-muted text-muted-foreground uppercase tracking-wide">
                 {symbols.length} symbol{symbols.length > 1 ? "s" : ""}
               </span>
             )}

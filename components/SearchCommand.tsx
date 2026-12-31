@@ -64,10 +64,10 @@ function StockSearch({ close, restoreFocus }: { close: () => void; restoreFocus:
 
   return (
     <CommandDialog open onOpenChange={open => { if (!open) close() }} title="Search stocks"
-      description="Search by company name or ticker." className="search-dialog"
+      description="Search by company name or ticker." className="max-h-[calc(100dvh-2rem)] lg:max-w-3xl"
       onCloseAutoFocus={event => { event.preventDefault(); restoreFocus() }}>
       <div className="search-field">
-        <CommandInput ref={input} value={term} onValueChange={setTerm} placeholder="Search stocks..." className="search-input" />
+        <CommandInput ref={input} value={term} onValueChange={setTerm} placeholder="Search stocks..." className="mr-8 pr-8" />
         {result === undefined && <Loader2 className="search-loader" />}
       </div>
       {result?.status === "signed_out" && (
@@ -84,7 +84,7 @@ function StockSearch({ close, restoreFocus }: { close: () => void; restoreFocus:
             onClick={() => { input.current?.focus(); retry() }}>Retry search</button>
         </div>
       )}
-      <CommandList className="search-list">
+      <CommandList className="max-h-[min(25rem,60dvh)]">
         {result === undefined || (result?.status === "results" && !stocks.length) ? (
           <div role="status" className="search-list-indicator">
             {result === undefined ? "Loading stocks..." : "No results found"}
@@ -93,14 +93,14 @@ function StockSearch({ close, restoreFocus }: { close: () => void; restoreFocus:
           <>
             <div className="search-count">{outage ? "Known stock matches" : query ? "Search results" : "Popular stocks"} ({stocks.length})</div>
             {stocks.map(stock => (
-              <CommandItem key={stock.symbol} value={stock.symbol} className="search-item search-item-link" onSelect={() => {
+              <CommandItem key={stock.symbol} value={stock.symbol} className="cursor-pointer gap-3" onSelect={() => {
                 close()
                 router.push("/stocks/" + stock.symbol)
               }}>
-                <TrendingUp className="h-4 w-4 text-gray-500" />
+                <TrendingUp className="h-4 w-4 text-muted-foreground" />
                 <div className="flex-1">
                   <div className="search-item-name">{stock.name}</div>
-                  <div className="text-sm text-gray-500">
+                  <div className="text-sm text-muted-foreground">
                     {stock.symbol} | {stock.exchange} | {stock.type}
                   </div>
                 </div>

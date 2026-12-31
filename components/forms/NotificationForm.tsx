@@ -44,11 +44,11 @@ export default function NotificationForm({ initial, refreshAfterSave }: {
         }}>
             <fieldset disabled={saving}>
                 <NotificationFields initial={initial} />
-                <button type="submit" className="blue-btn mt-6 w-full">
+                <button type="submit" className="action min-h-12 mt-6 w-full">
                     {saving ? 'Saving…' : failed ? 'Retry saving preferences' : 'Save preferences'}
                 </button>
             </fieldset>
-            {failed && <p role="alert" className="mt-2 text-sm text-red-400">
+            {failed && <p role="alert" className="mt-2 text-sm text-destructive">
                 Could not save preferences. Please try again.
             </p>}
         </form>

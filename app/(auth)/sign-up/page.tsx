@@ -125,7 +125,7 @@ const SignUp = () => {
 
                 <NotificationFields register={register} />
 
-                <Button type="submit" disabled={isSubmitting} className="blue-btn w-full mt-5">
+                <Button type="submit" disabled={isSubmitting} className="h-12 w-full mt-5 text-base">
                     {isSubmitting ? 'Creating Account' : 'Start Your Investing Journey'}
                 </Button>
 

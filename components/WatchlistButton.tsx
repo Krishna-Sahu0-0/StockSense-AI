@@ -19,7 +19,7 @@ export function WatchlistRetry({ message }: { message: string }) {
   const [pending, start] = useTransition();
   return <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
     {message}
-    <button type="button" className="text-teal-400 underline" disabled={pending}
+    <button type="button" className="text-primary underline" disabled={pending}
       onClick={() => start(() => router.refresh())}>{pending ? "Refreshing…" : "Retry"}</button>
   </div>;
 }
@@ -85,10 +85,10 @@ const WatchlistButton = ({
         {isPending || failed ? <span className="text-sm">{label}</span> : <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 24 24"
-          fill={added ? "#3B82F6" : "none"}
-          stroke="#3B82F6"
+          fill={added ? "currentColor" : "none"}
+          stroke="currentColor"
           strokeWidth="1.5"
-          className="watchlist-star"
+          className="size-5"
         >
           <path
             strokeLinecap="round"

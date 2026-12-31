@@ -25,39 +25,39 @@ export default function MarketTable({ rows }: { rows: MarketRow[] }) {
     const visible = rows.filter(row => matchesMarket(row, selectedIndustry, movement, size));
     function filter(label: string, choices: string[], value: string, update: (value: string) => void) {
         return <label className="flex flex-col gap-1 text-sm">{label}
-            <select className="rounded-md border border-gray-600 bg-gray-800 p-2 text-white"
+            <select className="field p-2"
                 value={value} onChange={event => update(event.target.value)}>
                 <option value="">All</option>
                 {choices.map(choice => <option key={choice}>{choice}</option>)}
             </select>
         </label>;
     }
-    return <section className="min-w-0 w-full rounded-xl border border-gray-600 p-5">
-        <h2 className="text-xl font-semibold text-white">Selected US stocks</h2>
+    return <section className="min-w-0 w-full panel p-4 md:p-5">
+        <h2 className="text-xl font-semibold text-foreground">Selected US stocks</h2>
         <p className="mt-1 text-sm">Finnhub · {rows.map(row => row.symbol).join(', ')} · USD capitalization</p>
         {missing && <div className="mt-3 flex flex-wrap items-center gap-3 text-sm" role="status">
             <span>{unavailable ? 'Market data is temporarily unavailable.' : 'Some market data is unavailable.'}</span>
-            <button type="button" className="text-teal-400 underline disabled:opacity-70"
+            <button type="button" className="text-primary underline disabled:opacity-70"
                 disabled={pending || cooldown} onClick={() => {
                     setCooldown(true);
                     startTransition(() => router.refresh());
                 }}>{pending ? 'Refreshing…' : cooldown ? 'Retry available shortly' : 'Retry market data'}</button>
         </div>}
-        <div className="my-4 flex flex-wrap items-end gap-4">
+        <div className="my-4 flex flex-wrap items-end gap-3">
             {filter('Industry', industries, selectedIndustry, setIndustry)}
             {filter('Daily move', ['Up', 'Flat', 'Down'], movement, setMovement)}
             {filter('Market cap', ['Under $100B', '$100B to < $1T', '$1T+'], size, setSize)}
             <span role="status">{visible.length} of {rows.length}</span>
         </div>
-        <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm">
+        <div className="overflow-x-auto rounded-md"><table className="w-full whitespace-nowrap text-left text-sm">
             <thead><tr>{['Stock', 'Industry', 'Daily move', 'Market cap', 'Quote time (UTC)'].map(title =>
-                <th key={title} className="py-2 pr-5">{title}</th>)}</tr></thead>
-            <tbody>{visible.map(row => <tr key={row.symbol} className="border-t border-gray-700">
-                <th className="py-3 pr-5"><Link className="text-white underline" href={'/stocks/' + row.symbol}>{row.symbol}</Link></th>
-                <td className="pr-5">{row.industry ?? 'Unavailable'}</td>
-                <td className={getChangeColorClass(row.change)}>{row.change === undefined ? 'Unavailable' : formatChangePercent(row.change)}</td>
-                <td className="pr-5">{row.cap ? formatMarketCapValue(row.cap) : 'Unavailable'}</td>
-                <td>{row.quotedAt ? new Date(row.quotedAt * 1000).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : 'Unavailable'}
+                <th key={title} className="px-3 py-2 font-medium">{title}</th>)}</tr></thead>
+            <tbody>{visible.map(row => <tr key={row.symbol} className="border-t">
+                <th className="px-3 py-3"><Link className="text-foreground underline decoration-input underline-offset-4 hover:text-primary" href={'/stocks/' + row.symbol}>{row.symbol}</Link></th>
+                <td className="px-3">{row.industry ?? 'Unavailable'}</td>
+                <td className={'px-3 ' + getChangeColorClass(row.change)}>{row.change === undefined ? 'Unavailable' : formatChangePercent(row.change)}</td>
+                <td className="px-3">{row.cap ? formatMarketCapValue(row.cap) : 'Unavailable'}</td>
+                <td className="px-3 text-muted-foreground">{row.quotedAt ? new Date(row.quotedAt * 1000).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : 'Unavailable'}
                     {row.stale && ' · Stale'}</td>
             </tr>)}</tbody>
         </table></div>

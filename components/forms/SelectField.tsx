@@ -21,17 +21,17 @@ const SelectField = ({ name, label, placeholder, options, control, error, requir
                 }}
                 render={({ field }) => (
                     <Select value={field.value} onValueChange={field.onChange}>
-                        <SelectTrigger className="select-trigger">
+                        <SelectTrigger className="w-full data-[size=default]:h-12">
                             <SelectValue placeholder={placeholder} />
                         </SelectTrigger>
-                        <SelectContent className="bg-gray-800 border-gray-600 text-white">
+                        <SelectContent>
                             {options.map((option) => (
-                                <SelectItem value={option.value} key={option.value} className="focus:bg-gray-600 focus:text-white">
+                                <SelectItem value={option.value} key={option.value}>
                                     {option.label}
                                 </SelectItem>
                             ))}
                         </SelectContent>
-                        {error && <p className="text-sm text-red-500">{error.message}</p>}
+                        {error && <p className="text-sm text-destructive">{error.message}</p>}
                     </Select>
                 )}
             />

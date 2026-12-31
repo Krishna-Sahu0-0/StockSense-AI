@@ -8,7 +8,7 @@ const WatchlistNews = ({ news }: WatchlistNewsProps) => {
       empty: 'No recent stories were found.',
       rejected: 'No stories passed source and relevance checks.',
     };
-    return <p className="text-sm text-gray-400">{message[news.status]}</p>;
+    return <p className="text-sm text-muted-foreground">{message[news.status]}</p>;
   }
 
   return (
@@ -34,7 +34,7 @@ const WatchlistNews = ({ news }: WatchlistNewsProps) => {
               {formatTimeAgo(article.datetime)}
             </time>
             {article.source && (
-              <span className="ml-auto text-xs text-gray-500">
+              <span className="ml-auto text-xs text-muted-foreground">
                 {article.source}
               </span>
             )}

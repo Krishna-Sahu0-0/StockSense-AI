@@ -16,13 +16,13 @@ export default function NotificationFields({ register, initial }: Props) {
         <fieldset className="space-y-3">
             <legend className="form-label">Email updates (optional)</legend>
             {options.map(([name, label]) => (
-                <label key={name} className="flex cursor-pointer items-center gap-3 text-sm text-gray-200">
-                    <input type="checkbox" className="size-4 accent-blue-500" defaultChecked={initial?.[name]}
+                <label key={name} className="flex cursor-pointer items-center gap-3 text-sm text-foreground">
+                    <input type="checkbox" className="size-4 accent-primary" defaultChecked={initial?.[name]}
                         {...(register ? register(name) : { name })} />
                     {label}
                 </label>
             ))}
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-muted-foreground">
                 Stock alerts email you about crossings observed during scheduled market checks.
                 Earnings reminders cover watchlisted companies one calendar day ahead in US Eastern time when enabled.
             </p>

@@ -11,7 +11,7 @@ export default function AdminForm({ children, operation, version, label }: {
         <input type="hidden" name="operation" value={operation} />
         <input type="hidden" name="version" value={version} />
         {children}
-        <button className="blue-btn px-4" disabled={pending}>{pending ? 'Saving…' : label}</button>
+        <button className="action min-h-12 px-4" disabled={pending}>{pending ? 'Saving…' : label}</button>
         <p role="status" className="text-sm">{message}</p>
     </form>;
 }
