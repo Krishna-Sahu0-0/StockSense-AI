@@ -35,6 +35,7 @@ declare global {
         label: string;
         placeholder: string;
         type?: string;
+        autoComplete?: 'current-password' | 'new-password';
         register: UseFormRegister<T>;
         error?: FieldError;
         validation?: RegisterOptions<T, FieldPath<T>>;

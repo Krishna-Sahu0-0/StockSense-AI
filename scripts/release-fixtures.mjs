@@ -263,6 +263,33 @@ async function checkBrand(page, href, size) {
     assert.equal(await mark.evaluate(el => el.hasAttribute('id') || !!el.querySelector('[id], image, title')), false);
 }
 
+async function exercisePassword(page, autocomplete) {
+    const input = page.locator('#password');
+    const original = await input.elementHandle();
+    const show = page.getByRole('button', { name: 'Show password', exact: true });
+    const hide = page.getByRole('button', { name: 'Hide password', exact: true });
+    assert.equal(await page.locator('form button[aria-label$="password"]').count(), 1);
+    assert.equal(await show.getAttribute('type'), 'button');
+    assert.equal(await input.getAttribute('type'), 'password');
+    assert.equal(await input.getAttribute('autocomplete'), autocomplete);
+    await input.fill('fixture-only-');
+    await input.evaluate(el => el.setSelectionRange(2, 6));
+    await show.click();
+    assert.ok(await input.evaluate((el, initial) =>
+        el === initial && el === document.activeElement && el.type === 'text' &&
+        el.selectionStart === 2 && el.selectionEnd === 6, original));
+    await hide.click();
+    await input.press('Tab');
+    await show.and(page.locator(':focus-visible')).waitFor();
+    await page.keyboard.press('Space');
+    await hide.and(page.locator(':focus-visible')).waitFor();
+    await page.keyboard.press('Enter');
+    assert.equal(await input.getAttribute('type'), 'password');
+    await input.press('End');
+    await page.keyboard.type('password');
+    assert.ok(await input.evaluate(el => el.name === 'password' && el.value === 'fixture-only-password'));
+}
+
 export async function account(browser, base, name, subscribe, calls) {
     const page = await browser.newPage();
     await page.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.abort());
@@ -295,7 +322,7 @@ export async function account(browser, base, name, subscribe, calls) {
     }
     await page.fill('#fullName', name);
     await page.fill('#email', name + '@example.invalid');
-    await page.fill('#password', 'fixture-only-password');
+    await exercisePassword(page, 'new-password');
     if (calls) {
         const country = page.getByRole('combobox', { name: 'Country', exact: true });
         await country.press('Enter');
@@ -864,7 +891,7 @@ export async function exerciseSessions(page, base, db) {
         await page.waitForURL(base + '/sign-in');
         await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
         await page.fill('#email', email);
-        await page.fill('#password', 'fixture-only-password');
+        await exercisePassword(page, 'current-password');
         await page.getByRole('button', { name: 'Sign In', exact: true }).click();
         await page.waitForURL(base + '/');
         await page.reload();

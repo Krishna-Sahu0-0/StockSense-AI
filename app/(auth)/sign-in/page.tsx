@@ -58,6 +58,7 @@ const SignIn = () => {
                     label="Password"
                     placeholder="Enter your password"
                     type="password"
+                    autoComplete="current-password"
                     register={register}
                     error={errors.password}
                     validation={{ required: 'Password is required', minLength: 8 }}
