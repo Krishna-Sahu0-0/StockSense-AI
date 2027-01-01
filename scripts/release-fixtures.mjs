@@ -274,6 +274,20 @@ export async function account(browser, base, name, subscribe, calls) {
     await page.fill('#fullName', name);
     await page.fill('#email', name + '@example.invalid');
     await page.fill('#password', 'fixture-only-password');
+    if (calls) {
+        const country = page.getByRole('combobox', { name: 'Country', exact: true });
+        await country.press('Enter');
+        await page.getByRole('combobox', { name: 'Search countries' }).waitFor();
+        await page.keyboard.press('Escape');
+        await country.and(page.locator(':focus-visible')).waitFor();
+        for (const name of ['Investment Goals', 'Risk Tolerance', 'Preferred Industry']) {
+            const trigger = page.getByRole('combobox', { name, exact: true });
+            await trigger.press('Enter');
+            await page.getByRole('listbox').waitFor();
+            await page.keyboard.press('Escape');
+            await trigger.and(page.locator(':focus-visible')).waitFor();
+        }
+    }
     if (subscribe) {
         for (const field of ['dailyNews', 'earnings', 'alerts']) await page.check('input[name="' + field + '"]');
     }

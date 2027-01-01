@@ -22,9 +22,11 @@ import { cn } from '@/lib/utils';
 import countryList from 'react-select-country-list';
 
 const CountrySelect = ({
+                           id,
                            value,
                            onChange,
                        }: {
+    id: string;
     value: string;
     onChange: (value: string) => void;
 }) => {
@@ -46,6 +48,7 @@ const CountrySelect = ({
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
                 <Button
+                    id={id}
                     variant='outline'
                     role='combobox'
                     aria-expanded={open}
@@ -66,7 +69,7 @@ const CountrySelect = ({
                 className='w-[var(--radix-popover-trigger-width)] p-0'
                 align='start'
             >
-                <Command>
+                <Command label="Search countries">
                     <CommandInput placeholder='Search countries...' />
                     <CommandEmpty className='text-muted-foreground'>
                         No country found.
@@ -122,7 +125,7 @@ export const CountrySelectField = ({
                     required: required ? `Please select ${label.toLowerCase()}` : false,
                 }}
                 render={({ field }) => (
-                    <CountrySelect value={field.value} onChange={field.onChange} />
+                    <CountrySelect id={name} value={field.value} onChange={field.onChange} />
                 )}
             />
             {error && <p className='text-sm text-destructive'>{error.message}</p>}

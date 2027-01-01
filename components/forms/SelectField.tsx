@@ -21,7 +21,7 @@ const SelectField = ({ name, label, placeholder, options, control, error, requir
                 }}
                 render={({ field }) => (
                     <Select value={field.value} onValueChange={field.onChange}>
-                        <SelectTrigger className="w-full data-[size=default]:h-12">
+                        <SelectTrigger id={name} className="w-full data-[size=default]:h-12">
                             <SelectValue placeholder={placeholder} />
                         </SelectTrigger>
                         <SelectContent>

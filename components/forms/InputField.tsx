@@ -11,13 +11,15 @@ const InputField = <T extends FieldValues>({ name, label, placeholder, type = "t
             <Input
                 type={type}
                 id={name}
+                aria-invalid={!!error}
+                aria-describedby={error?.message ? `${name}-error` : undefined}
                 placeholder={placeholder}
                 disabled={disabled}
                 value={value}
                 className="h-12"
                 {...register(name, validation)}
             />
-            {error && <p className="text-sm text-destructive">{error.message}</p>}
+            {error?.message && <p id={`${name}-error`} className="text-sm text-destructive">{error.message}</p>}
         </div>
     )
 }

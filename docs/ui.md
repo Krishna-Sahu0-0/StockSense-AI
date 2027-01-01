@@ -28,7 +28,9 @@ Production Chrome at 1440 × 960, isolated release fixtures, external traffic bl
 | --- | ---: | ---: | ---: | ---: |
 | `0fbe7d5` `/sign-in` | 13,515 | 73,813 | 468,871 (11 files) | 141 kB |
 | `0fbe7d5` `/` | 25,326 | 73,813 | 568,239 (15 files) | 119 kB |
-| UI 01 `/sign-in` | 12,239 | 52,168 | 467,854 (11 files) | 141 kB |
-| UI 01 `/` | 25,663 | 52,168 | 567,659 (15 files) | 119 kB |
+| UI 01 `/sign-in` | 12,894 | 52,209 | 599,702 (15 files) | 140 kB |
+| UI 01 `/` | 25,887 | 52,209 | 567,461 (14 files) | 119 kB |
 
 Browser bytes are decoded. Both routes request the document, one global stylesheet, Next runtime, layout and page chunks, and `/icon.svg`. Separate prefetches include signup, watchlist and eight stock routes. The dashboard attempts async TradingView market overview and heatmap scripts. Blocked embeds contribute no payload here.
+
+The UI 01 sign-in capture also loaded the `(root)` layout and four shared chunks. These account for 131,915 bytes. Compare network totals separately from Next's first-load estimate because the chunks requested by network idle varied between builds.
