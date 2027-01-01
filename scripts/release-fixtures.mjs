@@ -250,6 +250,19 @@ async function exerciseQuotes(page, calls) {
     console.log('Grouped quotes passed. Extra fetches: Financial 4, scroll 0, retry 1, Technology 3, Services 2, revisit 0');
 }
 
+async function checkBrand(page, href, size) {
+    const link = page.getByRole('link', { name: 'StockSense AI', exact: true });
+    assert.equal(await link.count(), 1);
+    assert.equal(await link.getAttribute('href'), href);
+    const mark = link.locator('svg');
+    assert.equal(await mark.getAttribute('aria-hidden'), 'true');
+    assert.deepEqual(await mark.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return [box.width, box.height, el.querySelectorAll('rect').length];
+    }), [size, size, 6]);
+    assert.equal(await mark.evaluate(el => el.hasAttribute('id') || !!el.querySelector('[id], image, title')), false);
+}
+
 export async function account(browser, base, name, subscribe, calls) {
     const page = await browser.newPage();
     await page.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.abort());
@@ -257,6 +270,15 @@ export async function account(browser, base, name, subscribe, calls) {
     await page.goto(base + '/sign-up');
     await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
     if (calls) {
+        await checkBrand(page, '/sign-in', 40);
+        assert.ok(await page.locator('aside svg[aria-hidden="true"][width="160"]').isVisible());
+        const icon = await page.locator('link[rel="icon"][type="image/svg+xml"]').evaluate(async link => {
+            const image = new Image();
+            image.src = link.href;
+            await image.decode();
+            return new URL(image.src).pathname;
+        });
+        assert.equal(icon, '/icon.svg');
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.getByRole('link', { name: 'StockSense AI' }).focus();
         await page.keyboard.press('Tab');
@@ -296,6 +318,7 @@ export async function account(browser, base, name, subscribe, calls) {
     if (calls) await exerciseDashboard(page, calls);
     await page.reload();
     await page.getByRole('heading', { name: 'Market dashboard' }).waitFor();
+    if (calls) await checkBrand(page, '/', 32);
     await page.goto(base + '/admin');
     await page.getByText(/could not be found/i).waitFor();
     assert.equal(await page.getByText('Dashboard catalog').count(), 0);

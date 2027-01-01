@@ -26,6 +26,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--foreground);
   --color-primary: var(--primary);
+  --color-brand-teal: var(--brand-teal);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-border: var(--border);
@@ -48,6 +49,7 @@
   --muted-foreground: #455a70;
   --accent: #dfebf1;
   --primary: #006550;
+  --brand-teal: #09453f;
   --primary-hover: #004f40;
   --primary-foreground: #ffffff;
   --border: #cbd9e4;
@@ -67,6 +69,7 @@
   --muted-foreground: #a4b5c9;
   --accent: #203247;
   --primary: #53e3c2;
+  --brand-teal: #149d90;
   --primary-hover: #82efd6;
   --primary-foreground: #080e17;
   --border: #283b50;
@@ -155,7 +158,7 @@
     @apply mx-auto flex h-dvh max-w-workspace flex-col overflow-hidden lg:flex-row;
   }
   .auth-logo {
-    @apply mb-8 pt-6 lg:mb-12 lg:pt-8;
+    @apply mt-6 mb-8 w-fit lg:mt-8 lg:mb-12;
   }
   .auth-left-section {
     @apply flex w-full flex-col overflow-y-auto px-6 lg:w-[45%] lg:px-16;
