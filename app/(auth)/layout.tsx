@@ -10,22 +10,34 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
 
     return (
         <main className="auth-layout">
-            <section className="auth-left-section scrollbar-hide-default">
+            <section className="auth-left-section">
                 <Link href="/sign-in" className="auth-logo flex rounded-sm">
                     <StockSenseWordmark variant="auth" />
                 </Link>
 
-                <div className="pb-6 lg:pb-8 flex-1">{children}</div>
+                {children}
             </section>
 
-            <aside className="hidden lg:flex flex-1 flex-col justify-center-safe gap-8 overflow-y-auto bg-card px-16 py-8">
+            <aside aria-hidden="true" className="auth-art">
+                <svg viewBox="-320 -320 640 640" fill="none" stroke="currentColor" className="absolute w-full text-primary/20">
+                    <circle r="128" />
+                    <circle r="162" strokeDasharray="1 7" strokeWidth="3" />
+                    <circle r="256" opacity=".4" />
+                    {[0, 180].map(angle => (
+                        <g key={angle} transform={`rotate(${angle})`}>
+                            <path d="M-296 0H-128M0-296V-128" strokeDasharray="4 8" />
+                            <path d="M-6-256H6M-256-6V6" strokeWidth="2" />
+                            <g transform="translate(-240 -56)">
+                                <path d="M0-32v60M36-84V16M72-124v68M108-172v84" />
+                                <rect x="-8" y="-16" width="16" height="32" rx="3" />
+                                <rect x="28" y="-64" width="16" height="56" rx="3" fill="currentColor" />
+                                <rect x="64" y="-104" width="16" height="36" rx="3" />
+                                <rect x="100" y="-152" width="16" height="44" rx="3" fill="currentColor" />
+                            </g>
+                        </g>
+                    ))}
+                </svg>
                 <StockSenseMark size={160} />
-                <h2 className="text-4xl font-semibold text-foreground">Follow your companies</h2>
-                <ul className="space-y-6 text-lg text-muted-foreground">
-                    <li className="border-l-2 border-primary pl-4">Compare price moves and market capitalization.</li>
-                    <li className="border-l-2 border-primary pl-4">Read company news alongside AI sentiment and source excerpts.</li>
-                    <li className="border-l-2 border-primary pl-4">Choose which watchlist updates reach your inbox.</li>
-                </ul>
             </aside>
         </main>
     )

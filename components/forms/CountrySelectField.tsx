@@ -49,6 +49,8 @@ const CountrySelect = ({
             <PopoverTrigger asChild>
                 <Button
                     id={id}
+                    type="button"
+                    aria-describedby={`${id}-help`}
                     variant='outline'
                     role='combobox'
                     aria-expanded={open}
@@ -66,6 +68,7 @@ const CountrySelect = ({
                 </Button>
             </PopoverTrigger>
             <PopoverContent
+                collisionPadding={8}
                 className='w-[var(--radix-popover-trigger-width)] p-0'
                 align='start'
             >
@@ -74,7 +77,7 @@ const CountrySelect = ({
                     <CommandEmpty className='text-muted-foreground'>
                         No country found.
                     </CommandEmpty>
-                    <CommandList className='max-h-60 scrollbar-hide-default'>
+                    <CommandList className='max-h-[min(15rem,calc(var(--radix-popover-content-available-height)-3.25rem))] overscroll-contain'>
                         <CommandGroup>
                             {countries.map((country) => (
                                 <CommandItem
@@ -84,7 +87,7 @@ const CountrySelect = ({
                                         onChange(country.value);
                                         setOpen(false);
                                     }}
-                                    className='cursor-pointer py-2'
+                                    className='min-h-11 cursor-pointer py-2'
                                 >
                                     <Check
                                         className={cn(
@@ -92,10 +95,10 @@ const CountrySelect = ({
                                             value === country.value ? 'opacity-100' : 'opacity-0'
                                         )}
                                     />
-                                    <span className='flex items-center gap-2'>
-                    <span>{getFlagEmoji(country.value)}</span>
-                    <span>{country.label}</span>
-                  </span>
+                                    <span className='flex min-w-0 items-center gap-2'>
+                                        <span>{getFlagEmoji(country.value)}</span>
+                                        <span className="wrap-anywhere">{country.label}</span>
+                                    </span>
                                 </CommandItem>
                             ))}
                         </CommandGroup>
@@ -128,9 +131,9 @@ export const CountrySelectField = ({
                     <CountrySelect id={name} value={field.value} onChange={field.onChange} />
                 )}
             />
-            {error && <p className='text-sm text-destructive'>{error.message}</p>}
-            <p className='text-xs text-muted-foreground'>
-                Helps us show market data and news relevant to you.
+            {error && <p role="alert" className='text-sm text-destructive'>{error.message}</p>}
+            <p id={`${name}-help`} className='text-sm text-muted-foreground'>
+                Used to tailor market data and news.
             </p>
         </div>
     );

@@ -290,10 +290,41 @@ async function exercisePassword(page, autocomplete) {
     assert.ok(await input.evaluate(el => el.name === 'password' && el.value === 'fixture-only-password'));
 }
 
+async function checkAccountForms(page, base) {
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(base + '/sign-in');
+    await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
+    const submit = page.locator('form button[type="submit"]');
+    await submit.click();
+    await page.locator('#email-error').waitFor();
+    await page.locator('#password-error').waitFor();
+    await page.fill('#email', 'missing@example.invalid');
+    await page.fill('#password', 'fixture-only-password');
+    await submit.click();
+    await page.getByRole('alert').filter({ hasText: 'Could not sign in. Check your email and password and try again.' }).waitFor();
+    assert.equal(await page.inputValue('#email'), 'missing@example.invalid');
+    assert.ok(await page.locator('#password').evaluate(el => el.value === 'fixture-only-password'));
+    assert.ok(await submit.isEnabled());
+    await page.getByRole('link', { name: 'Create account' }).click();
+    await page.fill('#fullName', 'Long fixture name '.repeat(5));
+    assert.equal(await page.getByRole('heading').count(), 1);
+    assert.ok(await page.locator('aside').isHidden());
+    assert.ok(await page.locator('form input:not([type=checkbox])').evaluateAll(inputs =>
+        inputs.every(input => getComputedStyle(input).fontSize === '16px')));
+    await page.locator('#country').click();
+    await page.getByRole('combobox', { name: 'Search countries' }).fill('South Georgia');
+    await page.getByRole('option', { name: /South Georgia/ }).click();
+    assert.match(await page.locator('#country').innerText(), /South Georgia/);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.setViewportSize(desktop);
+}
+
 export async function account(browser, base, name, subscribe, calls) {
     const page = await browser.newPage();
     await page.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.abort());
     page.setDefaultTimeout(15000);
+    if (calls) await checkAccountForms(page, base);
     await page.goto(base + '/sign-up');
     await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
     if (calls) {
@@ -340,7 +371,7 @@ export async function account(browser, base, name, subscribe, calls) {
     if (subscribe) {
         for (const field of ['dailyNews', 'earnings', 'alerts']) await page.check('input[name="' + field + '"]');
     }
-    await page.getByRole('button', { name: 'Start Your Investing Journey' }).click();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
     await page.waitForURL(base + '/');
     if (calls) await exerciseDashboard(page, calls);
     await page.reload();
@@ -892,7 +923,7 @@ export async function exerciseSessions(page, base, db) {
         await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
         await page.fill('#email', email);
         await exercisePassword(page, 'current-password');
-        await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
         await page.waitForURL(base + '/');
         await page.reload();
         await page.getByRole('heading', { name: 'Market dashboard' }).waitFor();

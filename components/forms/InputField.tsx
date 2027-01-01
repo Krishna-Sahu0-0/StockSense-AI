@@ -49,6 +49,7 @@ const InputField = <T extends FieldValues>({ name, label, placeholder, type = "t
                 <Input
                     type={password && visible ? 'text' : type}
                     autoComplete={autoComplete}
+                    inputMode={autoComplete === 'email' ? 'email' : undefined}
                     id={name}
                     aria-invalid={!!error}
                     aria-describedby={error?.message ? `${name}-error` : undefined}
@@ -71,7 +72,7 @@ const InputField = <T extends FieldValues>({ name, label, placeholder, type = "t
                     </button>
                 )}
             </div>
-            {error?.message && <p id={`${name}-error`} className="text-sm text-destructive">{error.message}</p>}
+            {error?.message && <p role="alert" id={`${name}-error`} className="text-sm text-destructive">{error.message}</p>}
         </div>
     )
 }

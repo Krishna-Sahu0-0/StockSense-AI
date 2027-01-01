@@ -155,22 +155,34 @@
     @apply w-full grid-cols-1 md:grid-cols-2 xl:grid-cols-3;
   }
   .auth-layout {
-    @apply mx-auto flex h-dvh max-w-workspace flex-col overflow-hidden lg:flex-row;
+    @apply mx-auto grid min-h-dvh max-w-workspace grid-cols-1 px-4 sm:px-6 lg:grid-cols-2 lg:gap-8;
   }
   .auth-logo {
-    @apply mt-6 mb-8 w-fit lg:mt-8 lg:mb-12;
+    @apply mb-6 w-fit lg:mb-10;
   }
   .auth-left-section {
-    @apply flex w-full flex-col overflow-y-auto px-6 lg:w-[45%] lg:px-16;
+    @apply mx-auto w-full min-w-0 max-w-[440px] py-6 sm:py-10 lg:self-center lg:py-12;
+  }
+  .auth-art {
+    @apply sticky top-6 my-6 hidden h-[calc(100dvh-3rem)] items-center justify-center overflow-hidden rounded-2xl border bg-card lg:flex;
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--brand-teal) 14%, transparent), transparent 64%);
+  }
+  .auth-art::before {
+    content: "";
+    @apply absolute inset-0;
+    background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 48px 48px;
+    background-position: center;
+    mask-image: radial-gradient(circle, transparent 18%, #0005 48%, transparent 78%);
   }
   .form-title {
-    @apply mb-8 text-3xl font-bold;
+    @apply mb-6 text-2xl font-semibold tracking-tight sm:text-3xl;
   }
   .form-label {
     @apply text-sm font-medium;
   }
   .footer-link {
-    @apply font-medium text-primary underline-offset-4 hover:underline;
+    @apply inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4 hover:decoration-2;
   }
   .search-text {
     @apply transition-colors hover:text-primary;
