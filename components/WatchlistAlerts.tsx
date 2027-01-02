@@ -118,7 +118,7 @@ export function AlertEditor({ stock, rule }: { stock: StockWithData; rule?: Save
       }
     }}>
       <DialogTrigger asChild>
-        {rule ? <Button variant="outline" className="h-10 px-3">Edit</Button> :
+        {rule ? <Button variant="outline" className="h-11 px-3">Edit</Button> :
           <button ref={addButton} type="button" id={'alert-' + stock.symbol} className="add-alert min-h-11 scroll-mt-28 focus:outline-2 focus:outline-offset-2 focus:outline-ring target:outline-2 target:outline-offset-2 target:outline-ring" aria-label={"Add alert for " + stock.symbol}>
             <Plus size={15} aria-hidden /> Add alert
           </button>}
@@ -212,7 +212,7 @@ function DeleteRule({ rule, stock }: { rule: SavedRule; stock?: StockWithData })
       if (!pending) { setError(""); setOpen(value); }
     }}>
       <DialogTrigger asChild>
-        <Button ref={trigger} variant="ghost" className="h-10 px-2 text-destructive">Delete</Button>
+        <Button ref={trigger} variant="ghost" className="h-11 px-2 text-destructive">Delete</Button>
       </DialogTrigger>
       <DialogContent showCloseButton={false} onCloseAutoFocus={event => {
         if (!trigger.current?.isConnected) {
@@ -252,7 +252,7 @@ function RuleRow({ rule, stock }: { rule: SavedRule; stock?: StockWithData }) {
       <p>{stock ? reference(stock) : "Re-add this stock to edit or resume."}</p>
       <div className="flex flex-wrap gap-2">
         {stock && <AlertEditor stock={stock} rule={rule} />}
-        {(active || stock) && <Button variant="outline" className="h-10 px-3" disabled={pending}
+        {(active || stock) && <Button variant="outline" className="h-11 px-3" disabled={pending}
           onClick={() => run(() => (active ? pauseAlert : resumeAlert)(rule.id, rule.version),
             active ? "Alert paused" : "Alert resumed",
             rows => rows.some(row => row.id === rule.id && row.state !== rule.state && row.version > rule.version))}>
@@ -282,7 +282,7 @@ export function AlertPanel({ alerts, stocks }: { alerts: WatchlistTableProps["al
           </Button>
         </div>
       ) : !alerts.length ? (
-        <p className="mt-2 text-sm">No alerts yet. Choose Add alert on a watchlist stock to set a rule.</p>
+        <p className="mt-2 text-sm">No alerts yet.{stocks.length > 0 && " Choose Add alert on a watchlist stock to set a rule."}</p>
       ) : (
         <ul className="mt-3">{alerts.map(rule =>
           <RuleRow key={rule.id} rule={rule} stock={bySymbol.get(rule.symbol)} />

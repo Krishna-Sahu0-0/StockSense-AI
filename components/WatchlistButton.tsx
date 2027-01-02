@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Bell } from "lucide-react";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Bell, Bookmark, X } from "lucide-react";
 import { setWatchlistMembership } from "@/lib/actions/watchlist.actions";
 
 const failureMessages = {
@@ -21,7 +22,7 @@ export function WatchlistRetry({ message }: { message: string }) {
   const [pending, start] = useTransition();
   return <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
     {message}
-    <button type="button" className="text-primary underline" disabled={pending}
+    <button type="button" className="min-h-11 min-w-11 text-primary underline" disabled={pending}
       onClick={() => start(() => router.refresh())}>{pending ? "Refreshing…" : "Retry"}</button>
   </div>;
 }
@@ -30,8 +31,7 @@ const WatchlistButton = ({
   symbol,
   intent,
   isInWatchlist,
-  showTrashIcon = false,
-  type = "button",
+  compact = false,
 }: WatchlistButtonProps) => {
   // The action revalidates both routes. Only the refreshed server props change membership.
   const added = isInWatchlist;
@@ -51,9 +51,9 @@ const WatchlistButton = ({
     </div>;
   }
   if (added === null) return <WatchlistRetry message="Could not load watchlist membership." />;
-  const label = isPending ? (added ? "Removing…" : "Adding…")
-    : failed ? (added ? "Retry removal" : "Retry adding")
-    : added ? "Remove from Watchlist" : "Add to Watchlist";
+  const label = isPending ? (added ? "Removing…" : "Saving…")
+    : failed ? (added ? "Retry removal" : "Retry saving")
+    : added ? "Saved" : "Save to watchlist";
 
   const handleClick = () => {
     if (busy.current || isPending) return;
@@ -87,56 +87,40 @@ const WatchlistButton = ({
     });
   };
 
-  if (type === "icon") {
-    return (
-      <button
-        title={added ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`}
-        aria-label={failed || isPending ? label + " " + symbol : `Remove ${symbol} from watchlist`}
-        aria-busy={isPending}
-        className={`watchlist-icon-btn ${added ? "watchlist-icon-added" : ""}`}
-        onClick={handleClick}
-        disabled={isPending}
-      >
-        {isPending || failed ? <span className="text-sm">{label}</span> : <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill={added ? "currentColor" : "none"}
-          stroke="currentColor"
-          strokeWidth="1.5"
-          className="size-5"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.385a.563.563 0 00-.182-.557L3.04 10.385a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345l2.125-5.111z"
-          />
-        </svg>}
-      </button>
-    );
-  }
-
   const button = (
     <button
-      className={`watchlist-btn ${added ? "watchlist-remove" : ""}`}
+      type="button"
+      className={`watchlist-btn text-sm ${added ? "watchlist-remove" : ""}`}
+      aria-label={added && !failed && !isPending ? `Saved · Remove ${symbol} from watchlist` : label}
+      title={added ? `Remove ${symbol} from watchlist` : undefined}
       aria-busy={isPending}
-      onClick={handleClick}
+      onClick={added ? undefined : handleClick}
       disabled={isPending}
     >
-      {showTrashIcon && added ? (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          strokeWidth={1.5}
-          stroke="currentColor"
-          className="w-5 h-5 mr-2"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 4v6m4-6v6m4-6v6" />
-        </svg>
-      ) : null}
-      <span>{label}</span>
+      <Bookmark aria-hidden className={added ? "size-4 fill-current text-primary" : "size-4"} />
+      {label}
+      {added && !isPending && <X aria-hidden className="size-4" />}
     </button>
   );
+
+  const membership = added ? (
+    <Dialog>
+      <DialogTrigger asChild>{button}</DialogTrigger>
+      <DialogContent showCloseButton={false} className="wrap-anywhere sm:max-w-sm">
+        <DialogTitle>Remove {symbol} from your watchlist?</DialogTitle>
+        <DialogDescription>
+          This pauses all active alerts for {symbol}. To resume them, save the stock again and choose Resume.
+        </DialogDescription>
+        <div className="flex flex-wrap justify-end gap-2 text-sm">
+          <DialogClose className="min-h-11 rounded-md border px-4 hover:bg-muted">Cancel</DialogClose>
+          <DialogClose className="min-h-11 rounded-md bg-loss px-4 font-semibold text-background" onClick={handleClick}>
+            Remove
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  ) : button;
+  if (compact) return membership;
 
   const alertLink = (
     <Link className="inline-flex min-h-11 items-center gap-2 rounded-md border border-input px-3 font-medium text-primary hover:bg-accent"
@@ -148,11 +132,11 @@ const WatchlistButton = ({
   return (
     <div ref={nextAction} className="flex flex-wrap items-center gap-2 text-sm lg:justify-end [&_:focus]:outline-2 [&_:focus]:outline-offset-2 [&_:focus]:outline-ring">
       {added ? <>
-        {intent && <p className="w-full wrap-anywhere lg:text-right">{symbol} is on your watchlist.</p>}
+        {intent && <p className="w-full wrap-anywhere lg:text-right"><Bookmark aria-hidden className="inline size-4 fill-current text-primary" /> {symbol} is on your watchlist.</p>}
         {alertLink}
-        {!intent && button}
+        {!intent && membership}
       </> : <>
-        {button}
+        {membership}
         <p className="text-muted-foreground wrap-anywhere">{intent === "alert"
           ? `Add ${symbol} to your watchlist before setting an alert.`
           : "Save first to set an alert."}</p>

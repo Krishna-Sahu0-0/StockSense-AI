@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProp
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { CommandDialog, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
-import { Loader2, Search, TrendingUp } from "lucide-react"
+import { Bookmark, Loader2, Search, TrendingUp } from "lucide-react"
 import { searchStocks } from "@/lib/actions/finnhub.actions"
 import { useDebounce } from "@/hooks/useDebounce"
 
@@ -226,7 +226,9 @@ function StockResults({ query, close, focus }: { query: string; close: () => voi
                   {stock.symbol} | {stock.exchange} | {stock.type}
                 </div>
               </div>
-              {stock.isInWatchlist && <span>Saved</span>}
+              {stock.isInWatchlist && <span className="inline-flex items-center gap-1 text-sm text-primary">
+                <Bookmark aria-hidden className="size-4 fill-current" />Saved
+              </span>}
               {stock.isInWatchlist === null && <span>Saved status unknown</span>}
             </CommandItem>
           ))}

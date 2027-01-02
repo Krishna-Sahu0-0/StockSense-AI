@@ -110,8 +110,7 @@ declare global {
         intent?: 'save' | 'alert';
         symbol: string;
         isInWatchlist: boolean | null;
-        showTrashIcon?: boolean;
-        type?: 'button' | 'icon';
+        compact?: boolean;
     };
 
     type SelectedStock = {
@@ -123,7 +122,6 @@ declare global {
     type WatchlistTableProps = {
         watchlist: StockWithData[];
         alerts: Awaited<ReturnType<typeof import('@/lib/actions/alert.actions').listAlerts>> | null;
-        empty: React.ReactNode;
         children: React.ReactNode;
     };
 

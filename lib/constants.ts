@@ -313,13 +313,4 @@ export const POPULAR_STOCK_SYMBOLS = [
 export const NO_MARKET_NEWS =
     '<p class="mobile-text" style="margin:0 0 20px 0;font-size:16px;line-height:1.6;color:#4b5563;">No market news available today. Please check back tomorrow.</p>';
 
-export const WATCHLIST_TABLE_HEADER = [
-    'Company',
-    'Symbol',
-    'Price',
-    'Change',
-    'Market Cap',
-    'P/E Ratio',
-    'Alert',
-    'Action',
-];
+export const WATCHLIST_TABLE_HEADER = ['Stock', 'Last price', 'Day change', 'Market cap', 'P/E', 'Actions'];

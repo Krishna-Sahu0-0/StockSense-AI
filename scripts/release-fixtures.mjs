@@ -568,7 +568,7 @@ export async function account(browser, base, name, subscribe, calls) {
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
     if (!calls) {
         await page.waitForURL(base + '/stocks/NVDA?intent=save');
-        await page.getByRole('button', { name: 'Add to Watchlist' }).and(page.locator(':focus')).waitFor();
+        await page.getByRole('button', { name: 'Save to watchlist' }).and(page.locator(':focus')).waitFor();
         assert.equal(await page.getByRole('link', { name: 'Back to markets' }).getAttribute('href'), '/');
         await page.getByRole('link', { name: 'StockSense AI' }).click();
     }
@@ -977,21 +977,21 @@ export async function exerciseMembership(alice, bob, base, db) {
     };
     await alice.route(detail, intercept);
     try {
-        await button('Add to Watchlist').click();
-        await button('Retry adding').waitFor();
+        await button('Save to watchlist').click();
+        await button('Retry saving').waitFor();
         assert.equal(await rows.countDocuments(key), 0);
-        await button('Retry adding').evaluate(element => {
+        await button('Retry saving').evaluate(element => {
             element.click();
             element.click();
         });
-        await button('Remove from Watchlist').waitFor();
+        await button('Saved · Remove AAPL from watchlist').waitFor();
         assert.equal(writes, 2);
         assert.equal(await rows.countDocuments(key), 1);
     } finally {
         await alice.unroute(detail, intercept);
     }
     await alice.reload();
-    await button('Remove from Watchlist').waitFor();
+    await button('Saved · Remove AAPL from watchlist').waitFor();
     const manage = alice.getByRole('link', { name: 'Manage alerts for AAPL' });
     assert.equal(await manage.getAttribute('href'), '/watchlist#alert-AAPL');
     await alice.goto(detail + '?intent=alert');
@@ -1002,6 +1002,13 @@ export async function exerciseMembership(alice, bob, base, db) {
     await addAlert.and(alice.locator(':focus')).waitFor();
     assert.equal(await rules.countDocuments(key), 0);
     await checkWatchlistTime(alice, 'AAPL', true);
+    await alice.getByRole('heading', { name: 'Watchlist 1 saved stock' }).waitFor();
+    const addStock = button('Add stock');
+    await addStock.click();
+    await alice.getByPlaceholder('Search stocks...').fill('AAPL');
+    await alice.getByRole('option', { name: /AAPL/ }).getByText('Saved').waitFor();
+    await alice.keyboard.press('Escape');
+    await addStock.and(alice.locator(':focus')).waitFor();
     assert.ok(await addAlert.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
     await addAlert.click();
     const dialog = alice.getByRole('dialog');
@@ -1060,9 +1067,17 @@ export async function exerciseMembership(alice, bob, base, db) {
     await alice.waitForURL(detail);
     // Reject the pause after the transactional delete, then verify both records rolled back.
     const prior = await rules.findOne(key);
+    const savedApple = button('Saved · Remove AAPL from watchlist');
+    await savedApple.click();
+    await dialog.getByText(/pauses all active alerts for AAPL/).waitFor();
+    await button('Cancel').press('Enter');
+    await savedApple.and(alice.locator(':focus')).waitFor();
+    assert.deepEqual(await rules.findOne(key), prior);
+    assert.equal(await rows.countDocuments(key), 1);
     await db.command({ collMod: 'alerts', validator: { state: { $ne: 'paused' } } });
     try {
-        await button('Remove from Watchlist').click();
+        await savedApple.click();
+        await button('Remove').click();
         await button('Retry removal').waitFor();
         assert.equal(await rows.countDocuments(key), 1);
         assert.deepEqual(await rules.findOne(key), prior);
@@ -1070,18 +1085,19 @@ export async function exerciseMembership(alice, bob, base, db) {
         await db.command({ collMod: 'alerts', validator: {} });
     }
     await alice.reload();
-    await button('Remove from Watchlist').click();
-    await button('Add to Watchlist').waitFor();
+    await savedApple.click();
+    await button('Remove').click();
+    await button('Save to watchlist').waitFor();
     await alice.reload();
-    await button('Add to Watchlist').waitFor();
+    await button('Save to watchlist').waitFor();
     assert.equal(await rows.countDocuments(key), 0);
     assert.equal(await rules.countDocuments({ ...key, state: 'paused', threshold: 5 }), 1);
     const paused = await rules.findOne(key);
-    await button('Add to Watchlist').click();
-    await button('Remove from Watchlist').waitFor();
+    await button('Save to watchlist').click();
+    await button('Saved · Remove AAPL from watchlist').waitFor();
     assert.equal(await rows.countDocuments(key), 1);
     await alice.goto(watchlist);
-    const remove = button('Remove AAPL from watchlist');
+    const remove = button('Saved · Remove AAPL from watchlist');
     await remove.waitFor();
     // Commit the table removal but lose its response. Refresh must reconcile
     // membership without another click or another version increment.
@@ -1089,6 +1105,7 @@ export async function exerciseMembership(alice, bob, base, db) {
     await alice.route(watchlist, loseResponse);
     try {
         await remove.click();
+        await button('Remove').click();
         await alice.getByRole('heading', { level: 1, name: 'Your watchlist is empty', exact: true }).waitFor();
         assert.ok(lost);
     } finally {
@@ -1105,6 +1122,29 @@ export async function exerciseMembership(alice, bob, base, db) {
     await button('Confirm delete').click();
     await alice.getByText(/No alerts yet/).waitFor();
     assert.equal(await rules.countDocuments(key), 0);
+    // The provider refuses every OUTAGE request. The owner's row must still be removable.
+    const owner = await db.collection('user').findOne({ email: 'bob@example.invalid' });
+    const unavailable = { userId: String(owner._id), symbol: 'OUTAGE' };
+    await rows.insertOne({ ...unavailable, company: longCompany, addedAt: new Date() });
+    await bob.goto(watchlist);
+    const table = bob.getByRole('table', { name: 'Saved stocks' });
+    await table.getByText('Quote time unavailable').waitFor();
+    const previousViewport = bob.viewportSize();
+    for (const width of [1440, 320, 390]) {
+        await bob.setViewportSize({ width, height: 844 });
+        if (width === 320) await table.locator('summary').click();
+        await table.getByText(longCompany).filter({ visible: true }).waitFor();
+        assert.ok(await bob.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        for (const control of await table.getByRole('button').all()) {
+            const box = await control.boundingBox();
+            assert.ok(box.height >= 44 && box.width >= 44 && box.x + box.width <= width);
+        }
+    }
+    await table.getByRole('button', { name: 'Saved · Remove OUTAGE from watchlist' }).click();
+    await bob.getByRole('button', { name: 'Remove', exact: true }).click();
+    await bob.getByRole('heading', { name: 'Your watchlist is empty' }).waitFor();
+    assert.equal(await rows.countDocuments(unavailable), 0);
+    await bob.setViewportSize(previousViewport);
     console.log('AAPL retry, double-click, persisted membership, alert lifecycle and removal passed at 390 and 1440px');
 }
 
@@ -1144,11 +1184,11 @@ export async function exerciseWatchlist(alice, bob, base) {
     assert.equal(await alice.getByRole('link', { name: 'JPM wins a contract' }).getAttribute('href'),
         'https://example.invalid/article');
     assert.equal(await alice.getByText('Invalid destination').count(), 0);
-    const add = alice.getByRole('button', { name: 'Add to Watchlist', exact: true });
+    const add = alice.getByRole('button', { name: 'Save to watchlist', exact: true });
     // As on signup, wait for hydration before interacting with streamed HTML.
     await add.waitFor();
     await alice.waitForFunction(() => Array.from(document.querySelectorAll('button')).some(button =>
-        button.textContent.trim() === 'Add to Watchlist' &&
+        button.textContent.trim() === 'Save to watchlist' &&
         Object.keys(button).some(key => key.startsWith('__reactProps') && typeof button[key]?.onClick === 'function')));
     const [saved] = await Promise.all([
         alice.waitForResponse(response => response.url() === base + '/stocks/JPM' &&
@@ -1156,7 +1196,7 @@ export async function exerciseWatchlist(alice, bob, base) {
         add.click(),
     ]);
     assert.ok(saved.ok(), 'Watchlist action returned HTTP ' + saved.status());
-    const removed = alice.getByRole('button', { name: 'Remove from Watchlist', exact: true });
+    const removed = alice.getByRole('button', { name: 'Saved · Remove JPM from watchlist', exact: true });
     const savedState = () => removed.and(alice.locator('button:enabled')).waitFor();
     try {
         await savedState();
@@ -1181,6 +1221,15 @@ export async function exerciseWatchlist(alice, bob, base) {
     assert.equal(await news.getByRole('link').getAttribute('href'), 'https://example.invalid/article');
     assert.doesNotMatch(await news.innerText(), /could not be loaded|unavailable|undefined|\]\(/i);
     await checkWatchlistTime(alice, 'JPM', false);
+    const viewport = alice.viewportSize();
+    await alice.setViewportSize({ width: 1024, height: 800 });
+    const cap = alice.getByRole('table', { name: 'Saved stocks' }).getByText('$125.00B', { exact: true });
+    assert.ok(await cap.evaluate(cell => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return range.getClientRects().length === 1;
+    }), 'Market cap must fit on one line');
+    await alice.setViewportSize(viewport);
     await alice.getByRole('button', { name: 'Add alert for JPM' }).click();
     await alice.getByRole('button', { name: 'Save alert' }).click();
     await alice.getByRole('button', { name: 'Pause' }).waitFor();
@@ -1226,7 +1275,7 @@ export async function exerciseSessions(page, base, db) {
         await page.getByRole('button', { name: 'Sign in', exact: true }).click();
         if (stock) {
             await page.waitForURL(base + '/stocks/NVDA?intent=alert');
-            const add = page.getByRole('button', { name: 'Add to Watchlist', exact: true });
+            const add = page.getByRole('button', { name: 'Save to watchlist', exact: true });
             await add.and(page.locator(':focus')).waitFor();
             await page.reload();
             await add.and(page.locator(':focus')).waitFor();

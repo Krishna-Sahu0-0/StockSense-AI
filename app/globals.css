@@ -205,61 +205,14 @@
   .watchlist-btn.watchlist-remove {
     @apply bg-transparent text-muted-foreground enabled:hover:bg-accent enabled:hover:text-loss;
   }
-  .watchlist-empty-container {
-    @apply mt-10 p-6 text-center;
-  }
-  .watchlist-empty {
-    @apply flex flex-col items-center;
-  }
-  .watchlist-star {
-    @apply mb-4 size-16 text-primary;
-  }
-  .empty-title {
-    @apply mb-2 text-xl font-semibold;
-  }
-  .empty-description {
-    @apply mb-6 max-w-md text-muted-foreground;
-  }
-  .watchlist-icon-btn {
-    @apply inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-muted-foreground enabled:hover:bg-muted enabled:hover:text-primary-hover;
-  }
-  .watchlist-icon-added {
-    @apply text-primary;
-  }
-  .watchlist-title {
-    @apply text-xl font-bold md:text-2xl;
-  }
-  .watchlist-subtitle {
-    @apply mt-1 max-w-xl text-sm text-muted-foreground md:text-base;
-  }
-  .watchlist-page {
-    @apply grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(260px,0.9fr)];
-  }
-  .watchlist-main {
-    @apply flex flex-col gap-6;
-  }
-  .watchlist-header {
-    @apply mb-2 flex flex-col gap-4 md:flex-row md:items-center md:justify-between;
-  }
-  .watchlist-sidebar {
-    @apply flex flex-col gap-4;
-  }
   .watchlist-card {
-    @apply panel p-4 md:p-5;
+    @apply panel min-w-0 p-4 md:p-5;
   }
   .watchlist-table {
-    @apply panel overflow-x-auto;
+    @apply panel overflow-clip text-sm tabular-nums;
   }
-  .table-row {
-    @apply border-b last:border-0;
-  }
-  .table-cell {
-    @apply min-w-0 text-sm font-medium;
-  }
-  @media (width < 48rem) {
-    .table-cell {
-      @apply wrap-anywhere;
-    }
+  .watchlist-table th, .watchlist-table td {
+    @apply min-w-0 wrap-anywhere lg:px-2 lg:py-3 xl:px-4;
   }
   .add-alert {
     @apply flex w-fit items-center gap-2 whitespace-nowrap rounded-md border border-input px-3 py-2 text-sm font-medium text-primary transition-colors hover:border-primary;
