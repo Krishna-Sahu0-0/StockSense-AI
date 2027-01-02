@@ -1,3 +1,5 @@
+import LoadingRows from '@/components/LoadingRows';
+import { SearchTrigger } from '@/components/SearchCommand';
 import TradingViewWidget from "@/components/TradingViewWidget";
 import WatchlistButton from "@/components/WatchlistButton";
 import {
@@ -63,6 +65,12 @@ export default async function StockDetails({ params, searchParams }: StockDetail
               />
             </div>
           </div>
+          {!company && !listing && (
+            <div role="status" className="panel flex flex-wrap items-center gap-x-4 px-4 py-2 text-sm text-muted-foreground">
+              We couldn’t verify this listing. Check the ticker or try again later.
+              <SearchTrigger className="min-h-11 font-medium text-primary hover:underline">Search stocks</SearchTrigger>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(22rem,1fr)]">
@@ -81,11 +89,11 @@ export default async function StockDetails({ params, searchParams }: StockDetail
             />
           </div>
           <div className="min-w-0 space-y-5">
-            <Suspense fallback={<p role="status">Checking financial data…</p>}>
+            <Suspense fallback={<div className="panel px-5"><LoadingRows label="Checking financial data…" rows={5} /></div>}>
               <Fundamentals symbol={symbol} />
             </Suspense>
             <div id="company-news" tabIndex={-1} className="space-y-5 rounded-xl">
-              <Suspense fallback={<p role="status">Checking company news…</p>}>
+              <Suspense fallback={<div className="panel px-5"><LoadingRows label="Checking company news…" /></div>}>
                 <CompanyNews symbol={symbol} />
               </Suspense>
             </div>

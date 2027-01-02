@@ -759,6 +759,8 @@ export async function exerciseWidgets(page, base) {
     const beforeResearch = quoteRequests.length;
     const invalid = await page.goto(base + '/stocks/NO%21');
     assert.equal(invalid.status(), 404);
+    await page.getByRole('heading', { name: /could not be found/i }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Back to markets' }).getAttribute('href'), '/');
     assert.equal(await page.locator('.watchlist-btn, .tradingview-widget-container').count(), 0);
     await page.goto(base + '/stocks/AAPL');
     const main = panel('Candlestick chart');
@@ -1401,7 +1403,15 @@ export async function exerciseSessions(page, base, db) {
     assert.equal(await page.locator('header').getByRole('link', { name: 'Watchlist' }).getAttribute('aria-current'), 'page');
     await page.getByRole('heading', { name: 'Your watchlist is empty' }).waitFor();
     await page.getByRole('button', { name: 'Account menu' }).click();
-    await page.getByRole('menuitem', { name: 'Logout' }).click();
+    const logout = page.getByRole('menuitem', { name: 'Logout' });
+    const dropLogout = route => route.request().method() === 'POST' && route.request().headers()['next-action']
+        ? route.abort('internetdisconnected') : route.fallback();
+    await page.route(base + '/watchlist', dropLogout);
+    await logout.click();
+    await page.getByRole('alert').filter({ hasText: 'Logout unconfirmed' }).waitFor();
+    assert.equal(await sessions.countDocuments(active()), 1);
+    await page.unroute(base + '/watchlist', dropLogout);
+    await logout.click();
     await page.waitForURL(base + '/sign-in');
     assert.equal(await sessions.countDocuments(active()), 0);
     await page.goBack();
@@ -1418,7 +1428,7 @@ export async function exerciseAdministration(editor, reader, base, db, calls) {
     const owner = await db.collection('user').findOne({ email: 'alice@example.invalid' });
     const news = db.collection('editorialNews');
     const title = 'Release fixture bulletin';
-    const body = 'Verified by the fixture team.';
+    const body = 'Verified by the fixture team. ' + 'LongCopy'.repeat(40);
     const button = name => editor.getByRole('button', { name, exact: true });
     const dashboard = async () => {
         await reader.goto(base + '/');
@@ -1426,8 +1436,18 @@ export async function exerciseAdministration(editor, reader, base, db, calls) {
     };
     process.env.STOCKSENSE_ADMIN_IDS = String(owner._id);
     try {
+        const unknown = await reader.goto(base + '/not-a-market-page');
+        assert.equal(unknown.status(), 404);
+        await reader.getByRole('heading', { name: /could not be found/i }).waitFor();
+        await reader.getByRole('link', { name: 'Back to markets' }).click();
+        await reader.waitForURL(base + '/');
+        await reader.getByRole('button', { name: 'Account menu' }).click();
+        assert.equal(await reader.locator('a[href="/admin"]').count(), 0);
+        await reader.keyboard.press('Escape');
         await reader.goto(base + '/admin');
         await reader.getByText(/could not be found/i).waitFor();
+        assert.equal(await reader.getByText('Dashboard catalog').count(), 0);
+        await editor.setViewportSize({ width: 320, height: 600 });
         await editor.goto(base + '/admin');
         await editor.getByRole('heading', { name: 'Administration', exact: true }).waitFor();
         assert.doesNotMatch(await editor.locator('main').innerText(), /@example\.invalid/);
@@ -1439,10 +1459,25 @@ export async function exerciseAdministration(editor, reader, base, db, calls) {
         assert.equal(await catalog.inputValue(), 'KO, PEP');
         assert.deepEqual((await db.collection('dashboardCatalog').findOne({ _id: 'dashboard' })).symbols, ['KO', 'PEP']);
         await editor.getByLabel('Headline').fill(title);
-        await editor.getByLabel('Update (plain text)').fill(body);
+        const update = editor.getByLabel('Update (plain text)');
+        await update.fill('<invalid>');
+        await button('Save draft').click();
+        await editor.getByRole('alert').filter({ hasText: 'Check your input' }).waitFor();
+        assert.equal(await editor.getByLabel('Headline').inputValue(), title);
+        assert.equal(await update.inputValue(), '<invalid>');
+        assert.equal(await news.countDocuments({ title }), 0);
+        await update.fill(body);
         await button('Save draft').click();
         await button('Publish').waitFor();
         assert.equal(await news.countDocuments({ title, body, published: false }), 1);
+        for (const width of [320, 390, 1440]) {
+            await editor.setViewportSize({ width, height: 700 });
+            assert.ok(await editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            for (const field of await editor.locator('main input:not([type=hidden]), main textarea').all()) {
+                const rect = await field.boundingBox();
+                assert.ok(rect.width > 0 && rect.x + rect.width <= width && rect.height >= 44);
+            }
+        }
         await exerciseProviderRecovery(reader, dashboard, calls);
         assert.equal(await reader.getByText(title).count(), 0);
         await button('Publish').click();
@@ -1455,6 +1490,11 @@ export async function exerciseAdministration(editor, reader, base, db, calls) {
         assert.equal(await reader.locator('#market-news').getByText(title).count(), 0);
         assert.equal(await news.countDocuments({ title, published: true, version: 2 }), 1);
         await button('Unpublish').click();
+        await button('Cancel').press('Enter');
+        await button('Unpublish').and(editor.locator(':focus')).waitFor();
+        assert.equal(await news.countDocuments({ title, published: true, version: 2 }), 1);
+        await button('Unpublish').click();
+        await button('Confirm unpublish').click();
         await button('Publish').waitFor();
         await reader.reload();
         await reader.getByText('2 of 2', { exact: true }).waitFor();

@@ -12,6 +12,18 @@ Check 320 and 390 px phones, 768 px tablet, 1440 px desktop and 1728 px for cent
 - [ ] `/notifications` and preferences dialog — history, scrolling, save and retry.
 - [ ] `/admin` — authorized forms and denied access.
 
+## UI 17 · Recovery and access checks
+
+The checklist above is reusable. Checks for this step used the production build in Chrome with loopback services, synthetic accounts and provider fixtures.
+
+- At 320, 390 and 1440 px, verify that the catalog and news desk stay inside the viewport. A rejected draft keeps both fields. Canceling unpublish leaves the article live. Confirmation returns it to drafts.
+- Only an authorized account gets the administration link, with prefetch disabled. Regular users and former administrators see the missing-page screen. Guest requests for private pages still require sign-in.
+- Check an unknown route and an invalid ticker such as `/stocks/NO%21` for a 404 and Back to markets. An unverified listing during an outage offers search without declaring the ticker invalid.
+- In isolated checks, a malformed editorial record triggered the route error screen. After removing the fixture, Try again restored the admin page. Offline and reconnect events showed and cleared the connection notice.
+- With reduced motion enabled, a delayed preferences read showed static placeholders. Interrupting logout kept the menu open with inline recovery and a visible toast. Session expiry, retry, Back after logout and simulated provider recovery were checked separately.
+
+**Coverage limits.** No first-party page required production access. The public `/unsubscribe` handler was reviewed for compatibility only. It retains its standalone confirmation form, same-origin POST and link to `/notifications`. No real email links, production accounts, live jobs, live provider panels or physical devices were tested. The offline notice applies to loaded pages and does not provide offline startup.
+
 ## UI 06 · Guest market reads
 
 `publicMarket()` in `lib/public-market.ts` is a server-only, zero-argument read with no public API or server action. The small directory selects AAPL and JPM from `MARKET_UNIVERSE` and adds NVDA from the project's verified listings. All three must pass symbol and listing checks. The signed-in universe stays unchanged.
@@ -42,7 +54,7 @@ In a private window open `/?symbol=NVDA`. Save to watchlist and Set alert carry 
 
 ## Shared styles
 
-`app/layout.tsx` keeps dark on the HTML element so portals inherit the palette. Light values live in `:root`. Tailwind 4 maps both in `app/globals.css`. Use `workspace` for centered 90rem content, `panel` for solid cards, and `Button`, `Input`, `action` and `field` for controls. Use 4px steps, 12–16px panel radii and 14–16px body text. Preserve tabular numerals, opaque tables and visible focus. Only the sticky header currently uses blur.
+`app/layout.tsx` keeps dark on the HTML element so portals inherit the palette. Light values live in `:root`. Tailwind 4 maps both in `app/globals.css`. Use `workspace` for centered 90rem content, `panel` for solid cards, and `Button`, `Input`, `action` and `field` for controls. Use 4px steps, 12–16px panel radii and 14–16px body text. Preserve tabular numerals, opaque tables and visible focus. Reserve blur for the sticky header and floating edges such as notification preferences. Keep reading surfaces opaque.
 
 The old gray and blue overrides affected both layouts, route panels, tables, fields, menus and dialogs. Black and white also appeared in admin inputs, avatars, overlays and buttons. Use semantic foreground, muted, primary and destructive roles. `getChangeColorClass` distinguishes gain, loss, flat and unavailable. TradingView iframe content uses its own dark configuration.
 

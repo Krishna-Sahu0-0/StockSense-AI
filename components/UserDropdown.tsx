@@ -21,6 +21,7 @@ import NotificationDialog from "@/components/NotificationDialog";
 const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
     const pathname = usePathname();
     const [notificationsOpen, setNotificationsOpen] = useState(false);
+    const [logout, setLogout] = useState<'ready' | 'pending' | 'failed'>('ready');
     const accountTrigger = useRef<HTMLButtonElement>(null);
     const openingNotifications = useRef(false);
 
@@ -41,9 +42,15 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
     }, []);
 
     const handleSignOut = async () => {
-        const result = await signOut();
-        if (result.success) window.location.replace("/sign-in");
-        else toast.error('Sign out failed');
+        if (logout === 'pending') return;
+        setLogout('pending');
+        const result = await signOut().catch(() => null);
+        if (result?.success) {
+            window.location.replace("/sign-in");
+            return;
+        }
+        setLogout('failed');
+        toast.error('Could not confirm logout. Check your connection and retry.');
     }
 
     return (
@@ -92,11 +99,17 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
                 }}>
                     <Bell className="size-4" /> Notification preferences
                 </DropdownMenuItem>}
-                {admin && <DropdownMenuItem asChild><Link href="/admin">Administration</Link></DropdownMenuItem>}
-                <DropdownMenuItem onClick={handleSignOut} className="text-foreground text-sm font-medium focus:text-primary transition-colors cursor-pointer">
+                {admin && <DropdownMenuItem asChild><Link href="/admin" prefetch={false}>Administration</Link></DropdownMenuItem>}
+                <DropdownMenuItem disabled={logout === 'pending'} onSelect={event => {
+                    event.preventDefault();
+                    void handleSignOut();
+                }} className="text-foreground text-sm font-medium focus:text-primary transition-colors cursor-pointer">
                     <LogOut className="h-4 w-4 mr-2 hidden sm:block" />
-                    Logout
+                    {logout === 'pending' ? 'Signing out…' : 'Logout'}
                 </DropdownMenuItem>
+                {logout === 'failed' && <p role="alert" className="px-2 py-2 text-sm text-loss">
+                    Logout unconfirmed. Reconnect and select Logout again.
+                </p>}
             </DropdownMenuContent>
         </DropdownMenu>
         <NotificationDialog open={notificationsOpen} onOpenChange={setNotificationsOpen}

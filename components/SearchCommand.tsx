@@ -195,14 +195,14 @@ function StockResults({ query, close, focus }: { query: string; close: () => voi
     <>
       {result?.status === "signed_out" && (
         <div className="search-list-indicator" role="status">
-          Your session ended. <Link href="/sign-in" onClick={close} className="underline">Sign in</Link>
+          Your session ended. <Link href="/sign-in" onClick={close} className="inline-flex min-h-11 items-center font-medium text-primary underline">Sign in</Link>
         </div>
       )}
       {(outage || result === null || stocks.some(stock => stock.isInWatchlist === null)) && (
         <div className="search-list-indicator" role="status">
           {outage ? "Live search temporarily unavailable." : result === null
             ? "Could not reach search." : "Watchlist status unavailable."}{" "}
-          <button type="button" className="underline"
+          <button type="button" className="inline-flex min-h-11 items-center font-medium text-primary underline"
             onKeyDown={event => { if (event.key === "Enter") event.stopPropagation() }}
             onClick={() => { focus(); retry() }}>Retry search</button>
         </div>

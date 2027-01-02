@@ -1,3 +1,4 @@
+import { RetryPanel } from '@/components/Recovery';
 import { Suspense } from 'react';
 import NewsList, { NewsTime, PublisherLink } from '@/components/NewsList';
 import { insights } from '@/lib/insights';
@@ -63,7 +64,9 @@ export async function CompanyNews({ symbol }: { symbol: string }) {
             <section className={panel} aria-label="Recent company news">
                 <h2 className={heading}>Recent company news</h2>
                 <p className="mt-1 text-xs">Finnhub · Published times in UTC</p>
-                {articles.length ? <NewsList articles={articles} /> : <p className="mt-3">{message}</p>}
+                {articles.length ? <NewsList articles={articles} /> : news.companyStatus === 'unavailable'
+                    ? <RetryPanel message={message} label="Retry company news" />
+                    : <p className="mt-3">{message}</p>}
                 {fallback && <div className="mt-4 border-t pt-4">
                     <h3 className="font-semibold">General market news · fallback</h3>
                     <p>These stories are excluded from company sentiment.</p>

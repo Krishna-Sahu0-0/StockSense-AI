@@ -10,8 +10,15 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      position="top-center"
+      toastOptions={{ classNames: {
+        toast: "wrap-anywhere text-sm",
+        error: "text-loss!",
+        success: "text-primary!",
+      } }}
       style={
         {
+          zIndex: 100,
           "--normal-bg": "var(--card)",
           "--normal-text": "var(--foreground)",
           "--normal-border": "var(--border)",

@@ -1,3 +1,4 @@
+import { RetryPanel } from '@/components/Recovery';
 import Link from 'next/link';
 import { ArrowUpRight, Bell, Bookmark, CandlestickChart, ChevronDown, Newspaper } from 'lucide-react';
 import NewsList, { NewsJump, PublisherLink } from '@/components/NewsList';
@@ -65,7 +66,7 @@ export default async function GuestMarkets({ symbol, sessionUnavailable }: { sym
                     {publicDisplay.quotes ? 'Finnhub · USD · Quote times in UTC · Prices may be delayed'
                         : 'Company directory · Quotes on Nasdaq · Times in UTC'}
                 </p>
-                {sessionUnavailable && <p role="status" className="mb-4 text-warning">We couldn’t check your session. Showing public markets only.</p>}
+                {sessionUnavailable && <RetryPanel message="We couldn’t check your session. Showing public markets only." label="Retry session check" />}
                 <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                     <section className="panel overflow-hidden" aria-labelledby="stocks">
                         <div className="space-y-2 border-b p-4 sm:p-6">

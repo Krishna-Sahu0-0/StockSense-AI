@@ -1,5 +1,6 @@
 'use client';
 
+import LoadingRows from '@/components/LoadingRows';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import Link from 'next/link';
@@ -20,8 +21,8 @@ function Settings() {
         return () => { current = false; };
     }, [attempt]);
 
-    if (!result) return <p role="status" className="p-5 text-sm">Loading preferences…</p>;
-    if (result.status === 'signed-out') return <Link href="/sign-in" className="inline-flex min-h-11 items-center px-4 text-primary underline">Sign in again</Link>;
+    if (!result) return <div className="min-h-0 overflow-hidden px-5"><LoadingRows label="Loading preferences…" rows={4} /></div>;
+    if (result.status === 'signed-out') return <Link href="/sign-in" className="inline-flex min-h-11 items-center px-4 text-primary underline">Session ended. Sign in again</Link>;
     if (result.status === 'unavailable') return (
         <p role="status" className="p-5 text-sm">Could not load preferences.{' '}
             <button type="button" className="underline" onClick={() => {

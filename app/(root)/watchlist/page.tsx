@@ -1,3 +1,4 @@
+import LoadingRows from '@/components/LoadingRows';
 import { Newspaper } from "lucide-react";
 
 import { getSession } from "@/lib/better-auth/auth";
@@ -60,7 +61,7 @@ const WatchlistPage = async () => {
           <h2 id="watchlist-news-title" className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground">
             <Newspaper className="size-5 text-primary" aria-hidden /> Watchlist news
           </h2>
-          <Suspense fallback={<p role="status">Loading news…</p>}><News symbols={symbols} /></Suspense>
+          <Suspense fallback={<LoadingRows label="Loading news…" />}><News symbols={symbols} /></Suspense>
         </section>
       )}
     </WatchlistTable>

@@ -1,3 +1,5 @@
+import LoadingRows from '@/components/LoadingRows';
+import { RetryPanel } from '@/components/Recovery';
 import { Suspense } from 'react';
 import MarketTable from '@/components/MarketTable';
 import GroupedQuotes from '@/components/GroupedQuotes';
@@ -22,6 +24,7 @@ async function TopStories() {
         empty: 'No market stories were published in this feed.',
         rejected: 'No market stories passed source checks.',
     };
+    if (status === 'unavailable') return <RetryPanel message={messages.unavailable} label="Retry news" />;
     return feed?.status === 'available'
         ? <NewsList articles={feed.articles} />
         : <p role="status" className="mt-4 text-sm">{messages[status === 'available' ? 'unavailable' : status]}</p>;
@@ -59,12 +62,12 @@ const MarketDashboard = () => {
               <p className="mt-1 text-sm">Finnhub · Quote times in UTC · Prices may be delayed · Market caps in USD</p>
           </div>
           <div className="grid w-full grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              <Suspense fallback={<p role="status">Loading market data…</p>}><Market /></Suspense>
+              <Suspense fallback={<div className="panel px-5"><LoadingRows label="Loading market data…" rows={8} /></div>}><Market /></Suspense>
               <section id="market-news" tabIndex={-1} aria-label="Top Stories"
                   className="panel row-start-2 min-w-0 p-4 sm:p-5 xl:col-start-2 xl:row-start-1">
                   <h2 className="text-xl font-semibold">Top Stories</h2>
                   <p className="mt-1 text-sm">Market news via Finnhub</p>
-                  <Suspense fallback={<p role="status" className="mt-4">Loading top stories…</p>}>
+                  <Suspense fallback={<LoadingRows label="Loading top stories…" />}>
                       <TopStories />
                   </Suspense>
               </section>

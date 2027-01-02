@@ -1,3 +1,4 @@
+import { ConnectionNotice } from '@/components/Recovery';
 import type { Metadata } from "next";
 import { Toaster } from "@/components/ui/sonner"
 import "./globals.css";
@@ -15,6 +16,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="antialiased">
+        <ConnectionNotice />
         {children}
         <Toaster />
       </body>

@@ -35,7 +35,7 @@ export default function MarketTable({ rows }: { rows: MarketRow[] }) {
     return <section aria-label="Selected US stocks" className="w-full min-w-0 panel">
         {missing && <div className="flex flex-wrap items-center gap-3 px-4 pt-4 text-sm" role="status">
             <span>{unavailable ? 'Market data is temporarily unavailable.' : 'Some market data is unavailable.'}</span>
-            <button type="button" className="text-primary underline disabled:opacity-70"
+            <button type="button" className="min-h-11 font-medium text-primary underline disabled:opacity-70"
                 disabled={pending || cooldown} onClick={() => {
                     setCooldown(true);
                     startTransition(() => router.refresh());
