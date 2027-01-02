@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowUpRight, Bell, Bookmark, CandlestickChart, ChevronDown, Newspaper } from 'lucide-react';
 import Header from '@/components/Header';
+import GuestPreview from '@/components/GuestPreview';
 import { resolveDestination } from '@/lib/auth-destination';
 import { publicMarket } from '@/lib/public-market';
 import { publicDisplay } from '@/lib/public-market-rights';
@@ -34,7 +35,7 @@ function StockRow({ stock, selected }: { stock: Company; selected: boolean }) {
                 <ChevronDown aria-hidden className={selected ? 'size-5 rotate-180 text-primary' : 'size-5 text-muted-foreground'} />
             </Link>
             {selected && (
-                <section aria-label={symbol + ' preview'} className="space-y-4 px-4 pb-5 text-sm sm:px-6">
+                <GuestPreview symbol={symbol}>
                     {industry && <p>{industry}</p>}
                     <a className="inline-flex items-center gap-2 font-medium text-primary hover:underline"
                         href={sourceUrl} target="_blank" rel="noopener noreferrer">
@@ -49,7 +50,7 @@ function StockRow({ stock, selected }: { stock: Company; selected: boolean }) {
                         </Link>
                     </div>
                     <p className="text-muted-foreground">Sign in to continue. You’ll confirm your choice on the stock page.</p>
-                </section>
+                </GuestPreview>
             )}
         </li>
     );

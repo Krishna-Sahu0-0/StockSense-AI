@@ -320,11 +320,22 @@ async function checkGuestHeader(page, base) {
     const count = request => { if (request.method() === 'POST') actions++; };
     page.on('request', count);
     await search.click();
+    await input.and(page.locator(':focus')).waitFor();
+    await dialog.getByText(/Featured stocks/).waitFor();
+    await input.fill(' jpm ');
+    await dialog.getByRole('option', { name: /JPM/ }).waitFor();
+    await input.dispatchEvent('compositionstart');
+    await input.fill(' nvidia ');
+    await input.press('Enter');
+    assert.equal(await dialog.getByRole('option').count(), 0);
+    await input.dispatchEvent('compositionend');
+    await dialog.getByRole('option', { name: /NVDA/ }).waitFor();
     await input.fill(' apple ');
     await dialog.getByRole('option', { name: /AAPL/ }).waitFor();
     assert.equal(await dialog.getByRole('option').count(), 1);
     await input.fill('UNKNOWN');
     await dialog.getByText('No results found').waitFor();
+    await dialog.getByText(/featured stocks only/).waitFor();
     assert.equal(await dialog.getByRole('link', { name: 'Create account' }).getAttribute('href'), '/sign-up');
     await input.press('Escape');
     await search.and(page.locator(':focus')).waitFor();
@@ -336,6 +347,8 @@ async function checkGuestHeader(page, base) {
     await search.hover();
     await page.getByRole('tooltip').waitFor();
     await page.keyboard.press('Control+k');
+    await dialog.getByText(/Esc Close/).waitFor();
+    assert.ok(await dialog.evaluate(el => el.offsetWidth <= 640));
     await input.press('Escape');
     await search.and(page.locator(':focus')).waitFor();
     await page.getByRole('tooltip').waitFor({ state: 'hidden' });
@@ -344,11 +357,24 @@ async function checkGuestHeader(page, base) {
     await input.waitFor();
     const register = dialog.getByRole('link', { name: 'Create account' });
     assert.ok(await register.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    assert.ok(await dialog.getByRole('option').first().evaluate(el => {
+        const row = el.getBoundingClientRect();
+        const list = el.closest('[role=listbox]').getBoundingClientRect();
+        return row.top >= list.top && row.bottom <= list.bottom && list.bottom <= innerHeight;
+    }));
     await input.fill('nvda');
     assert.equal(await page.getByRole('dialog').count(), 1);
-    await dialog.getByRole('option', { name: /NVDA/ }).press('Enter');
+    await dialog.getByRole('option', { name: /NVDA/ }).waitFor();
+    await input.press('Enter');
     await page.waitForURL(base + '/?symbol=NVDA');
     await dialog.waitFor({ state: 'hidden' });
+    const focused = page.getByRole('region', { name: 'NVDA preview' }).and(page.locator(':focus'));
+    await focused.waitFor();
+    await page.reload();
+    await focused.waitFor();
+    await search.click();
+    await dialog.getByRole('option', { name: /NVDA/ }).click();
+    await focused.waitFor();
     page.off('request', count);
     assert.equal(actions, 0);
     await page.setViewportSize({ width: 320, height: 568 });
@@ -541,6 +567,8 @@ export async function exerciseSearch(page, base, calls) {
     await input.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
     await search.and(page.locator(':focus')).waitFor();
+    await delay(1000);
+    assert.equal(await dialog.count(), 0);
 
     await page.keyboard.press('Control+k');
     await input.waitFor();

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useRef, useState, type ComponentProps } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { CommandDialog, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
@@ -27,6 +27,7 @@ export default function SearchCommand({ companies }: { companies?: PublicCompany
   const [tooltip, setTooltip] = useState(false)
   const tooltipId = useId()
   const opener = useRef<HTMLElement | null>(null)
+  const destination = useRef<string | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const show = (event: Event) => {
@@ -35,6 +36,7 @@ export default function SearchCommand({ companies }: { companies?: PublicCompany
       setOpen(true)
     }
     const shortcut = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return
       if (event.key === "Escape") setTooltip(false)
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault()
@@ -53,6 +55,12 @@ export default function SearchCommand({ companies }: { companies?: PublicCompany
   }, [open])
 
   function restoreFocus() {
+    const preview = destination.current
+    destination.current = null
+    if (preview) {
+      document.getElementById(preview)?.focus()
+      return
+    }
     const target = opener.current
     if (target?.isConnected && target !== document.body) target.focus()
     else trigger.current?.focus()
@@ -77,60 +85,114 @@ export default function SearchCommand({ companies }: { companies?: PublicCompany
       </div>
       {open && (
         <CommandDialog open onOpenChange={value => { if (!value) close() }} title="Search stocks"
-          description="Search by company name or ticker." className="max-h-[calc(100dvh-2rem)] lg:max-w-3xl"
+          description="Search by company name or ticker." className="search-dialog flex max-w-[calc(100%-1rem)] flex-col rounded-xl sm:max-w-[40rem]"
+          onEscapeKeyDown={event => { if (event.isComposing || event.keyCode === 229) event.preventDefault() }}
           onCloseAutoFocus={event => { event.preventDefault(); restoreFocus() }}>
-          {companies ? <GuestSearch companies={companies} close={close} /> : <StockSearch close={close} />}
+          <SearchPanel companies={companies} close={close} onPreview={symbol => { destination.current = "preview-" + symbol }} />
         </CommandDialog>
       )}
     </>
   )
 }
 
-function GuestSearch({ companies, close }: { companies: PublicCompany[]; close: () => void }) {
+function SearchPanel({ companies, close, onPreview }: {
+  companies?: PublicCompany[]
+  close: () => void
+  onPreview: (symbol: string) => void
+}) {
   const router = useRouter()
+  const input = useRef<HTMLInputElement>(null)
   const [term, setTerm] = useState("")
-  const query = term.trim().toLowerCase()
-  const matches = companies.filter(({ symbol, company }) =>
-    symbol.toLowerCase().includes(query) || company.toLowerCase().includes(query))
+  const [composing, setComposing] = useState(false)
+  const query = term.trim()
+
+  // The on-screen keyboard can shrink and pan the visual viewport independently.
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    const panel = input.current?.closest<HTMLElement>('[role="dialog"]')
+    if (!viewport || !panel) return
+    const fit = () => {
+      panel.style.setProperty("--search-height", viewport.height + "px")
+      panel.style.setProperty("--search-top", viewport.offsetTop + "px")
+    }
+    fit()
+    viewport.addEventListener("resize", fit)
+    viewport.addEventListener("scroll", fit)
+    return () => {
+      viewport.removeEventListener("resize", fit)
+      viewport.removeEventListener("scroll", fit)
+    }
+  }, [])
+
   return (
     <>
-      <CommandInput value={term} onValueChange={setTerm} placeholder="Search stocks..." className="mr-8 pr-8" />
-      <CommandList className="min-h-0 max-h-[min(25rem,calc(100dvh-10rem))]">
-        <div className="search-count" role="status">{matches.length ? `Public stocks (${matches.length})` : 'No results found'}</div>
-        {matches.map(({ symbol, company }) => (
-          <CommandItem key={symbol} value={symbol} className="cursor-pointer gap-3" onSelect={() => {
+      <CommandInput ref={input} value={term} onValueChange={setTerm} placeholder="Search stocks..."
+        className="mr-10" enterKeyHint="search" spellCheck={false}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={event => { setTerm(event.currentTarget.value); setComposing(false) }}
+        onKeyDown={event => {
+          if (composing || event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation()
+        }} />
+      <CommandList key={query} className="min-h-0 max-h-[25rem] overscroll-contain">
+        {composing ? <div className="search-list-indicator">Finish typing to search</div>
+          : companies ? <GuestResults companies={companies} query={query.toUpperCase()} select={symbol => {
+            onPreview(symbol)
             close()
-            router.push('/?symbol=' + symbol)
-          }}>
-            <span className="w-14 font-semibold">{symbol}</span>
-            <span>{company}</span>
-          </CommandItem>
-        ))}
+            router.push("/?symbol=" + symbol, { scroll: false })
+          }} />
+          : <StockResults query={query} close={close} focus={() => input.current?.focus()} />}
       </CommandList>
-      <div className="flex shrink-0 items-center justify-end gap-5 border-t px-4 py-2 text-sm"
-        onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation() }}>
-        <Link href="/sign-in" onClick={close} className="flex min-h-11 items-center hover:text-primary">Sign in</Link>
-        <Link href="/sign-up" onClick={close} className="action flex min-h-11 items-center px-4 hover:bg-primary-hover">Create account</Link>
+      <div className="flex shrink-0 items-center justify-end gap-4 border-t px-3 py-1 text-sm"
+        onKeyDown={event => { if (event.key === "Enter") event.stopPropagation() }}>
+        <span className={`mr-auto py-1 text-xs text-muted-foreground ${companies ? "hidden sm:block" : ""}`}>
+          ↑ ↓ Move · Enter Open · Esc Close
+        </span>
+        {companies && (
+          <>
+            <Link href="/sign-in" onClick={close} className="flex min-h-11 items-center hover:text-primary">Sign in</Link>
+            <Link href="/sign-up" onClick={close} className="action flex min-h-11 items-center px-4 hover:bg-primary-hover">Create account</Link>
+          </>
+        )}
       </div>
     </>
   )
 }
 
-function StockSearch({ close }: { close: () => void }) {
+function GuestResults({ companies, query, select }: {
+  companies: PublicCompany[]
+  query: string
+  select: (symbol: string) => void
+}) {
+  const matches = companies.filter(({ symbol, company }) =>
+    symbol.includes(query) || company.toUpperCase().includes(query))
+    .sort((a, b) => Number(b.symbol === query) - Number(a.symbol === query))
+  return (
+    <>
+      <div className="search-count" role="status">Featured stocks ({matches.length})</div>
+      {!matches.length && (
+        <div className="search-list-indicator" role="status">
+          <p>No results found</p>
+          Guests can search featured stocks only.
+        </div>
+      )}
+      {matches.map(({ symbol, company }) => (
+        <CommandItem key={symbol} value={symbol} className="cursor-pointer gap-3" onSelect={() => select(symbol)}>
+          <span className="w-14 shrink-0 font-semibold">{symbol}</span>
+          <span>{company}</span>
+        </CommandItem>
+      ))}
+    </>
+  )
+}
+
+function StockResults({ query, close, focus }: { query: string; close: () => void; focus: () => void }) {
   const router = useRouter()
-  const input = useRef<HTMLInputElement>(null)
-  const [term, setTerm] = useState("")
-  const query = term.trim()
   const { result, retry } = useDebounce(query, searchStocks)
   const stocks = result && "stocks" in result ? result.stocks : []
   const outage = result?.status === "outage"
 
   return (
     <>
-      <div className="search-field">
-        <CommandInput ref={input} value={term} onValueChange={setTerm} placeholder="Search stocks..." className="mr-8 pr-8" />
-        {result === undefined && <Loader2 className="search-loader" />}
-      </div>
       {result?.status === "signed_out" && (
         <div className="search-list-indicator" role="status">
           Your session ended. <Link href="/sign-in" onClick={close} className="underline">Sign in</Link>
@@ -142,36 +204,34 @@ function StockSearch({ close }: { close: () => void }) {
             ? "Could not reach search." : "Watchlist status unavailable."}{" "}
           <button type="button" className="underline"
             onKeyDown={event => { if (event.key === "Enter") event.stopPropagation() }}
-            onClick={() => { input.current?.focus(); retry() }}>Retry search</button>
+            onClick={() => { focus(); retry() }}>Retry search</button>
         </div>
       )}
-      <CommandList className="max-h-[min(25rem,60dvh)]">
-        {result === undefined || (result?.status === "results" && !stocks.length) ? (
-          <div role="status" className="search-list-indicator">
-            {result === undefined ? "Loading stocks..." : "No results found"}
-          </div>
-        ) : stocks.length > 0 && (
-          <>
-            <div className="search-count">{outage ? "Known stock matches" : query ? "Search results" : "Popular stocks"} ({stocks.length})</div>
-            {stocks.map(stock => (
-              <CommandItem key={stock.symbol} value={stock.symbol} className="cursor-pointer gap-3" onSelect={() => {
-                close()
-                router.push("/stocks/" + stock.symbol)
-              }}>
-                <TrendingUp className="h-4 w-4 text-muted-foreground" />
-                <div className="flex-1">
-                  <div className="search-item-name">{stock.name}</div>
-                  <div className="text-sm text-muted-foreground">
-                    {stock.symbol} | {stock.exchange} | {stock.type}
-                  </div>
+      {result === undefined || (result?.status === "results" && !stocks.length) ? (
+        <div role="status" className="search-list-indicator">
+          {result === undefined ? <><Loader2 aria-hidden className="mr-2 inline size-4 motion-safe:animate-spin" />Loading stocks...</> : "No results found"}
+        </div>
+      ) : stocks.length > 0 && (
+        <>
+          <div className="search-count">{outage ? "Known stock matches" : query ? "Search results" : "Popular stocks"} ({stocks.length})</div>
+          {stocks.map(stock => (
+            <CommandItem key={stock.symbol} value={stock.symbol} className="cursor-pointer gap-3" onSelect={() => {
+              close()
+              router.push("/stocks/" + stock.symbol)
+            }}>
+              <TrendingUp className="h-4 w-4 text-muted-foreground" />
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                <div className="search-item-name">{stock.name}</div>
+                <div className="text-sm text-muted-foreground">
+                  {stock.symbol} | {stock.exchange} | {stock.type}
                 </div>
-                {stock.isInWatchlist && <span>Saved</span>}
-                {stock.isInWatchlist === null && <span>Saved status unknown</span>}
-              </CommandItem>
-            ))}
-          </>
-        )}
-      </CommandList>
+              </div>
+              {stock.isInWatchlist && <span>Saved</span>}
+              {stock.isInWatchlist === null && <span>Saved status unknown</span>}
+            </CommandItem>
+          ))}
+        </>
+      )}
     </>
   )
 }
