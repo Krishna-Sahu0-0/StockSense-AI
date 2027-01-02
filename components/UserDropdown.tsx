@@ -9,8 +9,8 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import {usePathname, useRouter} from "next/navigation";
-import { useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import {Button} from "@/components/ui/button";
 import Link from "next/link";
 import {Bell, LogOut} from "lucide-react";
@@ -21,15 +21,30 @@ import {signOut} from "@/lib/actions/auth.actions";
 import NotificationDialog from "@/components/NotificationDialog";
 
 const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
-    const router = useRouter();
     const pathname = usePathname();
     const [notificationsOpen, setNotificationsOpen] = useState(false);
     const accountTrigger = useRef<HTMLButtonElement>(null);
     const openingNotifications = useRef(false);
 
+    // Recheck the server session before showing a restored private document.
+    useEffect(() => {
+        const hide = (event: PageTransitionEvent) => {
+            if (event.persisted) document.documentElement.hidden = true;
+        };
+        const restore = (event: PageTransitionEvent) => {
+            if (event.persisted) window.location.reload();
+        };
+        window.addEventListener('pagehide', hide);
+        window.addEventListener('pageshow', restore);
+        return () => {
+            window.removeEventListener('pagehide', hide);
+            window.removeEventListener('pageshow', restore);
+        };
+    }, []);
+
     const handleSignOut = async () => {
         const result = await signOut();
-        if (result.success) router.push("/sign-in");
+        if (result.success) window.location.replace("/sign-in");
         else toast.error('Sign out failed');
     }
 

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import { StockSenseWordmark } from '@/components/StockSenseBrand';
 import FooterLink from '@/components/forms/FooterLink';
@@ -17,13 +18,16 @@ export default async function AuthPage({ searchParams, register, Form }: AuthPag
 
     return (
         <>
-            <Link href={'/sign-in' + context} className="auth-logo flex rounded-sm">
+            <Link href="/" className="auth-logo flex rounded-sm">
                 <StockSenseWordmark variant="auth" />
             </Link>
             <Form destination={destination} />
             {register
                 ? <FooterLink text="Already have an account?" linkText="Sign in" href={'/sign-in' + context} />
                 : <FooterLink text="Don't have an account?" linkText="Create account" href={'/sign-up' + context} />}
+            <Link href="/" className="mx-auto flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-primary">
+                <ArrowLeft aria-hidden className="size-4" /> Back to markets
+            </Link>
         </>
     );
 }

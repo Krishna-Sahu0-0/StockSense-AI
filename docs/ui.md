@@ -14,7 +14,7 @@ Check 320 and 390 px phones, 768 px tablet, 1440 px desktop and 1728 px for cent
 
 ## UI 06 · Guest market reads
 
-`publicMarket()` in `lib/public-market.ts` is a server-only, zero-argument read. It has no route or server action. The home page still requires sign-in. The small directory selects AAPL and JPM from `MARKET_UNIVERSE` and adds NVDA from the project's verified listings. All three must pass symbol and listing checks. The signed-in universe stays unchanged.
+`publicMarket()` in `lib/public-market.ts` is a server-only, zero-argument read with no public API or server action. The small directory selects AAPL and JPM from `MARKET_UNIVERSE` and adds NVDA from the project's verified listings. All three must pass symbol and listing checks. The signed-in universe stays unchanged.
 
 **Public display is blocked pending approval.** The [provider configuration](../README.md) documents API access and unverified entitlements. It contains no approval to redistribute Finnhub quotes, profiles or news. Keep the three gates in `lib/public-market-rights.ts` off until the corresponding display, caching and attribution terms are documented and reviewed. The quote gate also covers directory access for currency checks. No credential or guest parameter enables a gate.
 
@@ -33,6 +33,12 @@ The fixture exercises the existing transport, in-flight sharing, quota limits an
 | All requests return HTTP 429 | 4 in flight, 0 additional during cooldown |
 
 Run `npm test` for the synthetic counts. These are fixture observations. Transport retries, missing data and cache expiry can change request counts.
+
+## UI 07 · Public homepage
+
+`app/page.tsx` checks the session on each request. Guests see the directory and Nasdaq links. A failed session check also shows a warning and skips the signed-in dashboard. **Live public quotes and news remain blocked** under the UI 06 policy. Signed-in visitors keep their original dashboard and protected loaders.
+
+In a private window open `/?symbol=NVDA`. Save to watchlist and Set alert carry the selected intent through sign-in or registration. The stock page requires another explicit action. Check that signing out and going Back shows no personalized data. Direct requests to private pages still require a session.
 
 ## Shared styles
 

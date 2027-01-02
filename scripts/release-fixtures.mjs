@@ -293,10 +293,31 @@ async function exercisePassword(page, autocomplete) {
 async function checkAccountForms(page, base) {
     const desktop = page.viewportSize();
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto(base + '/');
-    await page.waitForURL(base + '/sign-in');
+    const response = await page.goto(base + '/');
+    assert.equal(response.status(), 200);
+    assert.equal(page.url(), base + '/');
+    assert.match(response.headers()['cache-control'], /no-store/);
+    assert.equal(await page.locator('header').count(), 1);
+    assert.equal(await page.locator('[data-account-trigger]').count(), 0);
     assert.equal(await page.getByRole('heading', { name: 'Market dashboard' }).count(), 0);
-    await page.goto(base + '/sign-in');
+    await page.getByRole('heading', { name: 'Market news' }).waitFor();
+    await page.getByRole('link', { name: /NVDA/ }).click();
+    await page.waitForURL(base + '/?symbol=NVDA');
+    const preview = page.getByRole('region', { name: 'NVDA preview' });
+    assert.equal(await preview.getByText('Save to watchlist').getAttribute('href'), '/sign-in?intent=save&symbol=NVDA');
+    assert.equal(await preview.getByText('Set alert').getAttribute('href'), '/sign-in?intent=alert&symbol=NVDA');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.goto(base + '/?symbol=NVDA&symbol=AAPL');
+    assert.equal(await page.getByRole('region', { name: /preview/ }).count(), 0);
+    for (const path of ['/watchlist', '/notifications', '/stocks/NVDA', '/admin']) {
+        await page.goto(base + path);
+        await page.waitForURL(base + '/sign-in');
+        assert.equal(await page.locator('[data-account-trigger]').count(), 0);
+    }
+    await page.getByRole('link', { name: 'Back to markets' }).click();
+    await page.waitForURL(base + '/');
+    await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+    await page.waitForURL(base + '/sign-in');
     await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
     const submit = page.locator('form button[type="submit"]');
     await submit.click();
@@ -348,11 +369,18 @@ export async function account(browser, base, name, subscribe, calls) {
     const page = await browser.newPage();
     await page.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.abort());
     page.setDefaultTimeout(15000);
-    if (calls) await checkAccountForms(page, base);
-    await page.goto(base + '/sign-up');
+    if (calls) {
+        await checkAccountForms(page, base);
+        await page.goto(base + '/sign-up');
+    } else {
+        await page.goto(base + '/?symbol=NVDA');
+        await page.getByRole('link', { name: 'Save to watchlist' }).click();
+        await page.getByRole('link', { name: 'Create account' }).click();
+        await page.waitForURL(base + '/sign-up?intent=save&symbol=NVDA');
+    }
     await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
     if (calls) {
-        await checkBrand(page, '/sign-in', 40);
+        await checkBrand(page, '/', 40);
         assert.ok(await page.locator('aside svg[aria-hidden="true"][width="160"]').isVisible());
         const icon = await page.locator('link[rel="icon"][type="image/svg+xml"]').evaluate(async link => {
             const image = new Image();
@@ -396,6 +424,11 @@ export async function account(browser, base, name, subscribe, calls) {
         for (const field of ['dailyNews', 'earnings', 'alerts']) await page.check('input[name="' + field + '"]');
     }
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
+    if (!calls) {
+        await page.waitForURL(base + '/stocks/NVDA?intent=save');
+        await page.getByRole('button', { name: 'Add to Watchlist' }).and(page.locator(':focus')).waitFor();
+        await page.getByRole('link', { name: 'StockSense AI' }).click();
+    }
     await page.waitForURL(base + '/');
     if (calls) await exerciseDashboard(page, calls);
     await page.reload();
@@ -948,6 +981,10 @@ export async function exerciseSessions(page, base, db) {
             await page.goto(base + '/stocks/NVDA?intent=alert');
             await page.waitForURL(base + '/sign-in?intent=alert&symbol=NVDA');
             await page.goto(base + '/sign-in?intent=alert&symbol=%4Evda');
+            assert.equal(await page.getByRole('link', { name: 'Create account' }).getAttribute('href'), '/sign-up?intent=alert&symbol=NVDA');
+            await page.getByRole('link', { name: 'StockSense AI' }).click();
+            await page.getByRole('link', { name: /NVDA/ }).click();
+            await page.getByRole('link', { name: 'Set alert' }).click();
             await page.getByRole('link', { name: 'Create account' }).click();
             await page.waitForURL(base + '/sign-up?intent=alert&symbol=NVDA');
             await page.getByRole('button', { name: 'Create account' }).click();
@@ -979,10 +1016,17 @@ export async function exerciseSessions(page, base, db) {
     assert.equal(expired.modifiedCount, 1);
     await page.goto(base + '/watchlist');
     await signIn(true);
+    await page.goto(base + '/watchlist');
+    await page.getByRole('heading', { name: 'Your watchlist is empty' }).waitFor();
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('menuitem', { name: 'Logout' }).click();
     await page.waitForURL(base + '/sign-in');
     assert.equal(await sessions.countDocuments(active()), 0);
+    await page.goBack();
+    await page.waitForURL(base + '/');
+    await page.getByRole('link', { name: 'Sign in', exact: true }).waitFor();
+    assert.equal(await page.locator('[data-account-trigger]').count(), 0);
+    assert.doesNotMatch(await page.locator('body').innerText(), /Market dashboard|bob@example\.invalid|Fixture market story/);
     await page.goto(base + '/notifications');
     await signIn();
     console.log('Server-side expiry, sign-in, session persistence and logout passed');

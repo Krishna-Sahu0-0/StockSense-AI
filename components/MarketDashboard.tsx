@@ -61,7 +61,7 @@ async function Market() {
     </>;
 }
 
-const Home = () => {
+const MarketDashboard = () => {
     const scriptUrl = `https://s3.tradingview.com/external-embedding/embed-widget-`;
 
     return (
@@ -101,4 +101,4 @@ const Home = () => {
     )
 }
 
-export default Home;
+export default MarketDashboard;

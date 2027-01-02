@@ -236,6 +236,8 @@ const rules = modules['@/lib/alert-rules'];
 const pathsRefreshed = [];
 modules['next/cache'] = { revalidatePath: path => pathsRefreshed.push(path) };
 const reads = modules['@/lib/watchlist'] = await load('lib/watchlist.ts');
+modules['@/lib/insights'] = await load('lib/insights.ts');
+const { groupQuotes } = await load('lib/actions/quotes.actions.ts');
 const { resolveDestination } = await load('lib/auth-destination.ts');
 assert.equal(resolveDestination({ intent: 'watchlist' }).destination, '/watchlist');
 assert.equal(resolveDestination({ intent: 'save', symbol: 'nvda' }).destination, '/stocks/NVDA?intent=save');
@@ -268,6 +270,7 @@ for (const session of [null, sessionFor('A', -1000), { ...sessionFor('A'), user:
     await assert.rejects(reads.isSymbolInWatchlist('ABC'), /redirect \/sign-in/);
     assert.equal((await watch.setWatchlistMembership('ABC', true)).code, 'SESSION_REQUIRED');
     assert.equal((await market.searchStocks('ABC')).status, 'signed_out');
+    await assert.rejects(groupQuotes('Financial'), /redirect \/sign-in/);
 }
 assert.equal(queries, 0);
 api.getSession = async () => sessionFor('A');
