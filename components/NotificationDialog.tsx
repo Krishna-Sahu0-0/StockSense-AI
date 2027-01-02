@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import Link from 'next/link';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { readNotificationSettings } from '@/lib/actions/notification.actions';
 import NotificationSettingsBody from '@/components/forms/NotificationSettingsBody';
 
@@ -19,17 +20,17 @@ function Settings() {
         return () => { current = false; };
     }, [attempt]);
 
-    if (!result) return <p role="status">Loading preferences…</p>;
-    if (result.status === 'signed-out') return <Link href="/sign-in" className="underline">Sign in again</Link>;
+    if (!result) return <p role="status" className="p-5 text-sm">Loading preferences…</p>;
+    if (result.status === 'signed-out') return <Link href="/sign-in" className="inline-flex min-h-11 items-center px-4 text-primary underline">Sign in again</Link>;
     if (result.status === 'unavailable') return (
-        <p role="status">Could not load preferences.{' '}
+        <p role="status" className="p-5 text-sm">Could not load preferences.{' '}
             <button type="button" className="underline" onClick={() => {
                 setResult(undefined);
                 setAttempt(value => value + 1);
             }}>Retry</button>
         </p>
     );
-    return <NotificationSettingsBody settings={result.settings} />;
+    return <NotificationSettingsBody settings={result.settings} dialog />;
 }
 
 export default function NotificationDialog({ open, onOpenChange, restoreFocus }: {
@@ -39,13 +40,16 @@ export default function NotificationDialog({ open, onOpenChange, restoreFocus }:
 }) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="block p-0 sm:max-w-xl" onCloseAutoFocus={event => {
+            <DialogContent showCloseButton={false} className="preferences-dialog flex flex-col gap-0 rounded-2xl border-input bg-muted p-1 sm:max-w-xl supports-[backdrop-filter]:bg-muted/60 supports-[backdrop-filter]:backdrop-blur-md" onCloseAutoFocus={event => {
                 event.preventDefault();
                 restoreFocus();
             }}>
-                <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-6">
-                    <DialogHeader className="mb-6 pr-8 text-left">
-                        <DialogTitle>Notification preferences</DialogTitle>
+                <div className="flex min-h-0 flex-1 flex-col rounded-xl bg-card">
+                    <DialogHeader className="relative shrink-0 gap-1 border-b p-4 pr-14 text-left sm:px-6 sm:pr-16">
+                        <DialogTitle className="leading-tight">Notification preferences</DialogTitle>
+                        <DialogClose aria-label="Close" className="absolute right-2 top-2 grid size-11 place-items-center rounded-md hover:bg-accent">
+                            <X aria-hidden className="size-5" />
+                        </DialogClose>
                         <DialogDescription>Choose which updates you want by email.</DialogDescription>
                     </DialogHeader>
                     {open && <Settings />}

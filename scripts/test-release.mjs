@@ -173,7 +173,12 @@ async function run() {
     assert.ok(await db.collection('user').findOne({ _id: user._id, dailyNews: false, alerts: true, earnings: true }));
     assert.equal(denied.length, 0);
     console.log('Local Inngest sync, captured welcome, alert, earnings, fallback digest and confirmed unsubscribe passed');
+    const beforePreferences = captured.length;
+    const schedule = process.env.ALERT_SCHEDULE_ENABLED;
     await exerciseNotifications(alice, base, db);
+    assert.equal(captured.length, beforePreferences);
+    assert.equal(process.env.ALERT_SCHEDULE_ENABLED, schedule);
+    assert.equal(await db.collection('mailChecks').countDocuments(), 0);
     await exerciseWidgets(alice, base);
     for (const signal of ['directory denied', 'invalid evidence', 'scoring unavailable']) {
         assert.ok(calls.has(signal), 'Missing provider scenario: ' + signal);

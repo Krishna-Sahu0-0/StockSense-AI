@@ -295,6 +295,23 @@
   .quote-extra { display: none; }
 }
 
+.preferences-dialog[data-slot="dialog-content"] {
+  /* Resize immediately across the sheet breakpoint while retaining Radix open/close animations. */
+  transition-property: none;
+  height: min(46rem, calc(100dvh - 3rem));
+}
+
+@media (width < 40rem) {
+  .preferences-dialog[data-slot="dialog-content"] {
+    --sheet-top: max(0.5rem, env(safe-area-inset-top));
+    --sheet-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    top: var(--sheet-top);
+    translate: -50% 0;
+    height: calc(100dvh - var(--sheet-top) - var(--sheet-bottom));
+    max-width: calc(100% - 1rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+  }
+}
+
 .search-dialog {
   max-height: min(36rem, calc(var(--search-height, 100dvh) - 1rem));
   top: calc(var(--search-top, 0px) + var(--search-height, 100dvh) / 2);

@@ -834,6 +834,22 @@ export async function exerciseWidgets(page, base) {
 }
 
 export async function exerciseNotifications(page, base, db) {
+    const user = await db.collection('user').findOne({ email: 'alice@example.invalid' });
+    const userId = String(user._id);
+    const occurrences = db.collection('alertOccurrences');
+    const history = Array.from({ length: 30 }, (_, index) => ({
+        _id: 'preference-fixture-' + index, userId, symbol: 'NVDA', direction: 'below', threshold: 3,
+        kind: 'percent', price: 97, quotedAt: 1704067200 + index, status: 'suppressed',
+    }));
+    await occurrences.insertMany(history);
+    try {
+        await checkPreferences(page, base, db);
+    } finally {
+        await occurrences.deleteMany({ userId, _id: { $in: history.map(row => row._id) } });
+    }
+}
+
+async function checkPreferences(page, base, db) {
     await page.setViewportSize({ width: 390, height: 600 });
     const account = page.getByRole('button', { name: 'Account menu' });
     const dialog = page.getByRole('dialog', { name: 'Notification preferences' });
@@ -869,15 +885,36 @@ export async function exerciseNotifications(page, base, db) {
     await open(true);
     await dialog.getByText('Recent market alerts').waitFor();
     const close = dialog.getByRole('button', { name: 'Close', exact: true });
-    for (const width of [390, 768, 1440, 390]) {
+    for (const width of [320, 390, 768, 1440, 390]) {
         await page.setViewportSize({ width, height: 600 });
         const box = await dialog.boundingBox();
         assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= 600);
+        assert.ok(await dialog.evaluate(node => {
+            const list = node.querySelector('[role="region"]').getBoundingClientRect();
+            const footer = node.querySelector('button[type="submit"].action').closest('form').getBoundingClientRect();
+            return list.bottom <= footer.top + 1 && Math.abs(node.getBoundingClientRect().bottom - footer.bottom) < 10;
+        }), 'The save controls must sit below the scrolling list at ' + width);
         assert.ok(await close.evaluate(el => {
             const r = el.getBoundingClientRect();
             return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
         }));
     }
+    await page.setViewportSize({ width: 320, height: 568 });
+    const region = dialog.getByRole('region', { name: 'Email choices and activity' });
+    const oldest = dialog.locator('time[datetime="2024-01-01T00:00:00.000Z"]');
+    await oldest.scrollIntoViewIfNeeded();
+    assert.equal(await oldest.textContent(), '2024-01-01 00:00:00 UTC');
+    assert.ok(await region.evaluate(node => node.scrollTop > 0 && node.scrollWidth <= node.clientWidth));
+    for (const item of [close, dialog.getByRole('heading', { name: 'Notification preferences' }),
+        dialog.getByRole('button', { name: 'Save preferences' }), dialog.getByRole('button', { name: 'Cancel' })]) {
+        assert.ok(await item.evaluate(node => {
+            const box = node.getBoundingClientRect();
+            return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth &&
+                node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        }));
+    }
+    assert.equal(await dialog.getByRole('button', { name: /Brevo/ }).count(), 0);
+    await page.setViewportSize({ width: 390, height: 600 });
     await dialog.getByText('Saving email choices does not activate schedules.').waitFor();
     await dialog.getByText(/Earnings reminders are configured/).waitFor();
     for (let index = 0; index < 8; index++) {
@@ -886,11 +923,17 @@ export async function exerciseNotifications(page, base, db) {
     }
     const saved = await checkbox(0).isChecked();
     await checkbox(0).setChecked(!saved);
+    await dialog.getByText('Unsaved changes', { exact: true }).waitFor();
     await page.keyboard.press('Escape');
     await closed(base + '/');
     assert.equal(await filter.inputValue(), 'Down');
     assert.equal(await page.evaluate(() => scrollY), scroll);
     await open();
+    assert.equal(await checkbox(0).isChecked(), saved);
+    await checkbox(0).setChecked(!saved);
+    await dialog.getByRole('button', { name: 'Cancel' }).press('Enter');
+    await closed(base + '/');
+    await open(true);
     assert.equal(await checkbox(0).isChecked(), saved);
     await page.mouse.click(3, 3);
     await closed(base + '/');
@@ -921,6 +964,9 @@ export async function exerciseNotifications(page, base, db) {
 
     await page.goto(base + '/notifications');
     await page.getByRole('link', { name: 'Close notification preferences' }).click();
+    await page.waitForURL(base + '/');
+    await page.goto(base + '/notifications');
+    await page.getByRole('link', { name: 'Back to markets' }).click();
     await page.waitForURL(base + '/');
     await page.goto(base + '/notifications');
     const user = await db.collection('user').findOne({ email: 'alice@example.invalid' });

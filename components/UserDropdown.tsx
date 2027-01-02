@@ -87,7 +87,7 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
                     </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator/>
-                {pathname !== "/notifications" && <DropdownMenuItem onSelect={() => {
+                {pathname !== "/notifications" && <DropdownMenuItem aria-haspopup="dialog" onSelect={() => {
                     openingNotifications.current = true;
                 }}>
                     <Bell className="size-4" /> Notification preferences
@@ -100,7 +100,7 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
             </DropdownMenuContent>
         </DropdownMenu>
         <NotificationDialog open={notificationsOpen} onOpenChange={setNotificationsOpen}
-            restoreFocus={() => accountTrigger.current?.focus()} />
+            restoreFocus={() => accountTrigger.current?.focus({ preventScroll: true })} />
         </>
     )
 }
