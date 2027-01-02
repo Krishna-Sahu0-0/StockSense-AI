@@ -12,6 +12,28 @@ Check 320 and 390 px phones, 768 px tablet, 1440 px desktop and 1728 px for cent
 - [ ] `/notifications` and preferences dialog — history, scrolling, save and retry.
 - [ ] `/admin` — authorized forms and denied access.
 
+## UI 06 · Guest market reads
+
+`publicMarket()` in `lib/public-market.ts` is a server-only, zero-argument read. It has no route or server action. The home page still requires sign-in. The small directory selects AAPL and JPM from `MARKET_UNIVERSE` and adds NVDA from the project's verified listings. All three must pass symbol and listing checks. The signed-in universe stays unchanged.
+
+**Public display is blocked pending approval.** The [provider configuration](../README.md) documents API access and unverified entitlements. It contains no approval to redistribute Finnhub quotes, profiles or news. Keep the three gates in `lib/public-market-rights.ts` off until the corresponding display, caching and attribution terms are documented and reviewed. The quote gate also covers directory access for currency checks. No credential or guest parameter enables a gate.
+
+The fallback uses local company names and outbound Nasdaq links for [Apple](https://www.nasdaq.com/market-activity/stocks/aapl), [JPMorgan Chase](https://www.nasdaq.com/market-activity/stocks/jpm), [NVIDIA](https://www.nasdaq.com/market-activity/stocks/nvda) and [market news](https://www.nasdaq.com/news-and-insights). StockSense makes no requests to these links. Render missing quotes as unavailable. Never infer zero movement from missing data.
+
+The fixture exercises the existing transport, in-flight sharing, quota limits and expiry rules. Only verified USD prices with valid quote times are projected. Quotes older than 15 minutes carry a stale flag. News uses the existing five-day general feed, up to six HTTPS links without queries or fragments. Each call builds a fresh projection. There is no public page cache, session read, editorial lookup, personal feed or model call.
+
+| Offline scenario | Measured provider requests |
+| --- | ---: |
+| Anonymous visit with shipped gates | 0 |
+| News only | 1 |
+| Quotes only, including US directory | 4 |
+| All feeds, 12 concurrent cold reads | 8 total (3 quotes, 3 profiles, 1 directory, 1 news) |
+| Additional warm read after valid responses | 0 |
+| Repeat after a future-dated JPM quote | 1 (JPM quote only) |
+| All requests return HTTP 429 | 4 in flight, 0 additional during cooldown |
+
+Run `npm test` for the synthetic counts. These are fixture observations. Transport retries, missing data and cache expiry can change request counts.
+
 ## Shared styles
 
 `app/layout.tsx` keeps dark on the HTML element so portals inherit the palette. Light values live in `:root`. Tailwind 4 maps both in `app/globals.css`. Use `workspace` for centered 90rem content, `panel` for solid cards, and `Button`, `Input`, `action` and `field` for controls. Use 4px steps, 12–16px panel radii and 14–16px body text. Preserve tabular numerals, opaque tables and visible focus. Only the sticky header currently uses blur.

@@ -293,6 +293,9 @@ async function exercisePassword(page, autocomplete) {
 async function checkAccountForms(page, base) {
     const desktop = page.viewportSize();
     await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(base + '/');
+    await page.waitForURL(base + '/sign-in');
+    assert.equal(await page.getByRole('heading', { name: 'Market dashboard' }).count(), 0);
     await page.goto(base + '/sign-in');
     await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
     const submit = page.locator('form button[type="submit"]');
