@@ -38,11 +38,17 @@ export async function marketRows(symbols: string[]): Promise<MarketRow[]> {
             optionalData(() => finnhub.quote(symbol)),
             currencies,
         ]);
-        const { changePercent, quotedAt, quoteStatus } = parseQuote(quote);
+        const { currentPrice, changePercent, quotedAt, quoteStatus } = parseQuote(quote);
         const company = isRecord(profile) && profile.ticker === symbol ? profile : {};
-        const cap = marketCapUsd(company, symbol, listingCurrency(directory, symbol, company));
+        const currency = listingCurrency(directory, symbol, company);
+        const cap = marketCapUsd(company, symbol, currency);
+        const name = typeof company.name === 'string' && company.name.length <= 120 && !/[<>\r\n]/.test(company.name)
+            ? company.name.trim() : '';
         const industry = typeof company.finnhubIndustry === 'string' ? company.finnhubIndustry.trim().slice(0, 100) : '';
-        return { symbol, cap, industry: industry || undefined, change: changePercent, quotedAt, stale: quoteStatus === 'stale' };
+        return {
+            symbol, company: name || undefined, currency, currentPrice: currency ? currentPrice : undefined,
+            cap, industry: industry || undefined, change: changePercent, quotedAt, stale: quoteStatus === 'stale',
+        };
     }));
 }
 

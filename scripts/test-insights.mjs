@@ -17,7 +17,7 @@ async function testDashboard({ load, modules, fixture }, symbols) {
         }
         if (path === 'symbol') return Response.json(directory);
         if (path === 'profile2') return Response.json({
-            ticker: symbol, currency: 'USD', finnhubIndustry: 'Banks', marketCapitalization: 125000,
+            ticker: symbol, name: 'Fixture Bank', currency: 'USD', finnhubIndustry: 'Banks', marketCapitalization: 125000,
             exchange: mode.fallback ? (['JPM', 'V', 'BAC'].includes(symbol) ? 'NEW YORK STOCK EXCHANGE, INC.' : 'NASDAQ NMS - GLOBAL MARKET') : undefined,
         });
         return Response.json({ c: 100, dp: symbol === 'IBM' ? undefined : 0, t: now - 86400 });
@@ -28,6 +28,7 @@ async function testDashboard({ load, modules, fixture }, symbols) {
         return (await load('lib/insights.ts')).marketRows;
     }
     const defaults = await (await freshClient())(symbols);
+    assert.ok(defaults.every(row => row.currentPrice === 100 && row.currency === 'USD' && row.company === 'Fixture Bank'));
     assert.deepEqual(Array.from(defaults, row => row.symbol), ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V']);
     assert.ok(defaults.every(row => row.stale && row.quotedAt === now - 86400 && row.change === 0 && row.cap === 125e9));
     mode.partial = true;
@@ -37,11 +38,14 @@ async function testDashboard({ load, modules, fixture }, symbols) {
     assert.equal(nvda.change, 0);
     assert.equal(ibm.cap, 125e9);
     assert.equal(ibm.quotedAt, undefined);
+    assert.equal(ibm.currentPrice, undefined);
+    assert.equal(nvda.currentPrice, 100);
     assert.equal(jpm.industry, 'Banks');
     mode.partial = false;
     mode.directory = false;
     const read = await freshClient();
     const rows = await read(custom);
+    assert.ok(rows.every(row => row.currency === undefined && row.currentPrice === undefined));
     assert.ok(rows.every(row => row.cap === undefined && row.industry === 'Banks' && row.quotedAt));
     assert.equal(rows[1].change, undefined);
     const afterFailure = directoryRequests;
@@ -134,7 +138,11 @@ async function testDashboard({ load, modules, fixture }, symbols) {
 }
 
 export async function testInsights({ load, modules, fixture }) {
-    const { matchesMarket } = await load('lib/market-filter.ts');
+    const { matchesMarket, sortMarket } = await load('lib/market-filter.ts');
+    const sortable = [{ symbol: 'C' }, { symbol: 'Z', change: 0 }, { symbol: 'A', change: 0 }, { symbol: 'B', change: -1 }];
+    assert.deepEqual(Array.from(sortMarket(sortable, 'Biggest loss'), r => r.symbol), ['B', 'Z', 'A', 'C']);
+    assert.deepEqual(Array.from(sortMarket(sortable, 'Biggest gain'), r => r.symbol), ['Z', 'A', 'B', 'C']);
+    assert.equal(sortable[0].symbol, 'C');
     const row = { industry: 'Banks', change: 0, cap: 1e11 };
     assert.ok(matchesMarket(row, 'Banks', 'Flat', '$100B to < $1T'));
     assert.ok(!matchesMarket(row, 'Banks', 'Down', ''));
@@ -173,6 +181,7 @@ export async function testInsights({ load, modules, fixture }) {
     modules['@/lib/watchlist'] = await load('lib/watchlist.ts');
     const { insights, marketDate, marketRows, quoteDetails } = await load('lib/insights.ts');
     const t = Math.floor(Date.now() / 1000);
+    assert.equal(quoteDetails({ c: 42, t: t + 3600 }), null);
     assert.equal(quoteDetails({ c: 0, d: 0, dp: 0, o: 0, h: 0, l: 0, pc: 0, t: 0 }), null);
     const missing = quoteDetails({ c: 42, t, pc: 0, o: -1, l: null, h: Infinity });
     assert.ok([missing.change, missing.changePercent, missing.open, missing.low, missing.high].every(value => value === undefined));

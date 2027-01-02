@@ -330,6 +330,59 @@
   @apply text-primary hover:underline;
 }
 
+.quote-surface {
+  container-type: inline-size;
+  border-radius: 0 0 0.75rem 0.75rem;
+  overflow: clip;
+}
+
+.quote-surface :is(th, td) {
+  padding: 0.75rem 0.625rem;
+  overflow-wrap: anywhere;
+}
+
+.quote-surface thead th {
+  @apply text-xs font-medium;
+}
+
+.quote-stock {
+  width: 20%;
+}
+
+.quote-time {
+  width: 10rem;
+}
+
+.quote-disclosure {
+  display: none;
+}
+
+@container (width < 48rem) {
+  .quote-surface thead {
+    @apply sr-only;
+  }
+  .quote-surface :is(table, tbody, .quote-disclosure) {
+    display: block;
+  }
+  .quote-surface tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "stock price" "stock move" "details details";
+    gap: 0.25rem 0.5rem;
+    padding: 0.875rem 1rem 0;
+  }
+  .quote-surface :is(th, td) {
+    padding: 0;
+    width: auto;
+  }
+  .quote-stock { grid-area: stock; }
+  .quote-price { grid-area: price; }
+  .quote-move { grid-area: move; }
+  .quote-surface .quote-time { grid-area: details; align-self: start; justify-self: end; max-width: calc(100% - 5rem); padding-top: 0.75rem; }
+  .quote-disclosure { grid-area: details; }
+  .quote-extra { display: none; }
+}
+
 .search-dialog {
   max-height: min(36rem, calc(var(--search-height, 100dvh) - 1rem));
   top: calc(var(--search-top, 0px) + var(--search-height, 100dvh) / 2);

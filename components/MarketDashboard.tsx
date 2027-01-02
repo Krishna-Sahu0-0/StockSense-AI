@@ -49,6 +49,7 @@ async function Market() {
     await requireOwner('read');
     const { symbols, stories } = await dashboardContent();
     return <>
+        <MarketTable rows={await marketRows(symbols)} />
         {stories.length > 0 && <section className="w-full min-w-0 space-y-3">
             <h2 className="text-xl font-semibold text-foreground">StockSense AI editorial updates</h2>
             {stories.map(story => <article key={story._id} className="panel p-4 wrap-anywhere">
@@ -57,7 +58,6 @@ async function Market() {
                 <p>{story.body}</p>
             </article>)}
         </section>}
-        <MarketTable rows={await marketRows(symbols)} />
     </>;
 }
 
@@ -66,7 +66,10 @@ const MarketDashboard = () => {
 
     return (
         <div className="flex min-h-screen home-wrapper">
-          <h1 className="text-2xl font-semibold text-foreground">Market dashboard</h1>
+          <div className="space-y-1">
+              <h1 className="text-3xl font-semibold">Markets</h1>
+              <p className="text-sm">Finnhub · Quote times in UTC · Prices may be delayed · Market caps in USD</p>
+          </div>
           <Suspense fallback={<p role="status">Loading market data…</p>}><Market /></Suspense>
           <section className="grid w-full gap-8 home-section">
               <div className="md:col-span-1 xl:col-span-1">

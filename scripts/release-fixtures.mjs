@@ -128,9 +128,11 @@ async function exerciseDashboard(page, calls) {
     calls.delete('dashboard outage');
     calls.add('directory outage');
     await retry.click();
-    const table = page.getByRole('table', { name: '', exact: true });
+    const table = page.getByRole('table', { name: 'Selected US stocks' });
     const jpm = table.getByRole('row', { name: /JPM/ });
-    await jpm.getByText('$125.00B', { exact: true }).waitFor();
+    await jpm.getByRole('cell', { name: '$125.00B' }).waitFor();
+    await jpm.getByText('$100.00', { exact: true }).waitFor();
+    await jpm.getByText('Fixture Bank').waitFor();
     await jpm.getByText('0.00%', { exact: true }).waitFor();
     assert.deepEqual(await table.evaluate(el => {
         const style = getComputedStyle(el);
@@ -138,20 +140,33 @@ async function exerciseDashboard(page, calls) {
     }), ['rgb(16, 27, 41)', 'tabular-nums', 'none']);
     const color = cell => cell.evaluate(el => getComputedStyle(el).color);
     assert.equal(await color(jpm.getByText('0.00%', { exact: true })), 'rgb(196, 212, 229)');
-    assert.equal(await color(table.getByText('-1.00%', { exact: true })), 'rgb(255, 132, 146)');
-    await table.getByRole('row', { name: /AAPL/ }).getByText(/UTC.*Stale/).waitFor();
+    assert.equal(await color(table.getByText('−1.00%', { exact: true })), 'rgb(255, 132, 146)');
+    const apple = table.getByRole('row', { name: /AAPL/ });
+    await apple.getByText('Stale').waitFor();
+    const time = apple.locator('time');
+    assert.equal(await time.getAttribute('aria-label'), (await time.getAttribute('datetime')).slice(0, 19).replace('T', ' ') + ' UTC');
+    assert.match(await time.innerText(), /UTC$/);
     assert.ok(calls.has('directory denied'));
     assert.equal(await table.locator('tbody tr').count(), 8);
-    assert.equal(await table.getByText('$1.00B', { exact: true }).count(), 7);
-    assert.equal(await table.getByText('Unavailable').count(), 0);
+    assert.equal(await table.getByRole('cell', { name: '$1.00B', exact: true }).count(), 7);
+    assert.equal(await table.getByLabel('Unavailable').count(), 0);
+    assert.equal(await table.getByText('Quote unavailable').count(), 0);
     await page.getByLabel('Industry').selectOption({ label: 'Banks' });
     await page.getByText('2 of 8').waitFor();
     await page.getByLabel('Daily move').selectOption({ label: 'Flat' });
     await page.getByText('1 of 8').waitFor();
     await page.getByLabel('Market cap').selectOption({ label: 'Under $100B' });
     await page.getByText('0 of 8').waitFor();
+    await page.getByText('No stocks match these filters.').waitFor();
     await page.getByLabel('Daily move').selectOption({ label: 'Down' });
-    await table.getByText('-1.00%', { exact: true }).waitFor();
+    await table.getByText('−1.00%', { exact: true }).waitFor();
+    const reset = page.getByRole('button', { name: 'Reset', exact: true });
+    await reset.press('Enter');
+    await page.getByText('8 of 8').waitFor();
+    await page.getByLabel('Sort by').selectOption({ label: 'Biggest loss' });
+    assert.equal(await table.getByRole('link').first().innerText(), 'BAC');
+    await reset.press('Enter');
+    assert.equal(await table.getByRole('link').first().innerText(), 'AAPL');
     console.log('Dashboard outage recovery, numeric cells, UTC freshness and filter counts passed');
 
     const article = stories.getByRole('link', { name: 'Fixture market story', exact: true });
@@ -206,18 +221,21 @@ async function exerciseQuotes(page, calls) {
     }
     await table('Financial').waitFor();
     await row(/JPMorgan/).getByText('USD', { exact: true }).waitFor();
-    assert.deepEqual(await values(/JPMorgan/), ['100.00', '0.00', '0.00%', '98.00', '101.00', '97.00', '100.00']);
-    assert.deepEqual(await values(/Wells Fargo/), ['90.00', '-10.00', '-10.00%', '98.00', '101.00', '89.00', '100.00']);
-    assert.deepEqual(await values(/Hsbc/), ['42.00', '—', '—', '40.00', '44.00', '39.00', '—']);
+    assert.deepEqual(await values(/JPMorgan/), ['$100.00USD', '0.00%', '0.00', '98.00', '101.00', '97.00', '100.00']);
+    assert.deepEqual(await values(/Wells Fargo/), ['$90.00USD', '−10.00%', '−10.00', '98.00', '101.00', '89.00', '100.00']);
+    assert.deepEqual(await values(/Hsbc/), ['$42.00USD', '—', '—', '40.00', '44.00', '39.00', '—']);
     await row(/Wells Fargo/).getByText('Stale').waitFor();
     await row(/Citigroup/).getByText('Quote unavailable').waitFor();
     await panel.getByText('Some values are unavailable.').waitFor();
     assert.deepEqual(quoteRequests.slice(8).sort(), ['C', 'HSBC', 'MA', 'WFC']);
     await page.setViewportSize({ width: 390, height: 844 });
-    const scroll = panel.getByRole('region', { name: 'Scrollable market quotes' });
-    assert.ok(await scroll.evaluate(el => el.scrollWidth > el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
-    await scroll.focus();
-    await page.keyboard.press('End');
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+    const wells = row(/Wells Fargo/);
+    await wells.getByText('−10.00%').waitFor();
+    await wells.locator('time').waitFor();
+    await wells.locator('summary').press('Enter');
+    await wells.locator('details').getByText('89.00').waitFor();
+    await wells.locator('summary').press('Enter');
     for (let i = 0; i < 3; i++) {
         await page.evaluate(() => window.scrollTo(0, 0));
         await panel.scrollIntoViewIfNeeded();
@@ -225,7 +243,7 @@ async function exerciseQuotes(page, calls) {
     assert.equal(quoteRequests.length, 12);
     calls.add('retry quotes');
     await panel.getByRole('button', { name: 'Retry' }).click();
-    await row(/Citigroup/).getByText('100.00', { exact: true }).first().waitFor();
+    await row(/Citigroup/).getByText('$100.00').first().waitFor();
     assert.equal(quoteRequests.length, 13);
     const dashboard = page.url();
     const offline = route => route.request().headers()['next-action']
@@ -390,7 +408,8 @@ async function checkAccountForms(page, base) {
     assert.match(response.headers()['cache-control'], /no-store/);
     assert.equal(await page.locator('header').count(), 1);
     assert.equal(await page.locator('[data-account-trigger]').count(), 0);
-    assert.equal(await page.getByRole('heading', { name: 'Market dashboard' }).count(), 0);
+    assert.equal(await page.getByRole('region', { name: 'Selected US stocks' }).count(), 0);
+    assert.equal(await page.getByRole('region', { name: 'Market quotes' }).count(), 0);
     await page.getByRole('heading', { name: 'Market news' }).waitFor();
     await checkGuestHeader(page, base);
     await page.getByRole('link', { name: /NVDA/ }).click();
@@ -524,7 +543,7 @@ export async function account(browser, base, name, subscribe, calls) {
     await page.waitForURL(base + '/');
     if (calls) await exerciseDashboard(page, calls);
     await page.reload();
-    await page.getByRole('heading', { name: 'Market dashboard' }).waitFor();
+    await page.getByRole('region', { name: 'Selected US stocks' }).waitFor();
     if (calls) await checkBrand(page, '/', 32);
     await page.goto(base + '/admin');
     await page.getByText(/could not be found/i).waitFor();
@@ -1108,7 +1127,7 @@ export async function exerciseSessions(page, base, db) {
         }
         await page.waitForURL(base + '/');
         await page.reload();
-        await page.getByRole('heading', { name: 'Market dashboard' }).waitFor();
+        await page.getByRole('region', { name: 'Selected US stocks' }).waitFor();
         assert.equal(await sessions.countDocuments(active()), 1);
     };
     const expired = await sessions.updateOne(active(), { $set: { expiresAt: new Date(0) } });
@@ -1126,7 +1145,7 @@ export async function exerciseSessions(page, base, db) {
     await page.waitForURL(base + '/');
     await page.getByRole('link', { name: 'Sign in', exact: true }).waitFor();
     assert.equal(await page.locator('[data-account-trigger]').count(), 0);
-    assert.doesNotMatch(await page.locator('body').innerText(), /Market dashboard|bob@example\.invalid|Fixture market story/);
+    assert.doesNotMatch(await page.locator('body').innerText(), /Retry market data|Daily move|bob@example\.invalid|Fixture market story/);
     await page.goto(base + '/notifications');
     await signIn();
     console.log('Server-side expiry, sign-in, session persistence and logout passed');
@@ -1213,14 +1232,16 @@ async function exerciseProviderRecovery(page, dashboard, calls) {
         await dashboard();
         await page.getByText('Some market data is unavailable.').waitFor();
         await row('KO').getByText('0.00%').waitFor();
-        await row('PEP').getByText('Other').waitFor();
-        assert.equal(await row('PEP').getByText('Unavailable').count(), 2);
+        await row('PEP').getByRole('cell', { name: 'Other' }).waitFor();
+        await row('PEP').getByText('Quote unavailable').waitFor();
+        assert.equal(await row('PEP').getByLabel('Unavailable').count(), 2);
         calls.delete('partial data');
         await page.getByRole('button', { name: 'Retry market data' }).click();
         await row('PEP').getByText('0.00%').waitFor();
         await page.reload();
         await row('PEP').getByText('0.00%').waitFor();
-        assert.equal(await row('PEP').getByText('Unavailable').count(), 0);
+        assert.equal(await row('PEP').getByLabel('Unavailable').count(), 0);
+        assert.equal(await row('PEP').getByText('Quote unavailable').count(), 0);
     } finally {
         process.env.FINNHUB_API_KEY = 'fixture';
         delete process.env['NEXT_PUBLIC_' + 'FINNHUB_API_KEY'];
