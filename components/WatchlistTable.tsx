@@ -9,7 +9,7 @@ import WatchlistButton, { WatchlistRetry } from "@/components/WatchlistButton";
 import { WATCHLIST_TABLE_HEADER } from "@/lib/constants";
 import { formatChangePercent, formatPrice, getChangeColorClass } from "@/lib/utils";
 
-const WatchlistTable = ({ watchlist, alerts, children }: WatchlistTableProps) => {
+const WatchlistTable = ({ watchlist, alerts, checks, optedIn, children }: WatchlistTableProps) => {
   const count = watchlist.length;
   const add = (
     <SearchTrigger className="action inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm">
@@ -32,7 +32,7 @@ const WatchlistTable = ({ watchlist, alerts, children }: WatchlistTableProps) =>
           </div>
           {watchlist.some(item => item.quoteStatus === "unavailable") &&
             <WatchlistRetry message="Some quotes are unavailable." />}
-          <Rows watchlist={watchlist} />
+          <Rows watchlist={watchlist} checks={checks} />
         </section>
       ) : (
         <section className="watchlist-card flex flex-col items-center gap-3 text-center">
@@ -43,7 +43,7 @@ const WatchlistTable = ({ watchlist, alerts, children }: WatchlistTableProps) =>
         </section>
       )}
       <div className={count ? "grid items-start gap-6 lg:grid-cols-[2fr_3fr]" : ""}>
-        <AlertPanel alerts={alerts} stocks={watchlist} />
+        <AlertPanel alerts={alerts} stocks={watchlist} checks={checks} optedIn={optedIn} />
         {children}
       </div>
     </div>
@@ -68,7 +68,7 @@ function QuoteTime({ seconds, stale }: { seconds: number; stale: boolean }) {
   );
 }
 
-function Rows({ watchlist }: { watchlist: StockWithData[] }) {
+function Rows({ watchlist, checks }: Pick<WatchlistTableProps, "watchlist" | "checks">) {
   return (
     <div className="watchlist-table">
       <table aria-label="Saved stocks" className="w-full table-fixed text-right max-lg:block">
@@ -116,7 +116,7 @@ function Rows({ watchlist }: { watchlist: StockWithData[] }) {
               <td className="max-lg:hidden">{item.peRatio ?? "—"}</td>
               <td className="max-lg:col-span-2">
                 <div className="flex flex-wrap items-center justify-end gap-2 max-lg:mt-2 max-lg:justify-between">
-                  <AlertEditor stock={item} />
+                  <AlertEditor stock={item} checks={checks[item.symbol]} />
                   <WatchlistButton symbol={item.symbol} isInWatchlist compact />
                 </div>
               </td>

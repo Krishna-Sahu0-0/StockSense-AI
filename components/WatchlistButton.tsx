@@ -126,7 +126,7 @@ const WatchlistButton = ({
     <Link className="inline-flex min-h-11 items-center gap-2 rounded-md border border-input px-3 font-medium text-primary hover:bg-accent"
       href={`/watchlist#alert-${symbol}`}>
       <Bell aria-hidden className="size-4 shrink-0" />
-      <span className="wrap-anywhere">Manage alerts for {symbol}</span>
+      <span className="wrap-anywhere">Set alert for {symbol}</span>
     </Link>
   );
   return (

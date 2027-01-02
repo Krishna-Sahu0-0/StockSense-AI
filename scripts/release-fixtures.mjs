@@ -992,13 +992,13 @@ export async function exerciseMembership(alice, bob, base, db) {
     }
     await alice.reload();
     await button('Saved · Remove AAPL from watchlist').waitFor();
-    const manage = alice.getByRole('link', { name: 'Manage alerts for AAPL' });
+    const manage = alice.getByRole('link', { name: 'Set alert for AAPL' });
     assert.equal(await manage.getAttribute('href'), '/watchlist#alert-AAPL');
     await alice.goto(detail + '?intent=alert');
     await manage.and(alice.locator(':focus')).waitFor();
     await manage.press('Enter');
     await alice.waitForURL(base + '/watchlist#alert-AAPL');
-    const addAlert = button('Add alert for AAPL');
+    const addAlert = button('Set alert for AAPL');
     await addAlert.and(alice.locator(':focus')).waitFor();
     assert.equal(await rules.countDocuments(key), 0);
     await checkWatchlistTime(alice, 'AAPL', true);
@@ -1012,6 +1012,31 @@ export async function exerciseMembership(alice, bob, base, db) {
     assert.ok(await addAlert.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
     await addAlert.click();
     const dialog = alice.getByRole('dialog');
+    await dialog.getByText(/No scheduled coverage/).waitFor();
+    await button('Down 3%').click();
+    await dialog.getByText(/fall by at least 3% from the previous close/).waitFor();
+    await dialog.getByLabel('Threshold').fill('101');
+    await button('Save alert').click();
+    await dialog.getByRole('alert').filter({ hasText: 'positive threshold up to 100' }).waitFor();
+    await dialog.getByLabel('Threshold').and(alice.locator(':focus')).waitFor();
+    await button('Up 3%').click();
+    await dialog.getByLabel('Metric').selectOption('price');
+    await dialog.getByLabel('Threshold').fill('123.45');
+    await dialog.getByText(/rise to or above 123.45 USD/).waitFor();
+    await dialog.getByLabel('Metric').selectOption('percent');
+    assert.equal(await dialog.getByLabel('Threshold').inputValue(), '3');
+    await dialog.getByLabel('Metric').selectOption('price');
+    assert.equal(await dialog.getByLabel('Threshold').inputValue(), '123.45');
+    await dialog.getByLabel('Cooldown').fill('1.5');
+    await button('Save alert').click();
+    await dialog.getByRole('alert').filter({ hasText: 'whole cooldown' }).waitFor();
+    await button('Close').click();
+    await addAlert.and(alice.locator(':focus')).waitFor();
+    await addAlert.press('Enter');
+    await button('Cancel').click();
+    await addAlert.and(alice.locator(':focus')).waitFor();
+    assert.equal(await rules.countDocuments(key), 0);
+    await addAlert.click();
     await dialog.getByLabel('Threshold').fill('4.5');
     await dialog.getByLabel('Cooldown').fill('30');
     // A conflicting index must fail safely before writing. A second submission
@@ -1026,8 +1051,22 @@ export async function exerciseMembership(alice, bob, base, db) {
     assert.equal(await rules.countDocuments(key), 0);
     assert.equal(await dialog.getByLabel('Threshold').inputValue(), '4.5');
     await rules.dropIndex(conflict.name);
-    await button('Save alert').click();
+    let submissions = 0;
+    const countSave = request => {
+        if (request.method() === 'POST' && request.headers()['next-action']) submissions++;
+    };
+    alice.on('request', countSave);
+    await button('Save alert').evaluate(target => { target.click(); target.click(); });
     await button('Pause').waitFor();
+    alice.off('request', countSave);
+    assert.equal(submissions, 1);
+    await addAlert.click();
+    await dialog.getByLabel('Threshold').fill('4.5');
+    await button('Save alert').click();
+    await dialog.getByRole('alert').filter({ hasText: 'equivalent active rule' }).waitFor();
+    assert.equal(await dialog.getByLabel('Threshold').inputValue(), '4.5');
+    await alice.keyboard.press('Escape');
+    await addAlert.and(alice.locator(':focus')).waitFor();
     assert.equal(await rules.countDocuments({ ...key, kind: 'percent', direction: 'above',
         threshold: 4.5, cooldownMinutes: 30, state: 'active' }), 1);
     await bob.goto(base + '/watchlist');
@@ -1059,6 +1098,10 @@ export async function exerciseMembership(alice, bob, base, db) {
     await alice.getByText(/Up 5% from previous close/).waitFor();
     await button('Pause').click();
     await button('Resume').waitFor();
+    await alice.getByText('Checks paused for this rule').waitFor();
+    await button('Edit').click();
+    await dialog.getByText('This alert will stay paused.').waitFor();
+    await button('Cancel').click();
     await alice.reload();
     await button('Resume').click();
     await button('Pause').waitFor();
@@ -1119,6 +1162,10 @@ export async function exerciseMembership(alice, bob, base, db) {
     await alice.getByRole('heading', { level: 1, name: 'Your watchlist is empty', exact: true }).waitFor();
     await alice.getByText('Re-add this stock to edit or resume.').waitFor();
     await button('Delete').click();
+    await button('Cancel').click();
+    await button('Delete').and(alice.locator(':focus')).waitFor();
+    assert.deepEqual(await rules.findOne(key), paused);
+    await button('Delete').click();
     await button('Confirm delete').click();
     await alice.getByText(/No alerts yet/).waitFor();
     assert.equal(await rules.countDocuments(key), 0);
@@ -1140,6 +1187,15 @@ export async function exerciseMembership(alice, bob, base, db) {
             assert.ok(box.height >= 44 && box.width >= 44 && box.x + box.width <= width);
         }
     }
+    await bob.getByText('Alert emails off').waitFor();
+    await table.getByRole('button', { name: 'Set alert for OUTAGE' }).click();
+    const cookies = await bob.context().cookies();
+    await bob.context().clearCookies();
+    await bob.getByRole('button', { name: 'Save alert' }).click();
+    await bob.waitForURL(base + '/sign-in');
+    assert.equal(await rules.countDocuments(unavailable), 0);
+    await bob.context().addCookies(cookies);
+    await bob.goto(watchlist);
     await table.getByRole('button', { name: 'Saved · Remove OUTAGE from watchlist' }).click();
     await bob.getByRole('button', { name: 'Remove', exact: true }).click();
     await bob.getByRole('heading', { name: 'Your watchlist is empty' }).waitFor();
@@ -1230,7 +1286,9 @@ export async function exerciseWatchlist(alice, bob, base) {
         return range.getClientRects().length === 1;
     }), 'Market cap must fit on one line');
     await alice.setViewportSize(viewport);
-    await alice.getByRole('button', { name: 'Add alert for JPM' }).click();
+    await alice.getByText('Alert emails opted in').waitFor();
+    await alice.getByRole('button', { name: 'Set alert for JPM' }).click();
+    await alice.getByRole('dialog').getByText(/Configured every 15 min during covered sessions/).waitFor();
     await alice.getByRole('button', { name: 'Save alert' }).click();
     await alice.getByRole('button', { name: 'Pause' }).waitFor();
     await alice.reload();

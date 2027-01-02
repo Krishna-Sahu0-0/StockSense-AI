@@ -121,6 +121,8 @@ declare global {
 
     type WatchlistTableProps = {
         watchlist: StockWithData[];
+        checks: Record<string, string>;
+        optedIn?: boolean;
         alerts: Awaited<ReturnType<typeof import('@/lib/actions/alert.actions').listAlerts>> | null;
         children: React.ReactNode;
     };
