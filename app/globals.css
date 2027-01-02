@@ -200,10 +200,10 @@
     @apply text-base font-medium;
   }
   .watchlist-btn {
-    @apply action inline-flex min-h-11 w-full items-center justify-center gap-2;
+    @apply action inline-flex min-h-11 items-center justify-center gap-2 px-4;
   }
   .watchlist-btn.watchlist-remove {
-    @apply bg-loss enabled:hover:bg-loss enabled:hover:underline;
+    @apply bg-transparent text-muted-foreground enabled:hover:bg-accent enabled:hover:text-loss;
   }
   .watchlist-empty-container {
     @apply mt-10 p-6 text-center;

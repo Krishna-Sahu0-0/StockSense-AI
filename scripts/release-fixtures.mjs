@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const storyUrl = 'https://publisher.example.invalid/markets/story?edition=us&article=42&utm_source=fixture';
+const longCompany = 'North Valley Design and Analytics International Semiconductor Manufacturing Corporation';
 const longHeadline = 'Companies report higher demand for components as manufacturers review their supply agreements and set production targets for the second half of the year';
 let newsRequests = 0;
 const quoteRequests = [];
@@ -68,7 +69,7 @@ export function installProviders(tomorrow) {
             }
             const data = {
                 symbol: ['AAPL', 'MSFT', 'META', 'AMZN', 'WMT', 'JPM', 'BAC', 'V', 'KO', 'PEP'].map(symbol => ({ symbol, currency: 'USD' })),
-                profile2: { ticker: symbol, name: 'Fixture Bank', currency: 'USD',
+                profile2: { ticker: symbol, name: symbol === 'NVDA' ? longCompany : 'Fixture Bank', currency: 'USD',
                     exchange: ['JPM', 'BAC', 'V'].includes(symbol) ? 'NEW YORK STOCK EXCHANGE, INC.' : 'NASDAQ NMS - GLOBAL MARKET',
                     finnhubIndustry: ['JPM', 'BAC'].includes(symbol) ? 'Banks' : 'Other',
                     marketCapitalization: symbol === 'JPM' ? 125000 : 1000 },
@@ -568,6 +569,7 @@ export async function account(browser, base, name, subscribe, calls) {
     if (!calls) {
         await page.waitForURL(base + '/stocks/NVDA?intent=save');
         await page.getByRole('button', { name: 'Add to Watchlist' }).and(page.locator(':focus')).waitFor();
+        assert.equal(await page.getByRole('link', { name: 'Back to markets' }).getAttribute('href'), '/');
         await page.getByRole('link', { name: 'StockSense AI' }).click();
     }
     await page.waitForURL(base + '/');
@@ -691,6 +693,9 @@ export async function exerciseWidgets(page, base) {
     }
     async function checkSizes(id) {
         const [exchange, ticker] = id.split(':');
+        const heading = page.getByRole('heading', { level: 1 });
+        await heading.getByText(ticker, { exact: true }).waitFor();
+        if (ticker === 'NVDA') await heading.filter({ hasText: longCompany }).waitFor();
         const sizes = [['Technical analysis', 450], ['Company profile', 440], ['Financials', 500]];
         for (const name of ['Symbol info', 'Baseline chart', ...sizes.map(([name]) => name)]) await reveal(name);
         await panel('Financials').locator('iframe[data-symbol="' + id + '"]').waitFor();
@@ -735,14 +740,30 @@ export async function exerciseWidgets(page, base) {
                 assert.equal((await panel(chart).locator('iframe').boundingBox()).height, 600);
             }
             const plot = await panel('Candlestick chart').locator('iframe').boundingBox();
-            assert.ok(plot.width >= Math.min(width - 64, 1300) && plot.x >= 16);
+            const data = await panel('Company data').boundingBox();
+            assert.ok(plot.x >= 16);
+            if (width >= 1024) {
+                assert.ok(plot.width > data.width && plot.x + plot.width <= data.x);
+            } else {
+                assert.ok(plot.width >= width - 64);
+                const order = ['Candlestick chart', 'Symbol info', 'Company data', 'Recent company news',
+                    'Gemini news sentiment', 'Research tools'];
+                const boxes = await Promise.all(order.map(name => panel(name).boundingBox()));
+                assert.ok(boxes.every((box, i) => !i || box.y >= boxes[i - 1].y + boxes[i - 1].height));
+            }
             assert.equal(requests, mounted);
             console.log(id, width, 'verified frame and wrapper heights 450/440/500, controls and chart heights');
         }
     }
     await page.setViewportSize({ width: 390, height: 700 });
+    const beforeResearch = quoteRequests.length;
+    const invalid = await page.goto(base + '/stocks/NO%21');
+    assert.equal(invalid.status(), 404);
+    assert.equal(await page.locator('.watchlist-btn, .tradingview-widget-container').count(), 0);
     await page.goto(base + '/stocks/AAPL');
     const main = panel('Candlestick chart');
+    await panel('Company data').getByText('12.00', { exact: true }).waitFor();
+    await panel('Company data').getByText('Quarterly current ratio').locator('..').getByText('Unavailable').waitFor();
     await main.locator('iframe[data-symbol="NASDAQ:AAPL"]').waitFor();
     const original = await main.locator('iframe').elementHandle();
     assert.equal(await panel('Financials').locator('script').count(), 0);
@@ -780,6 +801,7 @@ export async function exerciseWidgets(page, base) {
     }
     await panel('Financials').locator('iframe[data-symbol="NASDAQ:NVDA"]').waitFor();
     await page.getByText(/NVDA · unavailable · 0\/1 scored/).waitFor();
+    await panel('Gemini news sentiment').getByText(/could not score/).waitFor();
     await page.getByRole('link', { name: 'NVDA wins a contract' }).waitFor();
     const expected = [
         ['Symbol info', 'symbol-info'], ['Candlestick chart', 'advanced-chart'],
@@ -797,6 +819,7 @@ export async function exerciseWidgets(page, base) {
         assert.equal(await region.getByRole('link').getAttribute('href'), 'https://www.tradingview.com/symbols/NASDAQ-NVDA/');
         assert.ok(await region.getByRole('button', { name: 'Retry ' + title }).isVisible());
     }
+    assert.equal(quoteRequests.length, beforeResearch);
     await page.goto(base + '/');
     for (const title of ['Market Overview', 'Stock Heatmap']) {
         await reveal(title);
@@ -969,9 +992,15 @@ export async function exerciseMembership(alice, bob, base, db) {
     }
     await alice.reload();
     await button('Remove from Watchlist').waitFor();
-    await alice.goto(base + '/watchlist');
+    const manage = alice.getByRole('link', { name: 'Manage alerts for AAPL' });
+    assert.equal(await manage.getAttribute('href'), '/watchlist#alert-AAPL');
+    await alice.goto(detail + '?intent=alert');
+    await manage.and(alice.locator(':focus')).waitFor();
+    await manage.press('Enter');
+    await alice.waitForURL(base + '/watchlist#alert-AAPL');
     const addAlert = button('Add alert for AAPL');
-    await addAlert.waitFor();
+    await addAlert.and(alice.locator(':focus')).waitFor();
+    assert.equal(await rules.countDocuments(key), 0);
     await checkWatchlistTime(alice, 'AAPL', true);
     assert.ok(await addAlert.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
     await addAlert.click();
@@ -1107,6 +1136,11 @@ export async function exerciseWatchlist(alice, bob, base) {
     await alice.getByRole('option').and(alice.locator('[data-value="JPM" i]')).click();
     await alice.waitForURL(base + '/stocks/JPM');
     await alice.getByText(/JPM · positive/).waitFor();
+    const evidence = alice.getByRole('region', { name: 'Gemini news sentiment' });
+    await evidence.locator('summary').press('Enter');
+    await evidence.locator('blockquote').getByText(/JPM wins a contract/).waitFor();
+    assert.equal(await evidence.getByRole('link').getAttribute('href'), 'https://example.invalid/article');
+    await evidence.locator('time').waitFor();
     assert.equal(await alice.getByRole('link', { name: 'JPM wins a contract' }).getAttribute('href'),
         'https://example.invalid/article');
     assert.equal(await alice.getByText('Invalid destination').count(), 0);
@@ -1159,6 +1193,7 @@ export async function exerciseWatchlist(alice, bob, base) {
     await bob.getByText('Company news unavailable').waitFor();
     await bob.getByText(/Insufficient evidence · 0 company articles/).waitFor();
     await bob.getByText('General market news · fallback').waitFor();
+    assert.equal(await bob.getByRole('region', { name: 'Gemini news sentiment' }).getByRole('link').count(), 0);
     await bob.getByRole('link', { name: 'Fixture market story' }).waitFor();
 }
 

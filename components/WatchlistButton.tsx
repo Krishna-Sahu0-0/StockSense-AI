@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { Bell } from "lucide-react";
 import { setWatchlistMembership } from "@/lib/actions/watchlist.actions";
 
 const failureMessages = {
@@ -137,19 +138,24 @@ const WatchlistButton = ({
     </button>
   );
 
-  if (!intent) return button;
+  const alertLink = (
+    <Link className="inline-flex min-h-11 items-center gap-2 rounded-md border border-input px-3 font-medium text-primary hover:bg-accent"
+      href={`/watchlist#alert-${symbol}`}>
+      <Bell aria-hidden className="size-4 shrink-0" />
+      <span className="wrap-anywhere">Manage alerts for {symbol}</span>
+    </Link>
+  );
   return (
-    <div ref={nextAction} className="space-y-3 text-sm [&_:focus]:outline-2 [&_:focus]:outline-offset-2 [&_:focus]:outline-ring">
+    <div ref={nextAction} className="flex flex-wrap items-center gap-2 text-sm lg:justify-end [&_:focus]:outline-2 [&_:focus]:outline-offset-2 [&_:focus]:outline-ring">
       {added ? <>
-        <p>{symbol} is on your watchlist.</p>
-        <Link className="action inline-flex min-h-11 items-center px-5" href={`/watchlist#alert-${symbol}`}>
-          {intent === "alert" ? `Manage alerts for ${symbol}` : "Manage in watchlist"}
-        </Link>
+        {intent && <p className="w-full wrap-anywhere lg:text-right">{symbol} is on your watchlist.</p>}
+        {alertLink}
+        {!intent && button}
       </> : <>
-        <p>{intent === "alert"
+        {button}
+        <p className="text-muted-foreground wrap-anywhere">{intent === "alert"
           ? `Add ${symbol} to your watchlist before setting an alert.`
-          : `Add ${symbol} to your watchlist to follow it.`}</p>
-        <div className="max-w-sm">{button}</div>
+          : "Save first to set an alert."}</p>
       </>}
     </div>
   );

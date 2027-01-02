@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useRef, useState, useTransition, type FormEvent } from "react";
+import { startTransition, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -104,6 +104,12 @@ const select = "h-11 w-full field px-3";
 export function AlertEditor({ stock, rule }: { stock: StockWithData; rule?: SavedRule }) {
   const [open, setOpen] = useState(false);
   const mutation = useMutation(stock.symbol);
+  const addButton = useRef<HTMLButtonElement>(null);
+  // The watchlist can finish streaming after the browser processes the fragment.
+  useEffect(() => {
+    const button = addButton.current;
+    if (button && window.location.hash === '#' + button.id) button.focus();
+  }, [stock.symbol]);
   return (
     <Dialog open={open} onOpenChange={value => {
       if (!mutation.pending) {
@@ -113,7 +119,7 @@ export function AlertEditor({ stock, rule }: { stock: StockWithData; rule?: Save
     }}>
       <DialogTrigger asChild>
         {rule ? <Button variant="outline" className="h-10 px-3">Edit</Button> :
-          <button type="button" id={'alert-' + stock.symbol} className="add-alert min-h-11 scroll-mt-28 target:outline-2 target:outline-offset-2 target:outline-ring" aria-label={"Add alert for " + stock.symbol}>
+          <button ref={addButton} type="button" id={'alert-' + stock.symbol} className="add-alert min-h-11 scroll-mt-28 focus:outline-2 focus:outline-offset-2 focus:outline-ring target:outline-2 target:outline-offset-2 target:outline-ring" aria-label={"Add alert for " + stock.symbol}>
             <Plus size={15} aria-hidden /> Add alert
           </button>}
       </DialogTrigger>
