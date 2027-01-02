@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is([data-theme="dark"] *));
 
 @theme {
   --spacing: 0.25rem;
@@ -40,27 +40,8 @@
   --color-scrim: #030912;
 }
 
+/* Midnight also covers no script and blocked storage on first paint. */
 :root {
-  color-scheme: light;
-  --background: #f3f7fa;
-  --card: #ffffff;
-  --foreground: #142434;
-  --muted: #eaf1f6;
-  --muted-foreground: #455a70;
-  --accent: #dfebf1;
-  --primary: #006550;
-  --brand-teal: #09453f;
-  --primary-hover: #004f40;
-  --primary-foreground: #ffffff;
-  --border: #cbd9e4;
-  --input: #657c91;
-  --gain: #006538;
-  --loss: #b12441;
-  --flat: #344f6d;
-  --warning: #825000;
-}
-
-.dark {
   color-scheme: dark;
   --background: #080e17;
   --card: #101b29;
@@ -80,9 +61,32 @@
   --warning: #ffcd78;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f4f7fa;
+  --card: #ffffff;
+  --foreground: #142334;
+  --muted: #eaf1f6;
+  --muted-foreground: #455a70;
+  --accent: #dfebf1;
+  --primary: #00685b;
+  --brand-teal: #09453f;
+  --primary-hover: #004f40;
+  --primary-foreground: #ffffff;
+  --border: #cbd9e4;
+  --input: #607589;
+  --gain: #006538;
+  --loss: #b12441;
+  --flat: #344f6d;
+  --warning: #825000;
+}
+
 @layer base {
   * {
     @apply border-border;
+  }
+  html {
+    @apply bg-background;
   }
   body {
     @apply bg-background text-foreground font-sans text-base tabular-nums;
@@ -102,12 +106,7 @@
   button:enabled {
     cursor: pointer;
   }
-  :is(button, input, textarea, select):disabled {
-    @apply cursor-not-allowed opacity-60;
-  }
-  button[aria-busy="true"] {
-    cursor: progress;
-  }
+
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
   }
@@ -146,7 +145,7 @@
     }
   }
   .header-wrapper {
-    @apply flex min-h-14 items-center gap-2 text-muted-foreground md:min-h-17 md:gap-8 lg:gap-12;
+    @apply flex min-h-14 items-center gap-2 text-muted-foreground md:min-h-17 md:gap-4 lg:gap-10;
   }
   .home-wrapper {
     @apply flex-col items-start gap-6 text-muted-foreground;
@@ -156,9 +155,6 @@
   }
   .auth-layout {
     @apply mx-auto grid min-h-dvh max-w-workspace grid-cols-1 px-4 sm:px-6 lg:grid-cols-2 lg:gap-8;
-  }
-  .auth-logo {
-    @apply mb-6 w-fit lg:mb-10;
   }
   .auth-left-section {
     @apply mx-auto w-full min-w-0 max-w-[440px] py-6 sm:py-10 lg:self-center lg:py-12;
@@ -293,6 +289,15 @@
   .quote-surface .quote-time { grid-area: details; align-self: start; justify-self: end; max-width: calc(100% - 5rem); padding-top: 0.75rem; }
   .quote-disclosure { grid-area: details; }
   .quote-extra { display: none; }
+}
+
+/* Keep text and pending actions readable without fading the entire control. */
+:is(button, input, textarea, select):disabled,
+:is([role="menuitem"], [role="menuitemradio"], [role="option"])[aria-disabled="true"] {
+  @apply cursor-not-allowed bg-muted text-muted-foreground opacity-100;
+}
+button[aria-busy="true"] {
+  cursor: progress;
 }
 
 .preferences-dialog[data-slot="dialog-content"] {

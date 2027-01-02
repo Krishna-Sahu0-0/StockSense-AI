@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MongoClient } from 'mongodb';
 import { chromium } from 'playwright';
-import { account, exerciseAdministration, exerciseSessions, exerciseMembership, exerciseNotifications, exercisePartialNews,
+import { account, exerciseAdministration, exerciseAppearance, exerciseSessions, exerciseMembership, exerciseNotifications, exercisePartialNews,
     exerciseSearch, exerciseWatchlist, exerciseWidgets, installProviders } from './release-fixtures.mjs';
 
 for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
@@ -93,6 +93,7 @@ async function run() {
     server = createServer(app.getRequestHandler()).listen(port, host);
     await once(server, 'listening');
     browser = await chromium.launch({ executablePath });
+    await exerciseAppearance(browser, base);
     calls.add('dashboard outage');
     const alice = await account(browser, base, 'alice', true, calls);
     const bob = await account(browser, base, 'bob', false);

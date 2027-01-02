@@ -54,11 +54,24 @@ In a private window open `/?symbol=NVDA`. Save to watchlist and Set alert carry 
 
 ## Shared styles
 
-`app/layout.tsx` keeps dark on the HTML element so portals inherit the palette. Light values live in `:root`. Tailwind 4 maps both in `app/globals.css`. Use `workspace` for centered 90rem content, `panel` for solid cards, and `Button`, `Input`, `action` and `field` for controls. Use 4px steps, 12–16px panel radii and 14–16px body text. Preserve tabular numerals, opaque tables and visible focus. Reserve blur for the sticky header and floating edges such as notification preferences. Keep reading surfaces opaque.
+One `next-themes` provider in `app/layout.tsx` sets `data-theme` on HTML before the page paints. Tailwind 4 maps midnight at `:root` and light at `:root[data-theme="light"]` in `app/globals.css`, including native controls and portals. Use `workspace` for centered 90rem content, `panel` for solid cards, and `Button`, `Input`, `action` and `field` for controls. Use 4px steps, 12–16px panel radii and 14–16px body text. Preserve tabular numerals, opaque tables and visible focus. Reserve blur for the sticky header and floating edges such as notification preferences. Keep reading surfaces opaque.
 
-The old gray and blue overrides affected both layouts, route panels, tables, fields, menus and dialogs. Black and white also appeared in admin inputs, avatars, overlays and buttons. Use semantic foreground, muted, primary and destructive roles. `getChangeColorClass` distinguishes gain, loss, flat and unavailable. TradingView iframe content uses its own dark configuration.
+The old gray and blue overrides affected both layouts, route panels, tables, fields, menus and dialogs. Black and white also appeared in admin inputs, avatars, overlays and buttons. Use semantic foreground, muted, primary and destructive roles. `getChangeColorClass` distinguishes gain, loss, flat and unavailable. Sonner and supported TradingView embeds follow the resolved palette. The release suite checks embed settings and frame replacement with local fixtures. Live TradingView rendering remains unverified.
 
-Chrome measured 12.1:1 for dark ink on mint and 8.3:1 for muted text on cards. Hovered losses measured 5.6:1 in dark and 5.4:1 in light.
+### Appearance · UI 18
+
+Use Appearance beside Search on desktop, in Navigation on phones or beside the logo on either account form. New visitors start in Dark. Only System tracks OS changes. The browser stores the choice under `stocksense-appearance` across sign-in, logout and reload. With storage blocked, changes last until the next full load, which starts in Dark.
+
+Chrome contrast checks used computed sign-in styles and market colors on the hover background.
+
+| Pair | Dark | Light |
+| --- | ---: | ---: |
+| Body text on page | 17.61:1 | 14.80:1 |
+| Primary action text | 12.10:1 | 6.71:1 |
+| Input placeholder | 8.28:1 | 7.12:1 |
+| Disabled action text | 7.32:1 | 6.24:1 |
+| Focus outline on page | 12.10:1 | 6.24:1 |
+| Gain / loss / flat on accent | 7.06 / 5.57 / 8.64 | 5.92 / 5.41 / 6.96 |
 
 ## Local baseline and UI 01
 

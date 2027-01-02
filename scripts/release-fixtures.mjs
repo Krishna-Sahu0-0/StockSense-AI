@@ -333,6 +333,88 @@ async function exercisePassword(page, autocomplete) {
     assert.ok(await input.evaluate(el => el.name === 'password' && el.value === 'fixture-only-password'));
 }
 
+async function chooseAppearance(page, name, mobile = false) {
+    await page.getByRole('button', { name: mobile ? 'Navigation menu' : 'Appearance', exact: true }).click();
+    await page.getByRole('menuitemradio', { name, exact: true }).click();
+    await page.getByRole('menu').waitFor({ state: 'hidden' });
+}
+
+async function expectPalette(page, theme) {
+    await page.waitForFunction(value => document.documentElement.dataset.theme === value &&
+        getComputedStyle(document.documentElement).colorScheme === value, theme);
+}
+
+export async function exerciseAppearance(browser, base) {
+    const page = await browser.newPage({ colorScheme: 'light' });
+    page.setDefaultTimeout(15000);
+    await page.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.abort());
+    let errors = 0;
+    page.on('pageerror', () => errors++);
+    page.on('console', msg => {
+        if (/hydrat|Minified React error #4(18|23|25)/i.test(msg.text())) errors++;
+    });
+    // Sample the palette as soon as the page shell appears, before client effects can correct it.
+    await page.addInitScript(() => {
+        const observer = new MutationObserver(() => {
+            if (!document.querySelector('header, main')) return;
+            window.firstPalette = getComputedStyle(document.documentElement).colorScheme;
+            observer.disconnect();
+        });
+        observer.observe(document, { childList: true, subtree: true });
+    });
+    const trigger = page.getByRole('button', { name: 'Appearance', exact: true });
+    const option = name => page.getByRole('menuitemradio', { name, exact: true });
+    try {
+        await page.goto(base + '/');
+        assert.equal(await page.evaluate(() => window.firstPalette), 'dark');
+        await page.waitForFunction(() => Object.keys(document.querySelector('header button') ?? {}).some(key => key.startsWith('__reactProps')));
+        await trigger.press('Enter');
+        await option('Dark').and(page.locator(':focus')).waitFor();
+        assert.equal(await option('Dark').getAttribute('aria-checked'), 'true');
+        await page.keyboard.press('ArrowDown');
+        await option('Light').and(page.locator(':focus')).waitFor();
+        await page.keyboard.press('Enter');
+        await expectPalette(page, 'light');
+        await page.reload();
+        assert.equal(await page.evaluate(() => window.firstPalette), 'light');
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await trigger.press('Enter');
+        assert.equal(await option('Light').getAttribute('aria-checked'), 'true');
+        await page.keyboard.press('Escape');
+        await trigger.and(page.locator(':focus')).waitFor();
+        await expectPalette(page, 'light');
+        for (const width of [1440, 768, 390, 320]) {
+            await page.setViewportSize({ width, height: 640 });
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            assert.equal(await trigger.isVisible(), width >= 768);
+        }
+        await chooseAppearance(page, 'System', true);
+        await expectPalette(page, 'dark');
+        await page.emulateMedia({ colorScheme: 'light' });
+        await expectPalette(page, 'light');
+        await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+        await page.locator('#email').waitFor();
+        await expectPalette(page, 'light');
+        assert.equal(await page.evaluate(() => localStorage.getItem('stocksense-appearance')), 'system');
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await expectPalette(page, 'dark');
+        await chooseAppearance(page, 'Light');
+        await expectPalette(page, 'light');
+        await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+            configurable: true, get() { throw new DOMException('Blocked', 'SecurityError'); },
+        }));
+        await page.reload();
+        assert.equal(await page.evaluate(() => window.firstPalette), 'dark');
+        await expectPalette(page, 'dark');
+        await chooseAppearance(page, 'Light');
+        await expectPalette(page, 'light');
+        assert.equal(errors, 0, 'Unexpected browser or hydration error');
+        console.log('Appearance first render, reload, keyboard, mobile, OS changes, navigation and blocked storage passed');
+    } finally {
+        await page.close();
+    }
+}
+
 async function checkGuestHeader(page, base) {
     const header = page.locator('header');
     const search = header.getByRole('button', { name: 'Search', exact: true });
@@ -534,6 +616,8 @@ export async function account(browser, base, name, subscribe, calls) {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.getByRole('link', { name: 'StockSense AI' }).focus();
         await page.keyboard.press('Tab');
+        await page.getByRole('button', { name: 'Appearance' }).and(page.locator(':focus-visible')).waitFor();
+        await page.keyboard.press('Tab');
         assert.deepEqual(await page.locator('#fullName:focus-visible').evaluate(el => {
             const style = getComputedStyle(el);
             return [style.outlineStyle, style.outlineWidth, style.outlineColor, style.transitionDuration];
@@ -668,8 +752,10 @@ export async function exerciseWidgets(page, base) {
                 const script = document.currentScript;
                 const host = script.parentElement;
                 const settings = JSON.parse(script.textContent);
-                if ((settings.theme ?? settings.colorTheme) !== 'dark') throw new Error('Unexpected chart theme');
+                const palette = document.documentElement.dataset.theme;
+                if (!['light', 'dark'].includes(palette) || (settings.theme ?? settings.colorTheme) !== palette) throw new Error('Unexpected chart theme');
                 const frame = document.createElement('iframe');
+                frame.dataset.theme = palette;
                 frame.dataset.symbol = settings.symbol;
                 frame.dataset.script = script.src.split('/').pop();
                 frame.setAttribute('sandbox', '');
@@ -815,16 +901,30 @@ export async function exerciseWidgets(page, base) {
         const region = panel(title);
         const frame = region.locator('iframe');
         assert.equal(await frame.getAttribute('data-script'), 'embed-widget-' + script + '.js');
+        assert.equal(await frame.getAttribute('data-theme'), 'dark');
         assert.equal(await frame.getAttribute('data-symbol'), 'NASDAQ:NVDA');
         assert.equal(await frame.getAttribute('sandbox'), '');
         assert.equal(await frame.getAttribute('title'), title + ' · TradingView');
         assert.equal(await region.getByRole('link').getAttribute('href'), 'https://www.tradingview.com/symbols/NASDAQ-NVDA/');
         assert.ok(await region.getByRole('button', { name: 'Retry ' + title }).isVisible());
     }
+    await chooseAppearance(page, 'Light');
+    for (const [title] of expected) {
+        await reveal(title);
+        await panel(title).locator('iframe[data-theme="light"]').waitFor();
+    }
+    const chart = await main.locator('iframe').elementHandle();
+    const lightRequests = requests;
+    await page.emulateMedia({ colorScheme: 'light' });
+    await chooseAppearance(page, 'System');
+    await expectPalette(page, 'light');
+    assert.ok(await chart.evaluate(frame => frame.isConnected));
+    assert.equal(requests, lightRequests);
     assert.equal(quoteRequests.length, beforeResearch);
     await page.goto(base + '/');
     for (const title of ['Market Overview', 'Stock Heatmap']) {
         await reveal(title);
+        await panel(title).locator('iframe[data-theme="light"]').waitFor();
         const region = panel(title);
         assert.equal(await region.locator('iframe').count(), 1);
         assert.equal(await region.locator('script').count(), 1);
@@ -832,6 +932,8 @@ export async function exerciseWidgets(page, base) {
         assert.ok(await region.getByRole('button', { name: 'Help for ' + title }).isVisible());
         assert.equal(await region.getByRole('link').getAttribute('rel'), 'noopener noreferrer');
     }
+    await chooseAppearance(page, 'Dark');
+    await expectPalette(page, 'dark');
     console.log('Deferred dashboard and stock panels, blocked profile, independent retry, delayed and opaque frames, AAPL/JPM/NVDA navigation passed');
 }
 
@@ -1395,10 +1497,15 @@ export async function exerciseSessions(page, base, db) {
         await page.getByRole('region', { name: 'Selected US stocks' }).waitFor();
         assert.equal(await sessions.countDocuments(active()), 1);
     };
+    await page.setViewportSize({ width: 390, height: 740 });
+    await chooseAppearance(page, 'Light', true);
+    await expectPalette(page, 'light');
+    await page.setViewportSize({ width: 1280, height: 800 });
     const expired = await sessions.updateOne(active(), { $set: { expiresAt: new Date(0) } });
     assert.equal(expired.modifiedCount, 1);
     await page.goto(base + '/watchlist');
     await signIn(true);
+    await expectPalette(page, 'light');
     await page.goto(base + '/watchlist');
     assert.equal(await page.locator('header').getByRole('link', { name: 'Watchlist' }).getAttribute('aria-current'), 'page');
     await page.getByRole('heading', { name: 'Your watchlist is empty' }).waitFor();
@@ -1413,6 +1520,7 @@ export async function exerciseSessions(page, base, db) {
     await page.unroute(base + '/watchlist', dropLogout);
     await logout.click();
     await page.waitForURL(base + '/sign-in');
+    await expectPalette(page, 'light');
     assert.equal(await sessions.countDocuments(active()), 0);
     await page.goBack();
     await page.waitForURL(base + '/');
@@ -1421,6 +1529,7 @@ export async function exerciseSessions(page, base, db) {
     assert.doesNotMatch(await page.locator('body').innerText(), /Retry market data|Daily move|bob@example\.invalid|Fixture market story/);
     await page.goto(base + '/notifications');
     await signIn();
+    await expectPalette(page, 'light');
     console.log('Server-side expiry, sign-in, session persistence and logout passed');
 }
 

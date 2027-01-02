@@ -34,7 +34,7 @@ export function StockSenseWordmark({ variant }: { variant: "header" | "auth" }) 
     return (
         <span className="inline-flex items-center gap-2 whitespace-nowrap font-bold tracking-tight text-foreground">
             <StockSenseMark size={variant === "auth" ? 40 : 32} />
-            <span className={variant === "auth" ? "text-3xl" : "max-[370px]:sr-only text-lg lg:text-2xl"}>
+            <span className={variant === "auth" ? "text-2xl min-[380px]:text-3xl" : "max-[370px]:sr-only text-lg lg:text-2xl"}>
                 StockSense <span className="text-primary">AI</span>
             </span>
         </span>

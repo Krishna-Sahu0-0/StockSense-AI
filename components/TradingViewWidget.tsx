@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useId, useState } from 'react';
+import { useTheme } from 'next-themes';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, CircleHelp, RefreshCw } from 'lucide-react';
 import useTradingViewWidget from '@/hooks/useTradingViewWidget';
@@ -13,10 +14,9 @@ interface TradingViewWidgetProps {
     height: number;
     stock?: string;
     eager?: boolean;
-    theme?: 'dark' | 'light';
 }
 
-function TradingViewWidget({ title, widget, config, height, stock, eager, theme }: TradingViewWidgetProps) {
+function TradingViewWidget({ title, widget, config, height, stock, eager }: TradingViewWidgetProps) {
     const router = useRouter();
     const [help, setHelp] = useState(false);
     const helpId = useId();
@@ -24,16 +24,12 @@ function TradingViewWidget({ title, widget, config, height, stock, eager, theme 
     const qualified = /^(NYSE|NASDAQ):[A-Z][A-Z0-9.-]{0,23}$/.test(id) && id.split(':')[1] === stock;
     const unresolved = Boolean(stock && !qualified);
     const scriptUrl = 'https://s3.tradingview.com/external-embedding/embed-widget-' + widget + '.js';
+    const { resolvedTheme } = useTheme();
+    const theme = resolvedTheme === 'light' ? 'light' : 'dark';
+    // Respect each embed's existing option and let it supply matching grid and label colors.
     const settings = { ...config };
-    if (theme) {
-        settings['theme' in config ? 'theme' : 'colorTheme'] = theme;
-        if (theme === 'light') {
-            // Let the embed use its own light palette instead of the dark overrides.
-            delete settings.backgroundColor;
-            delete settings.gridColor;
-            delete settings.scaleFontColor;
-        }
-    }
+    if ('theme' in config) settings.theme = theme;
+    else if ('colorTheme' in config) settings.colorTheme = theme;
     const { containerRef, phase, retry } = useTradingViewWidget(unresolved ? '' : scriptUrl, settings, title, eager);
     const failed = phase === 'failed' || unresolved;
     const destination = qualified ? 'symbols/' + id.replace(':', '-') + '/'

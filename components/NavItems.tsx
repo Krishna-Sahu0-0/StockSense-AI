@@ -1,5 +1,6 @@
 'use client'
 
+import { AppearanceOptions } from "@/components/AppearanceMenu";
 import {NAV_ITEMS} from "@/lib/constants";
 import Link from "next/link";
 import {usePathname} from "next/navigation";
@@ -20,7 +21,7 @@ function useDestinations(guest: boolean) {
 export default function NavItems({ guest }: { guest: boolean }) {
     const destinations = useDestinations(guest);
     return (
-        <nav aria-label="Main" className="hidden gap-6 self-stretch font-medium md:flex">
+        <nav aria-label="Main" className="hidden gap-4 lg:gap-6 self-stretch font-medium md:flex">
             {destinations.map(({ href, label, active }) => (
                 <Link key={href} href={href} aria-current={active ? 'page' : undefined}
                     className="flex items-center border-b-2 border-transparent pt-0.5 transition-colors hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-primary">
@@ -62,6 +63,8 @@ export function MobileMenu({ guest }: { guest: boolean }) {
                         <Link href="/sign-up"><UserPlus aria-hidden />Create account</Link>
                     </DropdownMenuItem>
                 </>}
+                <DropdownMenuSeparator />
+                <AppearanceOptions />
             </DropdownMenuContent>
         </DropdownMenu>
     );

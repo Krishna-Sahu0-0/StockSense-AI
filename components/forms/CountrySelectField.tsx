@@ -64,7 +64,7 @@ const CountrySelect = ({
                     ) : (
                         'Select your country...'
                     )}
-                    <ChevronsUpDown className='ml-2 h-4 w-4 shrink-0 opacity-50' />
+                    <ChevronsUpDown className='ml-2 h-4 w-4 shrink-0 text-muted-foreground' />
                 </Button>
             </PopoverTrigger>
             <PopoverContent

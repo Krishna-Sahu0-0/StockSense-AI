@@ -1,3 +1,4 @@
+import AppearanceMenu from '@/components/AppearanceMenu';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { redirect } from 'next/navigation';
@@ -18,9 +19,12 @@ export default async function AuthPage({ searchParams, register, Form }: AuthPag
 
     return (
         <>
-            <Link href="/" className="auth-logo flex rounded-sm">
-                <StockSenseWordmark variant="auth" />
-            </Link>
+            <div className="mb-6 flex items-center justify-between gap-2 lg:mb-10">
+                <Link href="/" className="flex rounded-sm">
+                    <StockSenseWordmark variant="auth" />
+                </Link>
+                <AppearanceMenu />
+            </div>
             <Form destination={destination} />
             {register
                 ? <FooterLink text="Already have an account?" linkText="Sign in" href={'/sign-in' + context} />

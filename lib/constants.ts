@@ -33,15 +33,6 @@ export const MARKET_OVERVIEW_WIDGET_CONFIG = {
     largeChartUrl: '', // link to a large chart if needed
     isTransparent: true, // makes background transparent
     showFloatingTooltip: true, // show tooltip on hover
-    plotLineColorGrowing: '#0FEDBE', // line color when price goes up
-    plotLineColorFalling: '#0FEDBE', // line color when price falls
-    gridLineColor: 'rgba(240, 243, 250, 0)', // grid line color
-    scaleFontColor: '#DBDBDB', // font color for scale
-    belowLineFillColorGrowing: 'rgba(41, 98, 255, 0.12)', // fill under line when growing
-    belowLineFillColorFalling: 'rgba(41, 98, 255, 0.12)', // fill under line when falling
-    belowLineFillColorGrowingBottom: 'rgba(41, 98, 255, 0)',
-    belowLineFillColorFallingBottom: 'rgba(41, 98, 255, 0)',
-    symbolActiveColor: 'rgba(15, 237, 190, 0.05)', // highlight color for active symbol
     tabs: [
         {
             title: 'Financial',
@@ -77,7 +68,6 @@ export const MARKET_OVERVIEW_WIDGET_CONFIG = {
         },
     ],
     support_host: 'https://www.tradingview.com', // TradingView host
-    backgroundColor: '#141414', // background color
     width: '100%', // full width
     height: 600, // height in px
     showSymbolLogo: true, // show logo next to symbols
@@ -183,8 +173,6 @@ export const CANDLE_CHART_WIDGET_CONFIG = (symbol: string | undefined) => ({
     symbol: chartSymbol(symbol),
     theme: 'dark',
     timezone: 'Etc/UTC',
-    backgroundColor: '#141414',
-    gridColor: '#141414',
     watchlist: [],
     withdateranges: false,
     compareSymbols: [],
@@ -209,8 +197,6 @@ export const BASELINE_WIDGET_CONFIG = (symbol: string | undefined) => ({
     symbol: chartSymbol(symbol),
     theme: 'dark',
     timezone: 'Etc/UTC',
-    backgroundColor: '#141414',
-    gridColor: '#141414',
     watchlist: [],
     withdateranges: false,
     compareSymbols: [],
