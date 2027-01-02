@@ -4,7 +4,7 @@ import type { FieldValues } from 'react-hook-form';
 import {Label} from "@/components/ui/label";
 import {Input} from "@/components/ui/input";
 
-const InputField = <T extends FieldValues>({ name, label, placeholder, type = "text", autoComplete, register, error, validation, disabled, value }: FormInputProps<T>) => {
+const InputField = <T extends FieldValues>({ name, label, placeholder, hint, type = "text", autoComplete, register, error, validation, disabled, value }: FormInputProps<T>) => {
     const password = type === 'password';
     const [visible, setVisible] = useState(false);
     const field = useRef<HTMLDivElement>(null);
@@ -42,9 +42,10 @@ const InputField = <T extends FieldValues>({ name, label, placeholder, type = "t
     const Icon = visible ? EyeOff : Eye;
     return (
         <div className="space-y-2">
-            <Label htmlFor={name} className="form-label">
-                {label}
-            </Label>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <Label htmlFor={name} className="form-label">{label}</Label>
+                {hint && <span id={`${name}-hint`} className="text-sm text-muted-foreground">{hint}</span>}
+            </div>
             <div ref={field} className="relative">
                 <Input
                     type={password && visible ? 'text' : type}
@@ -52,7 +53,7 @@ const InputField = <T extends FieldValues>({ name, label, placeholder, type = "t
                     inputMode={autoComplete === 'email' ? 'email' : undefined}
                     id={name}
                     aria-invalid={!!error}
-                    aria-describedby={error?.message ? `${name}-error` : undefined}
+                    aria-describedby={error?.message ? `${name}-error` : hint ? `${name}-hint` : undefined}
                     placeholder={placeholder}
                     disabled={disabled}
                     value={value}

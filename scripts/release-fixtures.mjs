@@ -301,13 +301,34 @@ async function checkAccountForms(page, base) {
     await page.locator('#password-error').waitFor();
     await page.fill('#email', 'missing@example.invalid');
     await page.fill('#password', 'fixture-only-password');
+    let requests = 0;
+    const pending = Promise.withResolvers();
+    const holdSignIn = async route => {
+        if (route.request().method() === 'POST') {
+            requests++;
+            await pending.promise;
+        }
+        await route.fallback();
+    };
+    await page.route(base + '/sign-in', holdSignIn);
     await submit.click();
+    try {
+        await page.locator('form [role="status"]').filter({ hasText: 'Signing in' }).waitFor({ state: 'attached' });
+        assert.ok(await submit.isDisabled());
+        await page.locator('form').evaluate(form => form.requestSubmit());
+    } finally {
+        pending.resolve();
+    }
     await page.getByRole('alert').filter({ hasText: 'Could not sign in. Check your email and password and try again.' }).waitFor();
+    await page.unroute(base + '/sign-in', holdSignIn);
+    assert.equal(requests, 1);
     assert.equal(await page.inputValue('#email'), 'missing@example.invalid');
     assert.ok(await page.locator('#password').evaluate(el => el.value === 'fixture-only-password'));
     assert.ok(await submit.isEnabled());
     await page.getByRole('link', { name: 'Create account' }).click();
     await page.fill('#fullName', 'Long fixture name '.repeat(5));
+    assert.equal(await page.locator('#fullName').getAttribute('aria-describedby'), 'fullName-hint');
+    assert.equal(await page.locator('#password').getAttribute('aria-describedby'), 'password-hint');
     assert.equal(await page.getByRole('heading').count(), 1);
     assert.ok(await page.locator('aside').isHidden());
     assert.ok(await page.locator('form input:not([type=checkbox])').evaluateAll(inputs =>

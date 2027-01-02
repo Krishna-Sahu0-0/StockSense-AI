@@ -34,6 +34,7 @@ declare global {
         name: FieldPath<T>;
         label: string;
         placeholder: string;
+        hint?: string;
         type?: string;
         autoComplete?: 'current-password' | 'new-password' | 'name' | 'email';
         register: UseFormRegister<T>;

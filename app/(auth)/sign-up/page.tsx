@@ -41,6 +41,7 @@ const SignUp = () => {
                     name="fullName"
                     autoComplete="name"
                     label="Full Name"
+                    hint="2–100 characters"
                     placeholder="Your full name"
                     register={register}
                     error={errors.fullName}
@@ -60,7 +61,8 @@ const SignUp = () => {
                 <InputField
                     name="password"
                     label="Password"
-                    placeholder="At least 8 characters"
+                    placeholder="Create a password"
+                    hint="8–128 characters"
                     type="password"
                     autoComplete="new-password"
                     register={register}
