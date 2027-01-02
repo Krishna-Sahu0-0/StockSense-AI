@@ -253,42 +253,87 @@ export async function testInsights({ load, modules, fixture }) {
     Object.assign(fixture, original);
     Object.assign(modules, saved);
 
-    let failed;
-    let cleanup;
-    let timer;
-    const container = { classList: { contains: () => false }, contains: node => node === container.host,
-        replaceChildren(node) { this.host = node; } };
+    let phase, cleanup, timer, inspect, intersect, mount;
+    let mounts = 0;
+    const container = { replaceChildren(node) { this.host = node; mounts++; } };
     modules.react = {
         useRef: () => ({ current: container }), useEffect: fn => { cleanup = fn(); },
-        useState: value => [value, next => { failed = next; }],
+        useState: value => [value, next => { phase = next; }],
     };
     fixture.document = { createElement: () => ({
-        style: {}, append(_, script) { this.script = script; }, remove() { this.removed = true; }, querySelector: () => null,
+        append(_, script) { this.script = script; }, remove() { this.removed = true; }, querySelector() { return this.frame; },
     }) };
-    fixture.window = { setTimeout: fn => { timer = fn; }, clearTimeout() {} };
+    fixture.window = {
+        queueMicrotask(fn) { mount = fn; },
+        setTimeout(fn, ms) { assert.equal(ms, 15000); timer = () => fn(); return timer; },
+        clearTimeout(id) { if (timer === id) timer = undefined; },
+    };
+    fixture.MutationObserver = class {
+        constructor(callback) { inspect = callback; }
+        observe(host) { this.host = host; }
+        disconnect() { this.host.disconnected = true; }
+    };
+    fixture.IntersectionObserver = class {
+        constructor(callback) { intersect = callback; }
+        observe(node) { assert.equal(node, container); }
+        disconnect() { intersect = undefined; }
+    };
     const hook = (await load('hooks/useTradingViewWidget.tsx')).default;
-    hook('fixture', {}, 120);
+    // Replaying an eager effect must cancel its queued script before insertion.
+    hook('fixture', {}, 'Chart', true);
+    const abandoned = mount;
+    cleanup();
+    hook('fixture', {}, 'Chart', true);
+    abandoned();
+    mount();
+    assert.equal(mounts, 1);
     container.host.script.onerror();
-    assert.equal(failed, true);
+    assert.equal(phase, 'failed');
     cleanup();
     assert.equal(container.host.script.onerror, null);
-    hook('fixture', {}, 120);
+    assert.ok(container.host.disconnected && container.host.removed && !timer);
+
+    hook('fixture', {}, 'Chart');
+    intersect([{ isIntersecting: false }]);
+    assert.equal(mounts, 1);
+    const enter = intersect;
+    enter([{ isIntersecting: true }]);
+    enter([{ isIntersecting: true }]);
+    assert.equal(mounts, 2);
     timer();
-    assert.ok(failed && container.host.removed);
+    assert.ok(phase === 'failed' && container.host.removed);
     cleanup();
-    hook('fixture', { symbol: 'NASDAQ:AAPL' }, 120);
+
+    hook('fixture', { symbol: 'NASDAQ:AAPL' }, 'Chart', true);
+    mount();
     const lateError = container.host.script.onerror;
     const lateTimeout = timer;
-    cleanup();
-    hook('fixture', { symbol: 'NYSE:JPM' }, 120);
+    const lateMutation = inspect;
     container.host.script.onload();
-    container.host.querySelector = () => ({});
+    assert.equal(phase, 'loading');
+    assert.notEqual(timer, lateTimeout);
+    timer();
+    assert.equal(phase, 'failed');
+    cleanup();
+    hook('fixture', { symbol: 'NYSE:JPM' }, 'Chart', true);
+    mount();
+    container.host.script.onload();
+    container.host.frame = {};
+    inspect();
     lateError();
     lateTimeout();
-    timer();
-    assert.equal(failed, false);
+    lateMutation();
+    assert.equal(phase, 'mounted');
+    assert.equal(timer, undefined);
     assert.ok(!container.host.removed);
+    container.host.frame = undefined;
+    inspect();
+    assert.equal(phase, 'loading');
+    timer();
+    assert.ok(phase === 'failed' && container.host.removed);
     cleanup();
+    delete fixture.IntersectionObserver;
+    delete fixture.MutationObserver;
     modules.react = saved.react;
     delete fixture.document;
     delete fixture.window;

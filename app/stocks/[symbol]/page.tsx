@@ -96,58 +96,54 @@ export default async function StockDetails({ params, searchParams }: StockDetail
   if (!symbol) notFound();
   const stockIntent = route?.stockIntent;
   if (input !== symbol) redirect(route?.stockIntent ? route.destination : "/stocks/" + symbol);
-  const scriptUrl = `https://s3.tradingview.com/external-embedding/embed-widget-`;
 
   const isInWatchlist = await isSymbolInWatchlist(symbol);
   const company = await resolveCompany(symbol).catch(() => undefined);
   const listing = chartSymbol(symbol) ?? chartSymbol(symbol, await finnhub.symbols().catch(() => undefined));
   const actions = (
-    <div className={stockIntent ? "panel p-4 md:col-span-2 space-y-3" : "flex flex-col gap-3"}>
-      <h1 className="break-words">{company ?? symbol}</h1>
-      <WatchlistButton
-        key={symbol + String(isInWatchlist)}
-        symbol={symbol}
-        intent={stockIntent}
-        isInWatchlist={isInWatchlist}
-      />
+    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold wrap-anywhere">{company ?? symbol}</h1>
+        <NewsJump target="company-news" />
+      </div>
+      <div className="sm:min-w-52">
+        <WatchlistButton
+          key={symbol + String(isInWatchlist)}
+          symbol={symbol}
+          intent={stockIntent}
+          isInWatchlist={isInWatchlist}
+        />
+      </div>
     </div>
   );
 
   const content = (
-    <div className="flex min-h-screen p-4 md:p-6 lg:p-8">
-      <section key={symbol} className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full min-w-0">
-        {stockIntent && actions}
-        {/* Left column */}
+    <div key={symbol} className="flex min-h-screen flex-col gap-5">
+      {actions}
+      <TradingViewWidget
+        title="Candlestick chart" stock={symbol} eager
+        widget="advanced-chart"
+        config={CANDLE_CHART_WIDGET_CONFIG(listing)}
+        height={600}
+      />
+      <section className="grid w-full min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
-          <div className="md:hidden"><NewsJump target="company-news" /></div>
           <TradingViewWidget
             title="Symbol info" stock={symbol}
-            scriptUrl={`${scriptUrl}symbol-info.js`}
+            widget="symbol-info"
             config={SYMBOL_INFO_WIDGET_CONFIG(listing)}
             height={170}
           />
-
-          <TradingViewWidget
-            title="Candlestick chart" stock={symbol}
-            scriptUrl={`${scriptUrl}advanced-chart.js`}
-            config={CANDLE_CHART_WIDGET_CONFIG(listing)}
-            className="custom-chart"
-            height={600}
-          />
-
           <TradingViewWidget
             title="Baseline chart" stock={symbol}
-            scriptUrl={`${scriptUrl}advanced-chart.js`}
+            widget="advanced-chart"
             config={BASELINE_WIDGET_CONFIG(listing)}
-            className="custom-chart"
             height={600}
           />
         </div>
 
         {/* Right column */}
         <div className="flex min-w-0 flex-col gap-6">
-          {!stockIntent && actions}
-
           <Suspense fallback={<p role="status">Checking financial data…</p>}><Fundamentals symbol={symbol} /></Suspense>
           <div id="company-news" tabIndex={-1}>
             <Suspense fallback={<p role="status">Checking company news…</p>}>
@@ -156,23 +152,23 @@ export default async function StockDetails({ params, searchParams }: StockDetail
           </div>
           <TradingViewWidget
             title="Technical analysis" stock={symbol}
-            scriptUrl={`${scriptUrl}technical-analysis.js`}
+            widget="technical-analysis"
             config={TECHNICAL_ANALYSIS_WIDGET_CONFIG(listing)}
-            fitPanel height={450}
+            height={450}
           />
 
           <TradingViewWidget
             title="Company profile" stock={symbol}
-            scriptUrl={`${scriptUrl}symbol-profile.js`}
+            widget="symbol-profile"
             config={COMPANY_PROFILE_WIDGET_CONFIG(listing)}
-            fitPanel height={440}
+            height={440}
           />
 
           <TradingViewWidget
             title="Financials" stock={symbol}
-            scriptUrl={`${scriptUrl}financials.js`}
+            widget="financials"
             config={COMPANY_FINANCIALS_WIDGET_CONFIG(listing)}
-            fitPanel height={500}
+            height={500}
           />
         </div>
       </section>

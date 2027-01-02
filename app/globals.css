@@ -267,38 +267,18 @@
 }
 
 /* Keep embed dimensions independent of the surrounding panel and retry controls. */
-.tradingview-widget-container {
-  position: relative;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
 .tradingview-widget-container,
-.tradingview-widget-container__widget,
-.tradingview-widget-container iframe,
-.tv-embed-widget-wrapper__body {
-  background-color: var(--card) !important;
-}
-
-.tradingview-widget-container__widget {
-  height: 100% !important;
-}
-
-.tradingview-widget-container iframe {
-  width: 100% !important;
-}
-
-.stock-panel-embed :is(div:has(iframe), iframe) {
+.tradingview-widget-container :is(div:has(iframe), .tradingview-widget-container__widget, iframe) {
   display: block;
   width: 100% !important;
   height: 100% !important;
   min-width: 0;
   max-width: 100%;
+  background-color: var(--card);
 }
 
-.custom-chart.tradingview-widget-container iframe {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+.tradingview-widget-container iframe {
+  border: 0;
 }
 
 .tradingview-widget-copyright {

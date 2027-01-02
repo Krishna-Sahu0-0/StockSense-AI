@@ -656,7 +656,9 @@ export async function exerciseSearch(page, base, calls) {
 export async function exerciseWidgets(page, base) {
     const scripts = 'https://s3.tradingview.com/external-embedding/embed-widget-*.js';
     let blocked = true;
+    let requests = 0;
     await page.route(scripts, async route => {
+        requests++;
         const url = route.request().url();
         if (blocked && url.endsWith('symbol-profile.js')) return route.abort();
         await route.fulfill({ contentType: 'application/javascript', body: `
@@ -664,6 +666,7 @@ export async function exerciseWidgets(page, base) {
                 const script = document.currentScript;
                 const host = script.parentElement;
                 const settings = JSON.parse(script.textContent);
+                if ((settings.theme ?? settings.colorTheme) !== 'dark') throw new Error('Unexpected chart theme');
                 const frame = document.createElement('iframe');
                 frame.dataset.symbol = settings.symbol;
                 frame.dataset.script = script.src.split('/').pop();
@@ -681,13 +684,22 @@ export async function exerciseWidgets(page, base) {
         ` });
     });
     const panel = name => page.getByRole('region', { name, exact: true });
+    async function reveal(name) {
+        const region = panel(name);
+        await region.scrollIntoViewIfNeeded();
+        await region.locator('iframe').waitFor();
+    }
     async function checkSizes(id) {
         const [exchange, ticker] = id.split(':');
         const sizes = [['Technical analysis', 450], ['Company profile', 440], ['Financials', 500]];
+        for (const name of ['Symbol info', 'Baseline chart', ...sizes.map(([name]) => name)]) await reveal(name);
         await panel('Financials').locator('iframe[data-symbol="' + id + '"]').waitFor();
-        for (const width of [390, 768, 1440]) {
+        const mounted = requests;
+        for (const width of [320, 390, 768, 1440]) {
             await page.setViewportSize({ width, height: 900 });
             assert.equal(await page.locator('iframe').count(), 6);
+            assert.equal(await page.locator('.tradingview-widget-container').count(), 6);
+            assert.equal(await page.locator('.tradingview-widget-container script').count(), 6);
             assert.equal(await page.locator('iframe[data-symbol="' + id + '"]').count(), 6);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             for (const [name, height] of sizes) {
@@ -696,7 +708,8 @@ export async function exerciseWidgets(page, base) {
                 const frame = region.locator('iframe');
                 const dimensions = await frame.evaluate(el => {
                     const boxes = [];
-                    for (let node = el; node.getAttribute('role') !== 'region'; node = node.parentElement) {
+                    const section = el.closest('section[aria-label]');
+                    for (let node = el; node !== section; node = node.parentElement) {
                         const box = node.getBoundingClientRect();
                         boxes.push([parseFloat(getComputedStyle(node).height), box.height, box.width, box.left, box.right]);
                     }
@@ -721,18 +734,34 @@ export async function exerciseWidgets(page, base) {
             for (const chart of ['Candlestick chart', 'Baseline chart']) {
                 assert.equal((await panel(chart).locator('iframe').boundingBox()).height, 600);
             }
+            const plot = await panel('Candlestick chart').locator('iframe').boundingBox();
+            assert.ok(plot.width >= Math.min(width - 64, 1300) && plot.x >= 16);
+            assert.equal(requests, mounted);
             console.log(id, width, 'verified frame and wrapper heights 450/440/500, controls and chart heights');
         }
     }
+    await page.setViewportSize({ width: 390, height: 700 });
     await page.goto(base + '/stocks/AAPL');
+    const main = panel('Candlestick chart');
+    await main.locator('iframe[data-symbol="NASDAQ:AAPL"]').waitFor();
+    const original = await main.locator('iframe').elementHandle();
+    assert.equal(await panel('Financials').locator('script').count(), 0);
+    await main.getByRole('button', { name: 'Help for Candlestick chart' }).press('Enter');
+    await main.getByText(/If the panel is blank/).waitFor();
+    await main.getByRole('button', { name: 'Help for Candlestick chart' }).press('Enter');
     const profile = panel('Company profile');
+    await reveal('Technical analysis');
+    await profile.scrollIntoViewIfNeeded();
     await profile.getByText('TradingView widget unavailable.').waitFor();
+    assert.equal(await profile.locator('script, iframe').count(), 0);
+    assert.ok(await original.evaluate(frame => frame.isConnected));
     await panel('Technical analysis').locator('iframe').waitFor();
     const technical = await panel('Technical analysis').locator('iframe').elementHandle();
     blocked = false;
     await profile.getByRole('button', { name: 'Retry Company profile' }).press('Enter');
     await profile.locator('iframe[data-symbol="NASDAQ:AAPL"]').waitFor();
     assert.ok(await technical.evaluate(frame => frame.isConnected));
+    assert.ok(await original.evaluate(frame => frame.isConnected));
     await checkSizes('NASDAQ:AAPL');
     await page.getByText(/AAPL · unavailable · 0\/1 scored/).waitFor();
     await page.getByRole('link', { name: 'AAPL wins a contract' }).waitFor();
@@ -744,6 +773,8 @@ export async function exerciseWidgets(page, base) {
         await page.getByPlaceholder('Search stocks...').fill(symbol);
         await page.locator('[role="option"][data-value="' + symbol + '" i]').click();
         await page.waitForURL(base + '/stocks/' + symbol);
+        await main.locator('iframe[data-symbol="' + id + '"]').waitFor();
+        await profile.scrollIntoViewIfNeeded();
         await profile.locator('iframe[data-symbol="' + id + '"]').waitFor();
         await checkSizes(id);
     }
@@ -761,11 +792,22 @@ export async function exerciseWidgets(page, base) {
         const frame = region.locator('iframe');
         assert.equal(await frame.getAttribute('data-script'), 'embed-widget-' + script + '.js');
         assert.equal(await frame.getAttribute('data-symbol'), 'NASDAQ:NVDA');
-        assert.ok(await frame.evaluate(node => node.contentDocument === null));
+        assert.equal(await frame.getAttribute('sandbox'), '');
+        assert.equal(await frame.getAttribute('title'), title + ' · TradingView');
         assert.equal(await region.getByRole('link').getAttribute('href'), 'https://www.tradingview.com/symbols/NASDAQ-NVDA/');
         assert.ok(await region.getByRole('button', { name: 'Retry ' + title }).isVisible());
     }
-    console.log('Blocked profile, independent retry, delayed and opaque frames, AAPL/JPM/NVDA navigation passed');
+    await page.goto(base + '/');
+    for (const title of ['Market Overview', 'Stock Heatmap']) {
+        await reveal(title);
+        const region = panel(title);
+        assert.equal(await region.locator('iframe').count(), 1);
+        assert.equal(await region.locator('script').count(), 1);
+        assert.ok(await region.getByRole('button', { name: 'Retry ' + title }).isVisible());
+        assert.ok(await region.getByRole('button', { name: 'Help for ' + title }).isVisible());
+        assert.equal(await region.getByRole('link').getAttribute('rel'), 'noopener noreferrer');
+    }
+    console.log('Deferred dashboard and stock panels, blocked profile, independent retry, delayed and opaque frames, AAPL/JPM/NVDA navigation passed');
 }
 
 export async function exerciseNotifications(page, base, db) {

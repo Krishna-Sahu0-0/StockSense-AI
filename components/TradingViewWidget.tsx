@@ -1,44 +1,79 @@
 'use client';
 
-import React, { memo } from 'react';
+import { memo, useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import useTradingViewWidget from "@/hooks/useTradingViewWidget";
-import {cn} from "@/lib/utils";
+import { ArrowUpRight, CircleHelp, RefreshCw } from 'lucide-react';
+import useTradingViewWidget from '@/hooks/useTradingViewWidget';
 
 interface TradingViewWidgetProps {
-    title?: string;
-    scriptUrl: string;
+    title: string;
+    widget: 'market-overview' | 'stock-heatmap' | 'symbol-info' | 'advanced-chart' |
+        'technical-analysis' | 'symbol-profile' | 'financials';
     config: Record<string, unknown>;
-    height?: number;
-    className?: string;
+    height: number;
     stock?: string;
-    fitPanel?: boolean;
+    eager?: boolean;
+    theme?: 'dark' | 'light';
 }
 
-const TradingViewWidget = ({ title, scriptUrl, config, height = 600, className, stock, fitPanel }: TradingViewWidgetProps) => {
+function TradingViewWidget({ title, widget, config, height, stock, eager, theme }: TradingViewWidgetProps) {
     const router = useRouter();
+    const [help, setHelp] = useState(false);
+    const helpId = useId();
     const id = typeof config.symbol === 'string' ? config.symbol : '';
     const qualified = /^(NYSE|NASDAQ):[A-Z][A-Z0-9.-]{0,23}$/.test(id) && id.split(':')[1] === stock;
     const unresolved = Boolean(stock && !qualified);
-    const { containerRef, failed, retry } = useTradingViewWidget(unresolved ? '' : scriptUrl, config, height);
+    const scriptUrl = 'https://s3.tradingview.com/external-embedding/embed-widget-' + widget + '.js';
+    const settings = { ...config };
+    if (theme) {
+        settings['theme' in config ? 'theme' : 'colorTheme'] = theme;
+        if (theme === 'light') {
+            // Let the embed use its own light palette instead of the dark overrides.
+            delete settings.backgroundColor;
+            delete settings.gridColor;
+            delete settings.scaleFontColor;
+        }
+    }
+    const { containerRef, phase, retry } = useTradingViewWidget(unresolved ? '' : scriptUrl, settings, title, eager);
+    const failed = phase === 'failed' || unresolved;
+    const destination = qualified ? 'symbols/' + id.replace(':', '-') + '/'
+        : widget === 'stock-heatmap' ? 'heatmap/stock/' : 'markets/';
 
     return (
-        <div className="w-full min-w-0" role="region" aria-label={title}>
-            {title && <h3 className="font-semibold text-2xl text-foreground mb-5">{title}</h3>}
-            <div className={cn(className, fitPanel && 'stock-panel-embed', (failed || unresolved) && 'hidden')}
-                style={fitPanel ? { height } : undefined} ref={containerRef} />
-            {(failed || unresolved) && <p role="status" className="panel p-4">
-                {unresolved ? 'Exchange unconfirmed for ' + stock + '.' : 'TradingView widget unavailable.'}
-            </p>}
-            {(stock || failed) && <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
-                {qualified && <a href={`https://www.tradingview.com/symbols/${id.replace(':', '-')}/`}
-                    target="_blank" rel="noopener noreferrer" className="text-primary underline">
-                    View {stock} on TradingView
-                </a>}
-                <button type="button" className="underline" aria-label={'Retry ' + title}
-                    onClick={unresolved ? () => router.refresh() : retry}>Retry</button>
-            </div>}
-        </div>
+        <section className="w-full min-w-0" aria-label={title}>
+            <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold">{title}</h2>
+                <div className="flex shrink-0 gap-1">
+                    <button type="button" aria-label={'Help for ' + title} aria-expanded={help} aria-controls={helpId}
+                        className="grid size-11 place-items-center rounded-md hover:bg-accent hover:text-primary"
+                        onClick={() => setHelp(value => !value)}>
+                        <CircleHelp aria-hidden className="size-5" />
+                    </button>
+                    <button type="button" aria-label={'Retry ' + title} onClick={unresolved ? () => router.refresh() : retry}
+                        className="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-primary hover:bg-accent">
+                        <RefreshCw aria-hidden className="size-4" />Retry
+                    </button>
+                </div>
+            </div>
+            <p id={helpId} hidden={!help} className="mb-3 max-w-prose text-sm leading-6 text-muted-foreground">
+                {unresolved ? 'Retry to check the listing again. A verified exchange is required for this panel.'
+                    : 'If the panel is blank, shows an error or feels cramped, retry it or open TradingView below. Scroll along the page edges to move past the chart.'}
+            </p>
+            <div className="relative overflow-hidden rounded-xl bg-card" style={{ height: failed ? undefined : height }}>
+                <div ref={containerRef} className="h-full w-full" hidden={failed} />
+                {failed ? <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
+                    {unresolved ? 'Exchange unconfirmed for ' + stock + '.' : 'TradingView widget unavailable.'}
+                </p> : phase !== 'mounted' && <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted-foreground">
+                    {phase === 'waiting' ? 'TradingView' : 'Loading ' + title + '…'}
+                </div>}
+            </div>
+            {!unresolved && <a href={'https://www.tradingview.com/' + destination} target="_blank" rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline">
+                {stock ? 'View ' + stock + ' on TradingView' : 'Open on TradingView'}
+                <ArrowUpRight aria-hidden className="size-4" />
+                <span className="sr-only"> (opens in a new tab)</span>
+            </a>}
+        </section>
     );
 }
 
