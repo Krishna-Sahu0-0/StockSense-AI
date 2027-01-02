@@ -14,8 +14,6 @@ import { useEffect, useRef, useState } from "react";
 import {Button} from "@/components/ui/button";
 import Link from "next/link";
 import {Bell, LogOut} from "lucide-react";
-import { SearchTrigger } from "@/components/SearchCommand";
-import { NAV_ITEMS } from "@/lib/constants";
 import { toast } from "sonner";
 import {signOut} from "@/lib/actions/auth.actions";
 import NotificationDialog from "@/components/NotificationDialog";
@@ -52,7 +50,7 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
         <>
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button ref={accountTrigger} data-account-trigger aria-label="Account menu" variant="ghost" className="flex items-center gap-3 text-muted-foreground hover:text-primary-hover">
+                <Button ref={accountTrigger} data-account-trigger aria-label="Account menu" variant="ghost" className="h-11 min-w-11 gap-3 px-1.5 text-muted-foreground hover:text-primary-hover lg:px-3">
                     <Avatar className="h-8 w-8">
                         <AvatarFallback className="bg-primary text-primary-foreground text-sm font-bold">
                             {user.name[0]}
@@ -65,7 +63,8 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
                     </div>
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)] text-muted-foreground"
+            <DropdownMenuContent align="end" collisionPadding={12} sideOffset={8}
+                className="z-60 w-64 max-w-[calc(100vw-2rem)] text-muted-foreground [&_[role=menuitem]]:min-h-11"
                 onCloseAutoFocus={event => {
                     if (!openingNotifications.current) return;
                     event.preventDefault();
@@ -98,14 +97,6 @@ const UserDropdown = ({ user, admin }: {user: User; admin: boolean}) => {
                     <LogOut className="h-4 w-4 mr-2 hidden sm:block" />
                     Logout
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="hidden sm:block"/>
-                <nav className="sm:hidden">
-                    {NAV_ITEMS.filter(item => item.href !== '/search').map(item =>
-                        <DropdownMenuItem key={item.href} asChild><Link href={item.href}>{item.label}</Link></DropdownMenuItem>)}
-                    <DropdownMenuItem asChild>
-                        <SearchTrigger />
-                    </DropdownMenuItem>
-                </nav>
             </DropdownMenuContent>
         </DropdownMenu>
         <NotificationDialog open={notificationsOpen} onOpenChange={setNotificationsOpen}

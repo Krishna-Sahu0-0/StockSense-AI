@@ -1,28 +1,12 @@
 import Link from 'next/link';
 import { ArrowUpRight, Bell, Bookmark, CandlestickChart, ChevronDown, Newspaper } from 'lucide-react';
-import { StockSenseWordmark } from '@/components/StockSenseBrand';
+import Header from '@/components/Header';
 import { resolveDestination } from '@/lib/auth-destination';
 import { publicMarket } from '@/lib/public-market';
 import { publicDisplay } from '@/lib/public-market-rights';
 import { formatChangePercent, formatPrice, getChangeColorClass } from '@/lib/utils';
 
 type Company = Awaited<ReturnType<typeof publicMarket>>['companies'][number];
-
-function GuestHeader() {
-    return (
-        <header className="header sticky top-0">
-            <div className="workspace header-wrapper">
-                <Link href="/" className="flex rounded-sm max-[380px]:[&_span_span]:sr-only">
-                    <StockSenseWordmark variant="header" />
-                </Link>
-                <nav aria-label="Account" className="flex items-center gap-3 text-sm sm:gap-6">
-                    <Link href="/sign-in" className="flex min-h-11 items-center font-medium text-foreground hover:text-primary">Sign in</Link>
-                    <Link href="/sign-up" className="action flex min-h-11 items-center px-3 hover:bg-primary-hover sm:px-5">Create account</Link>
-                </nav>
-            </div>
-        </header>
-    );
-}
 
 function Timestamp({ seconds }: { seconds: number }) {
     const iso = new Date(seconds * 1000).toISOString();
@@ -75,7 +59,7 @@ export default async function GuestMarkets({ symbol, sessionUnavailable }: { sym
     const { companies, news, newsSourceUrl } = await publicMarket();
     return (
         <>
-            <GuestHeader />
+            <Header companies={companies.map(({ symbol, company }) => ({ symbol, company }))} />
             <main className="workspace py-6 sm:py-10">
                 <h1 className="mb-6 text-3xl font-semibold">Markets</h1>
                 {sessionUnavailable && <p role="status" className="mb-4 text-warning">We couldn’t check your session. Showing public markets only.</p>}

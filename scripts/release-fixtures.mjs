@@ -290,6 +290,71 @@ async function exercisePassword(page, autocomplete) {
     assert.ok(await input.evaluate(el => el.name === 'password' && el.value === 'fixture-only-password'));
 }
 
+async function checkGuestHeader(page, base) {
+    const header = page.locator('header');
+    const search = header.getByRole('button', { name: 'Search', exact: true });
+    const menu = header.getByRole('button', { name: 'Navigation menu' });
+    const dialog = page.getByRole('dialog', { name: 'Search stocks' });
+    const input = dialog.getByPlaceholder('Search stocks...');
+    await page.waitForFunction(() => Object.keys(document.querySelector('header button') ?? {}).some(key => key.startsWith('__reactProps')));
+    const height = (min, max) => header.evaluate((el, [min, max]) =>
+        el.offsetHeight >= min && el.offsetHeight <= max && el.scrollWidth <= innerWidth, [min, max]);
+    assert.ok(await height(56, 60));
+    assert.equal(await search.count(), 1);
+    assert.equal(await search.innerText(), '');
+    await header.getByRole('link', { name: 'StockSense AI' }).press('Tab');
+    await search.and(page.locator(':focus-visible')).waitFor();
+    await page.keyboard.press('Tab');
+    await header.getByRole('link', { name: 'Sign in' }).and(page.locator(':focus-visible')).waitFor();
+    await page.keyboard.press('Tab');
+    await menu.and(page.locator(':focus-visible')).waitFor();
+    await page.keyboard.press('Enter');
+    const item = name => page.getByRole('menuitem', { name, exact: true });
+    assert.equal(await item('Markets').getAttribute('aria-current'), 'page');
+    assert.equal(await item('Watchlist').getAttribute('href'), '/sign-in?intent=watchlist');
+    assert.equal(await item('Create account').getAttribute('href'), '/sign-up');
+    await page.keyboard.press('Escape');
+    await menu.and(page.locator(':focus')).waitFor();
+
+    let actions = 0;
+    const count = request => { if (request.method() === 'POST') actions++; };
+    page.on('request', count);
+    await search.click();
+    await input.fill(' apple ');
+    await dialog.getByRole('option', { name: /AAPL/ }).waitFor();
+    assert.equal(await dialog.getByRole('option').count(), 1);
+    await input.fill('UNKNOWN');
+    await dialog.getByText('No results found').waitFor();
+    assert.equal(await dialog.getByRole('link', { name: 'Create account' }).getAttribute('href'), '/sign-up');
+    await input.press('Escape');
+    await search.and(page.locator(':focus')).waitFor();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    assert.ok(await height(64, 72));
+    assert.equal(await header.getByRole('link', { name: 'Markets' }).getAttribute('aria-current'), 'page');
+    assert.equal(await header.getByRole('link', { name: 'Watchlist' }).getAttribute('href'), '/sign-in?intent=watchlist');
+    assert.ok(await menu.isHidden());
+    await search.hover();
+    await page.getByRole('tooltip').waitFor();
+    await page.keyboard.press('Control+k');
+    await input.press('Escape');
+    await search.and(page.locator(':focus')).waitFor();
+    await page.getByRole('tooltip').waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 320, height: 260 });
+    await page.keyboard.press('Meta+k');
+    await input.waitFor();
+    const register = dialog.getByRole('link', { name: 'Create account' });
+    assert.ok(await register.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    await input.fill('nvda');
+    assert.equal(await page.getByRole('dialog').count(), 1);
+    await dialog.getByRole('option', { name: /NVDA/ }).press('Enter');
+    await page.waitForURL(base + '/?symbol=NVDA');
+    await dialog.waitFor({ state: 'hidden' });
+    page.off('request', count);
+    assert.equal(actions, 0);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(base + '/');
+}
+
 async function checkAccountForms(page, base) {
     const desktop = page.viewportSize();
     await page.setViewportSize({ width: 320, height: 568 });
@@ -301,6 +366,7 @@ async function checkAccountForms(page, base) {
     assert.equal(await page.locator('[data-account-trigger]').count(), 0);
     assert.equal(await page.getByRole('heading', { name: 'Market dashboard' }).count(), 0);
     await page.getByRole('heading', { name: 'Market news' }).waitFor();
+    await checkGuestHeader(page, base);
     await page.getByRole('link', { name: /NVDA/ }).click();
     await page.waitForURL(base + '/?symbol=NVDA');
     const preview = page.getByRole('region', { name: 'NVDA preview' });
@@ -444,8 +510,12 @@ export async function exerciseSearch(page, base, calls) {
     await page.goto(base + '/');
     await page.getByText('8 of 8').waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: 'Account menu' }).click();
-    await page.getByRole('menuitem', { name: 'Search' }).click();
+    const search = page.getByRole('button', { name: 'Search', exact: true });
+    assert.equal(await search.count(), 1);
+    await page.getByRole('button', { name: 'Navigation menu' }).click();
+    assert.equal(await page.getByRole('menuitem', { name: 'Watchlist' }).getAttribute('href'), '/watchlist');
+    await page.keyboard.press('Escape');
+    await search.click();
     const dialog = page.getByRole('dialog', { name: 'Search stocks' });
     const input = dialog.getByPlaceholder('Search stocks...');
     await input.waitFor();
@@ -470,6 +540,7 @@ export async function exerciseSearch(page, base, calls) {
     assert.ok(calls.has('slow APPLE'));
     await input.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
+    await search.and(page.locator(':focus')).waitFor();
 
     await page.keyboard.press('Control+k');
     await input.waitFor();
@@ -1017,6 +1088,7 @@ export async function exerciseSessions(page, base, db) {
     await page.goto(base + '/watchlist');
     await signIn(true);
     await page.goto(base + '/watchlist');
+    assert.equal(await page.locator('header').getByRole('link', { name: 'Watchlist' }).getAttribute('aria-current'), 'page');
     await page.getByRole('heading', { name: 'Your watchlist is empty' }).waitFor();
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('menuitem', { name: 'Logout' }).click();

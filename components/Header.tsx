@@ -1,22 +1,29 @@
 import Link from "next/link";
-import NavItems from "@/components/NavItems";
+import NavItems, { MobileMenu } from "@/components/NavItems";
 import UserDropdown from "@/components/UserDropdown";
 import SearchCommand from "@/components/SearchCommand";
 import { StockSenseWordmark } from "@/components/StockSenseBrand";
 
-const Header = ({ user, admin }: { user: User; admin: boolean }) => {
+type HeaderProps =
+    | { user: User; admin: boolean; companies?: never }
+    | { user?: never; admin?: never; companies: { symbol: string; company: string }[] };
+
+const Header = ({ user, admin, companies }: HeaderProps) => {
     return (
         <header className="sticky top-0 header">
             <div className="workspace header-wrapper">
-                <Link href="/" className="flex rounded-sm">
+                <Link href="/" className="flex min-h-11 items-center rounded-sm">
                     <StockSenseWordmark variant="header" />
                 </Link>
-                <SearchCommand />
-                <nav className="hidden sm:block">
-                    <NavItems />
-                </nav>
-
-                <UserDropdown user={user} admin={admin} />
+                <NavItems guest={!user} />
+                <div className="ml-auto flex items-center gap-1 text-sm md:gap-3">
+                    <SearchCommand companies={companies} />
+                    {user ? <UserDropdown user={user} admin={admin} /> : <>
+                        <Link href="/sign-in" className="flex min-h-11 items-center px-2 font-medium text-foreground hover:text-primary">Sign in</Link>
+                        <Link href="/sign-up" className="action hidden min-h-11 items-center px-4 hover:bg-primary-hover md:flex">Create account</Link>
+                    </>}
+                    <MobileMenu guest={!user} />
+                </div>
             </div>
         </header>
     )
