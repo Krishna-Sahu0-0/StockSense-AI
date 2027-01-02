@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { setWatchlistMembership } from "@/lib/actions/watchlist.actions";
@@ -26,6 +27,7 @@ export function WatchlistRetry({ message }: { message: string }) {
 
 const WatchlistButton = ({
   symbol,
+  intent,
   isInWatchlist,
   showTrashIcon = false,
   type = "button",
@@ -36,6 +38,17 @@ const WatchlistButton = ({
   const [failed, setFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
   const busy = useRef(false);
+  const [expired, setExpired] = useState(false);
+  const nextAction = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (intent || expired) nextAction.current?.querySelector<HTMLElement>("a,button")?.focus();
+  }, [intent, expired, added]);
+  if (expired) {
+    const context = added ? "intent=watchlist" : `intent=${intent ?? "save"}&symbol=${encodeURIComponent(symbol)}`;
+    return <div ref={nextAction}>
+      <Link className="footer-link" href={"/sign-in?" + context}>Sign in again to manage {symbol}</Link>
+    </div>;
+  }
   if (added === null) return <WatchlistRetry message="Could not load watchlist membership." />;
   const label = isPending ? (added ? "Removing…" : "Adding…")
     : failed ? (added ? "Retry removal" : "Retry adding")
@@ -50,6 +63,7 @@ const WatchlistButton = ({
       try {
         const saved = await setWatchlistMembership(symbol, next);
         if (!saved.ok) {
+          if (saved.code === "SESSION_REQUIRED") setExpired(true);
           setFailed(true);
           if (saved.code === "DATABASE_ERROR") router.refresh();
           const reference = saved.code === "DATABASE_ERROR" ? " Reference " + saved.reference : "";
@@ -100,7 +114,7 @@ const WatchlistButton = ({
     );
   }
 
-  return (
+  const button = (
     <button
       className={`watchlist-btn ${added ? "watchlist-remove" : ""}`}
       aria-busy={isPending}
@@ -121,6 +135,23 @@ const WatchlistButton = ({
       ) : null}
       <span>{label}</span>
     </button>
+  );
+
+  if (!intent) return button;
+  return (
+    <div ref={nextAction} className="space-y-3 text-sm [&_:focus]:outline-2 [&_:focus]:outline-offset-2 [&_:focus]:outline-ring">
+      {added ? <>
+        <p>{symbol} is on your watchlist.</p>
+        <Link className="action inline-flex min-h-11 items-center px-5" href={`/watchlist#alert-${symbol}`}>
+          {intent === "alert" ? `Manage alerts for ${symbol}` : "Manage in watchlist"}
+        </Link>
+      </> : <>
+        <p>{intent === "alert"
+          ? `Add ${symbol} to your watchlist before setting an alert.`
+          : `Add ${symbol} to your watchlist to follow it.`}</p>
+        <div className="max-w-sm">{button}</div>
+      </>}
+    </div>
   );
 };
 

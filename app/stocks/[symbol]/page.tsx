@@ -10,7 +10,10 @@ import {
   COMPANY_FINANCIALS_WIDGET_CONFIG,
 } from "@/lib/constants";
 import { isSymbolInWatchlist, resolveCompany } from "@/lib/watchlist";
-import { normalizeSymbol } from "@/lib/access";
+import { normalizeSymbol, validSymbol } from "@/lib/access";
+import { resolveDestination, type AuthQuery } from "@/lib/auth-destination";
+import { getSession } from "@/lib/better-auth/auth";
+import SignedInWorkspace from "@/components/SignedInWorkspace";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getNews } from "@/lib/news";
@@ -86,20 +89,37 @@ async function Sentiment({ articles, symbol }: { articles: MarketNewsArticle[]; 
     </>;
 }
 
-export default async function StockDetails({ params }: StockDetailsPageProps) {
+export default async function StockDetails({ params, searchParams }: StockDetailsPageProps & { searchParams: Promise<AuthQuery> }) {
   const { symbol: input } = await params;
   const symbol = normalizeSymbol(input);
+  // Guard before any stock reads. A shared layout cannot see the return intent.
+  const session = await getSession();
+  const route = symbol && validSymbol(input) ? resolveDestination(await searchParams, symbol) : undefined;
+  if (!session?.user) redirect("/sign-in" + (route?.context ?? ""));
   if (!symbol) notFound();
-  if (input !== symbol) redirect("/stocks/" + symbol);
+  const stockIntent = route?.stockIntent;
+  if (input !== symbol) redirect(route?.stockIntent ? route.destination : "/stocks/" + symbol);
   const scriptUrl = `https://s3.tradingview.com/external-embedding/embed-widget-`;
 
   const isInWatchlist = await isSymbolInWatchlist(symbol);
   const company = await resolveCompany(symbol).catch(() => undefined);
   const listing = chartSymbol(symbol) ?? chartSymbol(symbol, await finnhub.symbols().catch(() => undefined));
+  const actions = (
+    <div className={stockIntent ? "panel p-4 md:col-span-2 space-y-3" : "flex flex-col gap-3"}>
+      <h1 className="break-words">{company ?? symbol}</h1>
+      <WatchlistButton
+        key={symbol + String(isInWatchlist)}
+        symbol={symbol}
+        intent={stockIntent}
+        isInWatchlist={isInWatchlist}
+      />
+    </div>
+  );
 
-  return (
+  const content = (
     <div className="flex min-h-screen p-4 md:p-6 lg:p-8">
       <section key={symbol} className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full min-w-0">
+        {stockIntent && actions}
         {/* Left column */}
         <div className="flex min-w-0 flex-col gap-6">
           <TradingViewWidget
@@ -128,14 +148,7 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
 
         {/* Right column */}
         <div className="flex min-w-0 flex-col gap-6">
-          <div className="flex flex-col gap-3">
-            <h1 className="break-words">{company ?? symbol}</h1>
-            <WatchlistButton
-              key={symbol + String(isInWatchlist)}
-              symbol={symbol}
-              isInWatchlist={isInWatchlist}
-            />
-          </div>
+          {!stockIntent && actions}
 
           <Suspense fallback={<p role="status">Checking financial data…</p>}><Fundamentals symbol={symbol} /></Suspense>
           <Suspense fallback={<p role="status">Checking company news…</p>}>
@@ -165,4 +178,5 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
       </section>
     </div>
   );
+  return <SignedInWorkspace user={session.user}>{content}</SignedInWorkspace>;
 }

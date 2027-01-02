@@ -21,13 +21,14 @@ const messages = {
 };
 
 type Props<T extends FieldValues> = {
+    destination: string;
     mode: keyof typeof messages;
     handleSubmit: UseFormHandleSubmit<T>;
     submit: (data: T) => Promise<{ success: boolean }>;
     children: ReactNode;
 };
 
-export default function AuthForm<T extends FieldValues>({ mode, handleSubmit, submit, children }: Props<T>) {
+export default function AuthForm<T extends FieldValues>({ mode, destination, handleSubmit, submit, children }: Props<T>) {
     const router = useRouter();
     const locked = useRef(false);
     const [state, setState] = useState<'idle' | 'pending' | 'success' | 'error'>('idle');
@@ -41,7 +42,7 @@ export default function AuthForm<T extends FieldValues>({ mode, handleSubmit, su
         const result = await submit(data).catch(() => null);
         if (result?.success) {
             setState('success');
-            router.push('/');
+            router.replace(destination);
             return;
         }
         locked.current = false;

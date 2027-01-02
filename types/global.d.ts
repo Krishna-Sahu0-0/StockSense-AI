@@ -107,6 +107,7 @@ declare global {
     };
 
     type WatchlistButtonProps = {
+        intent?: 'save' | 'alert';
         symbol: string;
         isInWatchlist: boolean | null;
         showTrashIcon?: boolean;

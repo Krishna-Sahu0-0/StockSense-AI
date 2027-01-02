@@ -939,12 +939,34 @@ export async function exerciseSessions(page, base, db) {
     const user = await db.collection('user').findOne({ email });
     const sessions = db.collection('session');
     const active = () => ({ userId: { $in: [user._id, String(user._id)] }, expiresAt: { $gt: new Date() } });
-    const signIn = async () => {
+    const signIn = async (stock = false) => {
         await page.waitForURL(base + '/sign-in');
+        if (stock) {
+            await page.goto(base + '/stocks/NVDA?intent=alert');
+            await page.waitForURL(base + '/sign-in?intent=alert&symbol=NVDA');
+            await page.goto(base + '/sign-in?intent=alert&symbol=%4Evda');
+            await page.getByRole('link', { name: 'Create account' }).click();
+            await page.waitForURL(base + '/sign-up?intent=alert&symbol=NVDA');
+            await page.getByRole('button', { name: 'Create account' }).click();
+            await page.locator('#fullName-error').waitFor();
+            await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+            await page.waitForURL(base + '/sign-in?intent=alert&symbol=NVDA');
+        }
         await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some(key => key.startsWith('__reactProps')));
         await page.fill('#email', email);
         await exercisePassword(page, 'current-password');
         await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+        if (stock) {
+            await page.waitForURL(base + '/stocks/NVDA?intent=alert');
+            const add = page.getByRole('button', { name: 'Add to Watchlist', exact: true });
+            await add.and(page.locator(':focus')).waitFor();
+            await page.reload();
+            await add.and(page.locator(':focus')).waitFor();
+            await page.getByText('Add NVDA to your watchlist before setting an alert.').waitFor();
+            const key = { userId: String(user._id), symbol: 'NVDA' };
+            for (const collection of ['watchlists', 'alerts']) assert.equal(await db.collection(collection).countDocuments(key), 0);
+            await page.goto(base + '/sign-in?intent=save&symbol=NVDA&symbol=AAPL');
+        }
         await page.waitForURL(base + '/');
         await page.reload();
         await page.getByRole('heading', { name: 'Market dashboard' }).waitFor();
@@ -953,7 +975,7 @@ export async function exerciseSessions(page, base, db) {
     const expired = await sessions.updateOne(active(), { $set: { expiresAt: new Date(0) } });
     assert.equal(expired.modifiedCount, 1);
     await page.goto(base + '/watchlist');
-    await signIn();
+    await signIn(true);
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('menuitem', { name: 'Logout' }).click();
     await page.waitForURL(base + '/sign-in');

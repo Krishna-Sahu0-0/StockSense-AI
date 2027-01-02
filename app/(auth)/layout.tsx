@@ -1,20 +1,9 @@
-import Link from "next/link";
-import { StockSenseMark, StockSenseWordmark } from "@/components/StockSenseBrand";
-import { getSession } from "@/lib/better-auth/auth";
-import {redirect} from "next/navigation";
+import { StockSenseMark } from "@/components/StockSenseBrand";
 
-const Layout = async ({ children }: { children : React.ReactNode }) => {
-    const session = await getSession()
-
-    if(session?.user) redirect('/')
-
+const Layout = ({ children }: { children : React.ReactNode }) => {
     return (
         <main className="auth-layout">
             <section className="auth-left-section">
-                <Link href="/sign-in" className="auth-logo flex rounded-sm">
-                    <StockSenseWordmark variant="auth" />
-                </Link>
-
                 {children}
             </section>
 

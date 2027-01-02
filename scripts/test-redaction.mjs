@@ -158,6 +158,7 @@ assert.equal(connections, 2);
 modules['@/components/Header'] = {};
 modules['@/lib/admin'] = { isAdmin: () => false };
 modules['react/jsx-runtime'] = {};
+modules['@/components/SignedInWorkspace'] = await load('components/SignedInWorkspace.tsx');
 modules['next/navigation'] = { redirect(path) { throw new Error('redirect ' + path); } };
 const layout = await load('app/(root)/layout.tsx');
 await assert.rejects(layout.default({ children: null }), /^Error: redirect \/sign-in$/);
@@ -234,6 +235,21 @@ const rules = modules['@/lib/alert-rules'];
 const pathsRefreshed = [];
 modules['next/cache'] = { revalidatePath: path => pathsRefreshed.push(path) };
 const reads = modules['@/lib/watchlist'] = await load('lib/watchlist.ts');
+const { resolveDestination } = await load('lib/auth-destination.ts');
+assert.equal(resolveDestination({ intent: 'watchlist' }).destination, '/watchlist');
+assert.equal(resolveDestination({ intent: 'save', symbol: 'nvda' }).destination, '/stocks/NVDA?intent=save');
+assert.equal(resolveDestination({ intent: 'alert' }, 'NVDA').destination, '/stocks/NVDA?intent=alert');
+for (const query of [
+    {}, { intent: '' }, { intent: 'save' }, { intent: 'watchlist', symbol: 'NVDA' },
+    { intent: ['save', 'save'], symbol: 'NVDA' }, { intent: 'save', symbol: ['NVDA', 'AAPL'] },
+    { intent: 'alert', symbol: 'NVDA', next: '//example.invalid' },
+    { intent: 'https://example.invalid' }, { intent: 'remove', symbol: 'NVDA' },
+    ...['', ' NVDA', 'NVDA ', '../NVDA', 'NVDA#x', '%4EVDA', 'NVD/A', 'UNKNOWN', '//example.invalid']
+        .map(symbol => ({ intent: 'alert', symbol })),
+]) {
+    assert.equal(resolveDestination(query).destination, '/');
+    assert.equal(resolveDestination(query).context, '');
+}
 const market = await load('lib/actions/finnhub.actions.ts');
 const watch = await load('lib/actions/watchlist.actions.ts');
 const alerts = await load('lib/actions/alert.actions.ts');

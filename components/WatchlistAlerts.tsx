@@ -113,7 +113,7 @@ export function AlertEditor({ stock, rule }: { stock: StockWithData; rule?: Save
     }}>
       <DialogTrigger asChild>
         {rule ? <Button variant="outline" className="h-10 px-3">Edit</Button> :
-          <button type="button" className="add-alert min-h-11" aria-label={"Add alert for " + stock.symbol}>
+          <button type="button" id={'alert-' + stock.symbol} className="add-alert min-h-11 scroll-mt-28 target:outline-2 target:outline-offset-2 target:outline-ring" aria-label={"Add alert for " + stock.symbol}>
             <Plus size={15} aria-hidden /> Add alert
           </button>}
       </DialogTrigger>
