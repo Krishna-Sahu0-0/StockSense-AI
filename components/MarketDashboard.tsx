@@ -10,8 +10,7 @@ import {
 } from "@/lib/constants";
 import { dashboardContent } from '@/lib/admin';
 import { getNews } from '@/lib/news';
-
-const storiesCard = "h-[600px] overflow-y-auto panel p-5";
+import NewsList, { NewsJump, NewsTime } from '@/components/NewsList';
 
 async function TopStories() {
     await requireOwner('read');
@@ -23,26 +22,9 @@ async function TopStories() {
         empty: 'No market stories were published in this feed.',
         rejected: 'No market stories passed source checks.',
     };
-    return (
-        <section aria-label="Top Stories" className={storiesCard}>
-            <h2 className="text-xl font-semibold text-foreground">Top Stories</h2>
-            <p className="mt-1 text-sm">Market news via Finnhub</p>
-            {feed?.status === 'available' ? (
-                <ul className="mt-4 divide-y">
-                    {feed.articles.map(article => {
-                        const published = new Date(article.datetime * 1000).toISOString();
-                        return <li key={article.id} className="space-y-1 py-3 wrap-anywhere">
-                            <p className="text-sm">{article.source} · <time dateTime={published}>
-                                {published.slice(0, 16).replace('T', ' ')} UTC
-                            </time></p>
-                            <a className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
-                                href={article.url} target="_blank" rel="noopener noreferrer">{article.headline}</a>
-                        </li>;
-                    })}
-                </ul>
-            ) : <p role="status" className="mt-4">{messages[status === 'available' ? 'unavailable' : status]}</p>}
-        </section>
-    );
+    return feed?.status === 'available'
+        ? <NewsList articles={feed.articles} />
+        : <p role="status" className="mt-4 text-sm">{messages[status === 'available' ? 'unavailable' : status]}</p>;
 }
 
 async function Market() {
@@ -50,13 +32,15 @@ async function Market() {
     const { symbols, stories } = await dashboardContent();
     return <>
         <MarketTable rows={await marketRows(symbols)} />
-        {stories.length > 0 && <section className="w-full min-w-0 space-y-3">
-            <h2 className="text-xl font-semibold text-foreground">StockSense AI editorial updates</h2>
-            {stories.map(story => <article key={story._id} className="panel p-4 wrap-anywhere">
-                <time className="text-sm">{story.updated.toISOString().slice(0, 16).replace('T', ' ')} UTC</time>
-                <h3 className="font-semibold text-foreground">{story.title}</h3>
-                <p>{story.body}</p>
-            </article>)}
+        {stories.length > 0 && <section aria-labelledby="editorial" className="panel min-w-0 p-4 sm:p-5 xl:col-span-2">
+            <h2 id="editorial" className="text-xl font-semibold">StockSense AI editorial updates</h2>
+            <div className="mt-3 divide-y border-t">
+                {stories.map(story => <article key={story._id} className="space-y-1 py-4 wrap-anywhere last:pb-0">
+                    <p className="text-xs">Updated <NewsTime date={story.updated} /></p>
+                    <h3 className="font-semibold">{story.title}</h3>
+                    <p className="max-w-prose text-sm leading-6 whitespace-pre-line">{story.body}</p>
+                </article>)}
+            </div>
         </section>}
     </>;
 }
@@ -66,12 +50,28 @@ const MarketDashboard = () => {
 
     return (
         <div className="flex min-h-screen home-wrapper">
-          <div className="space-y-1">
-              <h1 className="text-3xl font-semibold">Markets</h1>
-              <p className="text-sm">Finnhub · Quote times in UTC · Prices may be delayed · Market caps in USD</p>
+          <div className="w-full">
+              <div className="flex items-center justify-between gap-4">
+                  <h1 className="text-3xl font-semibold">Markets</h1>
+                  <div className="flex items-center gap-5">
+                      <NewsJump />
+                      <a className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline" href="#market-charts">Charts</a>
+                  </div>
+              </div>
+              <p className="mt-1 text-sm">Finnhub · Quote times in UTC · Prices may be delayed · Market caps in USD</p>
           </div>
-          <Suspense fallback={<p role="status">Loading market data…</p>}><Market /></Suspense>
-          <section className="grid w-full gap-8 home-section">
+          <div className="grid w-full grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <Suspense fallback={<p role="status">Loading market data…</p>}><Market /></Suspense>
+              <section id="market-news" tabIndex={-1} aria-label="Top Stories"
+                  className="panel row-start-2 min-w-0 p-4 sm:p-5 xl:col-start-2 xl:row-start-1">
+                  <h2 className="text-xl font-semibold">Top Stories</h2>
+                  <p className="mt-1 text-sm">Market news via Finnhub</p>
+                  <Suspense fallback={<p role="status" className="mt-4">Loading top stories…</p>}>
+                      <TopStories />
+                  </Suspense>
+              </section>
+          </div>
+          <section id="market-charts" tabIndex={-1} aria-label="Market charts" className="grid w-full gap-8 home-section">
               <div className="md:col-span-1 xl:col-span-1">
                   <TradingViewWidget
                     title="Market Overview"
@@ -90,16 +90,7 @@ const MarketDashboard = () => {
                   />
               </div>
           </section>
-            <section className="grid w-full gap-8 home-section">
-                <div className="h-full md:col-span-1 xl:col-span-1">
-                    <Suspense fallback={<div className={storiesCard}><p role="status">Loading top stories…</p></div>}>
-                        <TopStories />
-                    </Suspense>
-                </div>
-                <div className="min-w-0 md:col-span-1 xl:col-span-2">
-                    <GroupedQuotes />
-                </div>
-            </section>
+          <div className="w-full min-w-0"><GroupedQuotes /></div>
         </div>
     )
 }

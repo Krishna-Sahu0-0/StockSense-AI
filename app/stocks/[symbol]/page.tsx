@@ -17,6 +17,7 @@ import SignedInWorkspace from "@/components/SignedInWorkspace";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getNews } from "@/lib/news";
+import NewsList, { NewsJump, PublisherLink } from "@/components/NewsList";
 import { analyzeSentiment } from "@/lib/sentiment";
 import { insights } from "@/lib/insights";
 import { finnhub } from "@/lib/finnhub";
@@ -54,12 +55,8 @@ async function CompanyNews({ symbol }: { symbol: string }) {
       <p className="mb-2 text-xs">Finnhub · published times in UTC</p>
       {!articles.length && <p>{message}</p>}
       {fallback && <h3 className="mt-4 font-semibold text-foreground">General market news · fallback</h3>}
-      {news.articles.length > 0 && <ul className="space-y-3">{(fallback ? news.articles : articles).map(item =>
-        <li key={item.id} className="text-sm">
-          <a className="text-foreground underline" href={item.url} target="_blank" rel="noopener noreferrer">{item.headline}</a>
-          <p>{item.source} · {new Date(item.datetime * 1000).toISOString().slice(0, 16).replace('T', ' ')}</p>
-        </li>)}</ul>}
-      <h2 className="mt-5 font-semibold text-foreground">Gemini news sentiment</h2>
+      {news.articles.length > 0 && <NewsList articles={fallback ? news.articles : articles} />}
+      <h2 className="mt-5 border-t pt-4 font-semibold text-foreground">Gemini news sentiment</h2>
       {articles.length ? <Suspense fallback={<p>Analyzing company news…</p>}>
         <Sentiment articles={articles} symbol={symbol} />
       </Suspense> : <p>Insufficient evidence · 0 company articles</p>}
@@ -79,9 +76,9 @@ async function Sentiment({ articles, symbol }: { articles: MarketNewsArticle[]; 
       {company && <ul className="divide-y">
         {company.samples.map(({ score, url, date, reason }) => (
           <li key={url} className="py-2 text-sm">
-            <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+            <PublisherLink href={url} className="underline underline-offset-4">
               {date} · {score?.label ?? (reason === "no_evidence" ? "Insufficient evidence" : "unavailable")}
-            </a>
+            </PublisherLink>
             {score && <p className="mt-1 break-words">“{score.evidence}”</p>}
           </li>
         ))}
@@ -122,6 +119,7 @@ export default async function StockDetails({ params, searchParams }: StockDetail
         {stockIntent && actions}
         {/* Left column */}
         <div className="flex min-w-0 flex-col gap-6">
+          <div className="md:hidden"><NewsJump target="company-news" /></div>
           <TradingViewWidget
             title="Symbol info" stock={symbol}
             scriptUrl={`${scriptUrl}symbol-info.js`}
@@ -151,9 +149,11 @@ export default async function StockDetails({ params, searchParams }: StockDetail
           {!stockIntent && actions}
 
           <Suspense fallback={<p role="status">Checking financial data…</p>}><Fundamentals symbol={symbol} /></Suspense>
-          <Suspense fallback={<p role="status">Checking company news…</p>}>
-            <CompanyNews symbol={symbol} />
-          </Suspense>
+          <div id="company-news" tabIndex={-1}>
+            <Suspense fallback={<p role="status">Checking company news…</p>}>
+              <CompanyNews symbol={symbol} />
+            </Suspense>
+          </div>
           <TradingViewWidget
             title="Technical analysis" stock={symbol}
             scriptUrl={`${scriptUrl}technical-analysis.js`}

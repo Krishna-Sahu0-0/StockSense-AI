@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowUpRight, Bell, Bookmark, CandlestickChart, ChevronDown, Newspaper } from 'lucide-react';
+import NewsList, { NewsJump, PublisherLink } from '@/components/NewsList';
 import Header from '@/components/Header';
 import GuestPreview from '@/components/GuestPreview';
 import { resolveDestination } from '@/lib/auth-destination';
@@ -9,11 +10,6 @@ import { formatPrice } from '@/lib/utils';
 import { Movement, QuoteTime } from '@/components/QuoteTable';
 
 type Company = Awaited<ReturnType<typeof publicMarket>>['companies'][number];
-
-function Timestamp({ seconds }: { seconds: number }) {
-    const iso = new Date(seconds * 1000).toISOString();
-    return <time dateTime={iso}>{iso.slice(0, 16).replace('T', ' ')} UTC</time>;
-}
 
 function StockRow({ stock, selected }: { stock: Company; selected: boolean }) {
     const { symbol, company, industry, quote, sourceUrl } = stock;
@@ -61,7 +57,10 @@ export default async function GuestMarkets({ symbol, sessionUnavailable }: { sym
         <>
             <Header companies={companies.map(({ symbol, company }) => ({ symbol, company }))} />
             <main className="workspace py-6 sm:py-10">
-                <h1 className="text-3xl font-semibold">Markets</h1>
+                <div className="flex items-center justify-between gap-4">
+                    <h1 className="text-3xl font-semibold">Markets</h1>
+                    <NewsJump />
+                </div>
                 <p className="mb-5 mt-1 text-sm text-muted-foreground">
                     {publicDisplay.quotes ? 'Finnhub · USD · Quote times in UTC · Prices may be delayed'
                         : 'Company directory · Quotes on Nasdaq · Times in UTC'}
@@ -82,26 +81,18 @@ export default async function GuestMarkets({ symbol, sessionUnavailable }: { sym
                             {companies.map(stock => <StockRow key={stock.symbol} stock={stock} selected={stock.symbol === symbol} />)}
                         </ul>
                     </section>
-                    <section className="panel p-4 sm:p-6" aria-labelledby="market-news">
-                        <h2 id="market-news" className="flex items-center gap-3 text-xl font-semibold">
+                    <section id="market-news" tabIndex={-1} className="panel min-w-0 p-4 sm:p-6" aria-labelledby="news-title">
+                        <h2 id="news-title" className="flex items-center gap-3 text-xl font-semibold">
                             <Newspaper aria-hidden className="size-5 text-primary" /> Market news
                         </h2>
                         {news.length ? (
-                            <ul className="mt-3 divide-y">
-                                {news.map(item => (
-                                    <li key={item.url} className="space-y-1 py-4">
-                                        <p className="text-sm text-muted-foreground"><Timestamp seconds={item.publishedAt} /></p>
-                                        <a href={item.url} target="_blank" rel="noopener noreferrer" className="font-medium wrap-anywhere hover:text-primary">
-                                            {item.headline}
-                                        </a>
-                                    </li>
-                                ))}
-                            </ul>
+                            <NewsList articles={news.map(item => ({
+                                headline: item.headline, url: item.url, datetime: item.publishedAt,
+                            }))} />
                         ) : <p className="mt-2 text-sm text-muted-foreground">Live headlines are unavailable here.</p>}
-                        <a href={newsSourceUrl} target="_blank" rel="noopener noreferrer"
-                            className="mt-5 flex min-h-12 items-center justify-between gap-4 rounded-lg border bg-background px-4 py-3 font-medium text-primary hover:border-primary">
-                            Read market news on Nasdaq <ArrowUpRight aria-hidden className="size-5 shrink-0" />
-                        </a>
+                        <PublisherLink href={newsSourceUrl} className="mt-4 border-t pt-4 font-medium text-primary">
+                            Read market news on Nasdaq
+                        </PublisherLink>
                     </section>
                 </div>
             </main>

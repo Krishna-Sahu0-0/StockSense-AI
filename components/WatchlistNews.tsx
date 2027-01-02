@@ -1,4 +1,4 @@
-import { formatTimeAgo } from "@/lib/utils";
+import NewsList from "@/components/NewsList";
 
 const WatchlistNews = ({ news }: WatchlistNewsProps) => {
   if (news.status !== 'available') {
@@ -12,37 +12,11 @@ const WatchlistNews = ({ news }: WatchlistNewsProps) => {
   }
 
   return (
-    <div className="watchlist-news">
+    <div className="watchlist-news text-sm text-muted-foreground">
       {news.source === 'fallback' && <p>Showing general market news instead of company stories.</p>}
       {news.source === 'fallback' && news.companyStatus === 'unavailable' && <p>Company news is temporarily unavailable.</p>}
       {news.partial && <p>Some company feeds are temporarily unavailable.</p>}
-      {news.articles.map((article) => (
-        <a
-          key={article.id}
-          href={article.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="news-item"
-        >
-          <span className="news-tag">
-            {article.category?.toUpperCase() || "MARKET NEWS"}
-            {article.companySymbols?.length ? ' · ' + article.companySymbols.join(', ') : ''}
-          </span>
-          <h3 className="news-title">{article.headline}</h3>
-          <div className="news-meta">
-            <time className="mr-2 text-xs" dateTime={new Date(article.datetime * 1000).toISOString()}>
-              {formatTimeAgo(article.datetime)}
-            </time>
-            {article.source && (
-              <span className="ml-auto text-xs text-muted-foreground">
-                {article.source}
-              </span>
-            )}
-          </div>
-          <p className="news-summary">{article.summary}</p>
-          <span className="news-cta">Read more →</span>
-        </a>
-      ))}
+      <NewsList articles={news.articles} summaries />
     </div>
   );
 };

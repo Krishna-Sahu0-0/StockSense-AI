@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const storyUrl = 'https://publisher.example.invalid/markets/story?edition=us&article=42&utm_source=fixture';
+const longHeadline = 'Companies report higher demand for components as manufacturers review their supply agreements and set production targets for the second half of the year';
+let newsRequests = 0;
 const quoteRequests = [];
 
 export function installProviders(tomorrow) {
@@ -14,6 +16,7 @@ export function installProviders(tomorrow) {
         const symbol = url.searchParams.get('symbol');
         if (url.hostname === 'finnhub.io') {
             const endpoint = url.pathname.split('/').at(-1);
+            if (endpoint === 'news' || endpoint === 'company-news') newsRequests++;
             calls.add(endpoint);
             if (symbol === 'KO' || symbol === 'PEP') {
                 calls.add('catalog request');
@@ -78,6 +81,8 @@ export function installProviders(tomorrow) {
                     { headline: 'Invalid destination', summary: 'Discard this row', datetime: Math.floor(Date.now() / 1000),
                         url: 'https://example.invalid/undefined/news' }],
                 news: [
+                    { headline: longHeadline, summary: 'Industry update', url: 'https://wire.example.invalid/industry',
+                        datetime: Math.floor(Date.now() / 1000) - 3600 },
                     { headline: 'Fixture market story', source: 'Fixture Publisher', summary: 'Market update',
                         datetime: Math.floor(Date.now() / 1000), url: storyUrl },
                     ...[
@@ -171,14 +176,33 @@ async function exerciseDashboard(page, calls) {
 
     const article = stories.getByRole('link', { name: 'Fixture market story', exact: true });
     await article.waitFor();
-    assert.equal(await stories.getByRole('link').count(), 1);
+    const headlines = stories.getByRole('link');
+    assert.deepEqual(await headlines.allTextContents(), ['Fixture market story', longHeadline]);
+    assert.equal(await stories.getByRole('link', { name: 'Fixture market story', exact: true }).count(), 1);
+    assert.equal(await article.evaluate(el => document.getElementById(el.getAttribute('aria-describedby')).textContent),
+        'Opens in a new tab');
     assert.equal(await article.getAttribute('href'), storyUrl);
     assert.equal(await article.getAttribute('target'), '_blank');
     assert.equal(await article.getAttribute('rel'), 'noopener noreferrer');
     assert.equal(await page.locator('script[src$="/timeline.js"]').count(), 0);
     await stories.getByText('Market news via Finnhub').waitFor();
     await stories.getByText(/Fixture Publisher/).waitFor();
-    assert.ok(Number.isFinite(Date.parse(await stories.locator('time').getAttribute('datetime'))));
+    await stories.getByText('wire.example.invalid').waitFor();
+    const dates = await stories.locator('time').evaluateAll(times => times.map(time => Date.parse(time.dateTime)));
+    assert.ok(dates.length === 2 && dates.every(Number.isFinite) && dates[0] > dates[1]);
+    const requests = newsRequests;
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByRole('link', { name: 'News', exact: true }).press('Enter');
+    await stories.and(page.locator(':focus')).waitFor();
+    await page.keyboard.press('Tab');
+    await article.and(page.locator(':focus-visible')).waitFor();
+    assert.ok(await headlines.last().evaluate(el => el.scrollWidth <= el.clientWidth &&
+        el.firstElementChild.scrollHeight <= el.firstElementChild.clientHeight && el.getBoundingClientRect().right <= innerWidth));
+    assert.ok(await stories.evaluate(el => el.getBoundingClientRect().bottom <=
+        document.getElementById('market-charts').getBoundingClientRect().top));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    assert.deepEqual(await headlines.allTextContents(), ['Fixture market story', longHeadline]);
+    assert.equal(newsRequests, requests);
 
     const context = page.context();
     const intercept = async route => {
@@ -188,7 +212,7 @@ async function exerciseDashboard(page, calls) {
     const external = url => url.origin !== new URL(page.url()).origin;
     await context.route(external, intercept);
     try {
-        const [tab] = await Promise.all([context.waitForEvent('page'), article.click()]);
+        const [tab] = await Promise.all([context.waitForEvent('page'), article.press('Enter')]);
         try {
             await tab.getByText('Publisher fixture').waitFor();
             assert.equal(tab.url(), storyUrl);
@@ -245,7 +269,7 @@ async function exerciseQuotes(page, calls) {
     await panel.getByRole('button', { name: 'Retry' }).click();
     await row(/Citigroup/).getByText('$100.00').first().waitFor();
     assert.equal(quoteRequests.length, 13);
-    const dashboard = page.url();
+    const dashboard = page.url().split('#')[0];
     const offline = route => route.request().headers()['next-action']
         ? route.abort('internetdisconnected') : route.fallback();
     await page.route(dashboard, offline);
@@ -411,6 +435,12 @@ async function checkAccountForms(page, base) {
     assert.equal(await page.getByRole('region', { name: 'Selected US stocks' }).count(), 0);
     assert.equal(await page.getByRole('region', { name: 'Market quotes' }).count(), 0);
     await page.getByRole('heading', { name: 'Market news' }).waitFor();
+    assert.equal(newsRequests, 0);
+    assert.equal(await page.locator('.watchlist-news, #editorial').count(), 0);
+    await page.getByRole('link', { name: 'News', exact: true }).press('Enter');
+    await page.locator('#market-news:focus').waitFor();
+    await page.keyboard.press('Tab');
+    await page.getByRole('link', { name: 'Read market news on Nasdaq' }).and(page.locator(':focus-visible')).waitFor();
     await checkGuestHeader(page, base);
     await page.getByRole('link', { name: /NVDA/ }).click();
     await page.waitForURL(base + '/?symbol=NVDA');
@@ -1069,6 +1099,9 @@ export async function exerciseWatchlist(alice, bob, base) {
     const news = alice.locator('.watchlist-news');
     await news.getByText('JPM wins a contract').waitFor();
     assert.equal(await news.getByRole('link').count(), 1);
+    await news.getByText('example.invalid', { exact: true }).waitFor();
+    await news.getByText('JPM', { exact: true }).waitFor();
+    assert.equal(await news.getByRole('link').getAttribute('rel'), 'noopener noreferrer');
     assert.equal(await news.getByRole('link').getAttribute('href'), 'https://example.invalid/article');
     assert.doesNotMatch(await news.innerText(), /could not be loaded|unavailable|undefined|\]\(/i);
     await checkWatchlistTime(alice, 'JPM', false);
@@ -1188,6 +1221,8 @@ export async function exerciseAdministration(editor, reader, base, db, calls) {
         await reader.getByText('StockSense AI editorial updates').waitFor();
         await reader.getByText(title).waitFor();
         await reader.getByText(body).waitFor();
+        await reader.getByRole('region', { name: 'StockSense AI editorial updates' }).getByText(title).waitFor();
+        assert.equal(await reader.locator('#market-news').getByText(title).count(), 0);
         assert.equal(await news.countDocuments({ title, published: true, version: 2 }), 1);
         await button('Unpublish').click();
         await button('Publish').waitFor();
